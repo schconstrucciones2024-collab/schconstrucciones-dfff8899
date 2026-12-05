@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import polygonClipping from "polygon-clipping";
+import { BoxGeometry, DoubleSide, FrontSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from "three";
 import type * as THREE from "three";
+import { readFileSync } from "node:fs";
 import { PLAN_CATALOG } from "@/config/layoutProposals";
 import { exteriorSegments, isOrthogonal, miterPolygon, polygonArea, type Point } from "@/config/geometry";
 import { OPENINGS_CATALOG } from "@/config/openingsCatalog";
 import { buildLayoutProposal, designWalls, initialConfig, resolveWall, FLOOR_STEP } from "@/store/useConfigurator";
-import { buildContinuousSolid, buildSlabSolid, buildWallSolid, exteriorSolidHeight, floorsToDraw, innerFaceSpan, interiorSide, JOINT_OVERLAP, wallFrame, wallLocalRing } from "./wallSolid";
+import { applyInteriorBias, buildContinuousSolid, buildSlabSolid, buildWallSolid, exteriorSolidHeight, floorsToDraw, innerFaceSpan, interiorSide, INTERIOR_DEPTH_BIAS, JOINT_OVERLAP, wallFrame, wallLocalRing, wallMaterialSide } from "./wallSolid";
 
 const rect = (w: number, d: number): Point[] => [
   { x: 0, z: 0 },
@@ -272,5 +274,78 @@ describe("cuerpo del muro sin cortes: no quedan caras internas que asomen como u
   it("el muro de una planta con otra encima se prolonga unos milímetros dentro del de arriba", () => {
     expect(JOINT_OVERLAP).toBeGreaterThan(0);
     expect(JOINT_OVERLAP).toBeLessThan(0.02);
+  });
+});
+
+describe("rayas finas a través de la pared exterior cuando la cámara se alinea con una pared interior", () => {
+  const wall = { id: "edge-0", a: { x: 0, z: 0 }, b: { x: 6, z: 0 }, thickness: 0.1, height: 2.65 },
+    ring = wallLocalRing(wall, exteriorSegments(rect(6, 4)));
+
+  it("los muros cerrados se dibujan solo de frente (sin caras traseras que se filtren)", () => {
+    expect(wallMaterialSide(buildWallSolid(ring, [], 2.65)!)).toBe(FrontSide);
+    expect(wallMaterialSide(buildWallSolid(ring, [{ type: "ventana", offset: 0 }], 2.65, { top: false })!)).toBe(FrontSide);
+  });
+
+  it("el armado de respaldo, que no garantiza el sentido de las caras, se sigue dibujando de los dos lados", () => {
+    expect(wallMaterialSide(buildSlabSolid(ring, [], 2.65)!)).toBe(DoubleSide);
+    expect(wallMaterialSide(null)).toBe(DoubleSide);
+  });
+
+  it("las paredes interiores llevan un desplazamiento de profundidad proporcional a la inclinación (las caras de canto quedan detrás)", () => {
+    expect(INTERIOR_DEPTH_BIAS.polygonOffset).toBe(true);
+    expect(INTERIOR_DEPTH_BIAS.polygonOffsetFactor).toBeGreaterThanOrEqual(1);
+    expect(INTERIOR_DEPTH_BIAS.polygonOffsetUnits).toBeGreaterThanOrEqual(1);
+  });
+
+  it("el visor usa las dos protecciones en las paredes (no se pierden al tocar House.tsx)", () => {
+    const house = readFileSync(`${process.cwd()}/src/components/configurator/House.tsx`, "utf8");
+    expect(house).toMatch(/side=\{wallMaterialSide\(solidGeometry\)\}/);
+    expect(house).toMatch(/\{\.\.\.\(interior \? INTERIOR_DEPTH_BIAS : \{\}\)\}/);
+  });
+  describe("lo mismo para todo lo que hay adentro (escaleras, piso, muebles): applyInteriorBias", () => {
+    const box = (material: THREE.Material | THREE.Material[]) => new Mesh(new BoxGeometry(1, 1, 1), material);
+
+    it("deja el sesgo en los materiales de cada malla, incluso en las anidadas y en las de varios materiales", () => {
+      const root = new Group(),
+        inner = new Group(),
+        a = new MeshStandardMaterial(),
+        b = new MeshBasicMaterial(),
+        c = new MeshBasicMaterial();
+      inner.add(box(a), box([b, c]));
+      root.add(inner, new Group());
+      expect(applyInteriorBias(root)).toBe(3);
+      for (const m of [a, b, c]) {
+        expect(m.polygonOffset).toBe(true);
+        expect(m.polygonOffsetFactor).toBe(INTERIOR_DEPTH_BIAS.polygonOffsetFactor);
+        expect(m.polygonOffsetUnits).toBe(INTERIOR_DEPTH_BIAS.polygonOffsetUnits);
+      }
+    });
+
+    it("se puede llamar varias veces y no cambia lo que ya tiene el sesgo (o uno mayor)", () => {
+      const m = new MeshStandardMaterial(),
+        fuerte = new MeshStandardMaterial({ polygonOffset: true, polygonOffsetFactor: 5, polygonOffsetUnits: 5 });
+      const root = new Group();
+      root.add(box(m), box(fuerte));
+      expect(applyInteriorBias(root)).toBe(1);
+      expect(applyInteriorBias(root)).toBe(0);
+      expect(fuerte.polygonOffsetFactor).toBe(5);
+    });
+
+    it("ignora los objetos sin material (grupos, luces, etc.)", () => {
+      const root = new Group();
+      root.add(new Group(), new Group());
+      expect(applyInteriorBias(root)).toBe(0);
+    });
+  });
+
+  it("el visor usa las protecciones en lo de adentro y no en las paredes exteriores ni en la cerámica (no se pierden al tocar House.tsx)", () => {
+    const house = readFileSync(`${process.cwd()}/src/components/configurator/House.tsx`, "utf8");
+    expect(house).toMatch(/applyInteriorBias\(ref\.current\)/);
+    // Cada bloque <InteriorBias>…</InteriorBias>: lo que va adentro y lo que no.
+    const bloques = [...house.matchAll(/<InteriorBias>([\s\S]*?)<\/InteriorBias>/g)].map((m) => m[1] ?? "");
+    expect(bloques.length).toBeGreaterThanOrEqual(2);
+    const todo = bloques.join("\n");
+    for (const pieza of ["<FloorSlab", "<CounterModel", "<FixtureModel", "<StairModel", "<HoleRail"]) expect(todo).toContain(pieza);
+    for (const noEntra of ["<Wall", "<BathTiling", "<Roof", "<TradEnvelope"]) expect(todo).not.toContain(noEntra);
   });
 });

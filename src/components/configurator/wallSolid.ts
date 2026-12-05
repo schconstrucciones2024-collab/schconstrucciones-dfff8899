@@ -253,7 +253,48 @@ export function buildContinuousSolid(ring: Point[], cuts: WallCut[], height: num
       else sink.tri(a, b, [rb.xs[j + 1]!, height, rb.z], [0, 1, 0], uvXZ), j++;
     }
   }
-  return sink.geometry();
+  const solid = sink.geometry();
+  // Superficie cerrada con todas las caras hacia afuera: se puede dibujar solo la cara de afuera (ver `wallMaterialSide`).
+  solid.userData["closed"] = true;
+  return solid;
+}
+
+/**
+ * Las paredes interiores quedan detrás de las exteriores. Vistas desde afuera con la cámara casi en el plano de una pared interior,
+ * sus caras largas se ven "de canto" y el suavizado de bordes (MSAA) de algunas placas les calcula una profundidad errónea en un
+ * píxel de ancho: asoman a través de la pared exterior como una raya fina. El desplazamiento de polígonos suma a cada cara una
+ * profundidad proporcional a su inclinación (casi nula de frente, grande de canto), así que las caras de canto quedan siempre detrás.
+ */
+export const INTERIOR_DEPTH_BIAS = { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 } as const;
+
+/**
+ * Lo mismo vale para todo lo que está adentro de la casa y es fino o queda de canto (escaleras, barandas, muebles, el piso y el
+ * cielorraso cuando la cámara está a su altura): se les aplica el mismo desplazamiento. Recorre `root` y deja el sesgo en cada
+ * material (si ya lo tenía, no lo toca). Devuelve la cantidad de materiales que cambió.
+ */
+export function applyInteriorBias(root: THREE.Object3D): number {
+  let changed = 0;
+  root.traverse((o) => {
+    const material = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (!material) return;
+    for (const m of Array.isArray(material) ? material : [material]) {
+      if (m.polygonOffset && m.polygonOffsetFactor >= INTERIOR_DEPTH_BIAS.polygonOffsetFactor) continue;
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = INTERIOR_DEPTH_BIAS.polygonOffsetFactor;
+      m.polygonOffsetUnits = INTERIOR_DEPTH_BIAS.polygonOffsetUnits;
+      changed++;
+    }
+  });
+  return changed;
+}
+
+/**
+ * Lado que se dibuja de un muro. Un muro cerrado (todas sus caras miran hacia afuera) se dibuja solo de frente: las caras traseras
+ * no hacen falta y, dibujadas, se "filtran" como una raya fina a través de la pared exterior cuando la cámara queda alineada con
+ * una pared interior. Los muros armados por el método de respaldo (sin esa garantía) se siguen dibujando de los dos lados.
+ */
+export function wallMaterialSide(geometry: THREE.BufferGeometry | null | undefined): THREE.Side {
+  return geometry?.userData?.["closed"] === true ? THREE.FrontSide : THREE.DoubleSide;
 }
 
 /**

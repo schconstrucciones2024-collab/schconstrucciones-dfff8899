@@ -33,7 +33,7 @@ import {
 import { EXTERIOR_THICKNESS, PLATEA_HEIGHT, exteriorThickness, systemOf } from "@/config/systems";
 import { TraditionalEnvelope } from "./TraditionalEnvelope";
 import { buildRoofGeometry } from "./roofGeometry";
-import { buildWallSolid, exteriorSolidHeight, floorsToDraw, innerFaceSpan, interiorSide, JOINT_OVERLAP, wallLocalRing } from "./wallSolid";
+import { applyInteriorBias, buildWallSolid, INTERIOR_DEPTH_BIAS, wallMaterialSide, exteriorSolidHeight, floorsToDraw, innerFaceSpan, interiorSide, JOINT_OVERLAP, wallLocalRing } from "./wallSolid";
 import { DeckModel } from "./Deck";
 import { ParrilleroModel } from "./ParrilleroModel";
 import { useParrilleroInfo } from "./useParrilleroInfo";
@@ -467,7 +467,8 @@ function Wall({
           {...pbrProps(interior?interiorMap:sidingMap)}
           map={interior ? interiorMap : sidingMap}
           {...(selected ? { emissive: palette.accent, emissiveIntensity: 0.15 } : {})}
-          side={THREE.DoubleSide}
+          side={wallMaterialSide(solidGeometry)}
+          {...(interior ? INTERIOR_DEPTH_BIAS : {})}
           {...lookProps(interior ? looks.interior : looks.exterior)}
         />
       </mesh>
@@ -1030,6 +1031,19 @@ function TradEnvelope({ c }: { c: HouseConfig }) {
     looks = usePaintLooks(c.paint, c.finish);
   return <TraditionalEnvelope c={c} maps={{ concrete, plaster, roof }} plasterLook={looks.exterior} />;
 }
+/**
+ * Lo que hay adentro de la casa (piso, cielorraso, escaleras, barandas, mesadas, artefactos) se dibuja con un pequeño desplazamiento
+ * de profundidad. Sin él, mirado desde afuera con la cámara alineada con una cara fina o de canto (el escalón, el piso a la altura de
+ * la cámara), el suavizado de bordes de algunas placas la deja asomar como una raya fina a través de la pared exterior
+ * (ver `applyInteriorBias`). Las paredes exteriores, el techo y la cerámica de los baños no entran acá.
+ */
+function InteriorBias({ children }: { children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  useEffect(() => {
+    if (ref.current) applyInteriorBias(ref.current);
+  });
+  return <group ref={ref}>{children}</group>;
+}
 /** Contenido que solo se mira (la planta de abajo en las vistas con corte): ningún objeto responde al puntero ni se puede editar. */
 function Inert({ on, children }: { on: boolean; children: ReactNode }) {
   const ref = useRef<THREE.Group>(null);
@@ -1081,13 +1095,15 @@ export function House({
         return (
           <group key={floor} position-y={floorBase(c) + floor * FLOOR_STEP}>
             <Inert on={below}>
-            <FloorSlab
-              contour={c.contour}
-              holes={incoming}
-              map={floorMap}
-              y={0}
-              thickness={GEOMETRY.slabThickness}
-            />
+            <InteriorBias>
+              <FloorSlab
+                contour={c.contour}
+                holes={incoming}
+                map={floorMap}
+                y={0}
+                thickness={GEOMETRY.slabThickness}
+              />
+            </InteriorBias>
             <BathTiling c={c} floor={floor} />
             {designWalls(c, floor)
               .filter((w) => view !== "corte" || (w.id !== "edge-1" && w.id !== "edge-2"))
@@ -1107,6 +1123,7 @@ export function House({
                   isTop={floor === topDrawn}
                 />
               ))}
+            <InteriorBias>
             {c.counters
               .filter((v) => v.floor === floor)
               .map((v) => (
@@ -1136,6 +1153,7 @@ export function House({
                 thickness={GEOMETRY.ceilingThickness}
               />
             )}
+            </InteriorBias>
             </Inert>
             {view === "planta" &&
               floor === activeFloor &&
