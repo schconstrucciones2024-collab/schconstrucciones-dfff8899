@@ -158,7 +158,7 @@ describe("forma de la casa en L", () => {
   it("de un rectángulo, Compacta y Alargada cambian la proporción con una distribución nueva y sin errores", () => {
     const start = config().shape; // la Compacta abierta de 6 × 8 m es más profunda que ancha
     const other = start === "compacta" ? "alargada" : "compacta";
-    for (const shape of [other, start, other]) {
+    for (const shape of [other, start, other] as const) {
       st().applyShape(shape);
       const c = config();
       expect(st().error).toBeNull();

@@ -119,13 +119,13 @@ describe("parrillero: datos, precios y textos", () => {
     expect(PARRILLERO_TEXTOS.descripcion).toBe(
       "Un espacio pensado para disfrutar. Parrilleros de mampostería construidos con ladrillo, hogar refractario, chimenea y mesada auxiliar integrada.",
     );
-    const lines = parrilleroSummaryLines({ enabled: true, finish: "ladrillo", side: "izquierdo", sink: true });
+    const lines = parrilleroSummaryLines({ ...DEFAULT_PARRILLERO, enabled: true, finish: "ladrillo", side: "izquierdo", sink: true });
     expect(lines[0]).toBe("PARRILLERO SCH");
     expect(lines).toContain("Terminación: Ladrillo visto");
     expect(lines).toContain("Ubicación: Lateral izquierdo");
     expect(lines).toContain("Precio: $U 108.000 (ref. USD 2.665)");
-    expect(parrilleroSummaryLines({ enabled: true, finish: "revoque", side: "derecho", sink: true })).toContain("Ubicación: Lateral derecho");
-    expect(parrilleroLabel({ enabled: true, finish: "revoque", side: "derecho", sink: true })).toMatch("Revoque fino");
+    expect(parrilleroSummaryLines({ ...DEFAULT_PARRILLERO, enabled: true, finish: "revoque", side: "derecho", sink: true })).toContain("Ubicación: Lateral derecho");
+    expect(parrilleroLabel({ ...DEFAULT_PARRILLERO, enabled: true, finish: "revoque", side: "derecho", sink: true })).toMatch("Revoque fino");
   });
 
   it("las medidas de diseño están en un solo lugar y suman 3,00 m", () => {

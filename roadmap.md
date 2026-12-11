@@ -17,6 +17,7 @@
 - [x] Verificar interacción, tablas en celular, consola y regresiones (33 pruebas; navegador a 360 px y escritorio, cinco enlaces directos, foco, teclado y movimiento reducido).
 
 ## Configurador 3D
+- [x] Revisar errores actuales del diseñador: corregidos cuatro archivos de pruebas que impedían compilar; 1.005 pruebas aprobadas, vistas y sombras Alto/Ultra/Económico verificadas a 824 y 390 px, plano/3D sin falso fallo, dos plantas/deshacer/rehacer/guardado recuperado al recargar; sin errores de consola. Exportación 4K, video, asistente IA y teléfono físico no verificados en esta revisión.
 - [x] Completar estado, geometría paramétrica, materiales y editor de aberturas.
 - [x] Integrar visor, pasos, vistas, captura y WhatsApp antes del cotizador existente.
 - [x] Ejecutar pruebas de reglas y verificar el flujo en escritorio y celular, incluido fallback WebGL (42 pruebas; configuración de 80 m²/dos plantas, edición, deshacer, total con logística USD 87.120, recorrido, PNG y vista a 375 px).

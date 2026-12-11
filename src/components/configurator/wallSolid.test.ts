@@ -57,7 +57,9 @@ describe("esquinas a 90° de las paredes exteriores", () => {
       expect(isOrthogonal(c.contour)).toBe(true);
       const walls = exteriorSegments(c.contour, plan.system === "tradicional" ? 0.2 : 0.15),
         rings = walls.map((w) => miterPolygon(w, walls).map((q) => [q.x, q.z] as [number, number]));
-      const union = polygonClipping.union(...rings.map((r) => [r] as [[number, number][]]));
+      const [first, ...rest] = rings.map((r) => [r] as [[number, number][]]);
+      if (!first) throw new Error(`La distribución ${plan.id} no tiene paredes exteriores`);
+      const union = polygonClipping.union(first, ...rest);
       for (const poly of union)
         for (const ring of poly) {
           const pts = ring.slice(0, -1).map(([x, z]) => ({ x, z }));
@@ -65,7 +67,7 @@ describe("esquinas a 90° de las paredes exteriores", () => {
         }
       // el área de las paredes es la del contorno exterior menos la del interior (nada duplicado ni faltante)
       const area = union.reduce((s, poly) => s + poly.reduce((a, ring, i) => a + (i === 0 ? 1 : -1) * Math.abs(polygonArea(ring.slice(0, -1).map(([x, z]) => ({ x, z })))), 0), 0),
-        t = walls[0]!.thickness,
+        t = walls[0]?.thickness ?? 0,
         perimeter = walls.reduce((s, w) => s + wallFrame(w).length, 0);
       // para un contorno ortogonal simple: área de la corona = perímetro del eje × espesor
       if (Math.abs(area - perimeter * t) > 1e-6 * perimeter) bad.push(`${plan.id}: el área de las paredes (${area.toFixed(3)}) no es perímetro × espesor (${(perimeter * t).toFixed(3)})`);

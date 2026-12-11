@@ -5,7 +5,7 @@ import { privacySections } from "@/config/legal";
 
 const root = (file: string) => `${process.cwd()}/${file}`;
 const read = (file: string) => readFileSync(root(file), "utf8");
-const meta = (head: { meta: Record<string, string>[] }, key: string) => head.meta.find((m) => m.property === key || m.name === key)?.content;
+const meta = (head: { meta: { property?: string | undefined; name?: string | undefined; content?: string | undefined }[] }, key: string) => head.meta.find((m) => m.property === key || m.name === key)?.content;
 
 /** Ancho y alto de un JPEG, leídos del primer marcador SOF. */
 function jpegSize(file: string) {
