@@ -10,8 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ConstruccionTradicionalRouteImport } from './routes/construccion-tradicional'
 import { Route as AvisoLegalRouteImport } from './routes/aviso-legal'
+import { Route as ConstruccionTradicionalRouteImport } from './routes/construccion-tradicional'
 import { Route as MobiliarioRouteImport } from './routes/mobiliario'
 import { Route as PrivacidadRouteImport } from './routes/privacidad'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -23,24 +23,24 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ConstruccionTradicionalRoute = ConstruccionTradicionalRouteImport.update({
-  id: '/construccion-tradicional',
-  path: '/construccion-tradicional',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AvisoLegalRoute = AvisoLegalRouteImport.update({
   id: '/aviso-legal',
   path: '/aviso-legal',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PrivacidadRoute = PrivacidadRouteImport.update({
-  id: '/privacidad',
-  path: '/privacidad',
+const ConstruccionTradicionalRoute = ConstruccionTradicionalRouteImport.update({
+  id: '/construccion-tradicional',
+  path: '/construccion-tradicional',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MobiliarioRoute = MobiliarioRouteImport.update({
   id: '/mobiliario',
   path: '/mobiliario',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadRoute = PrivacidadRouteImport.update({
+  id: '/privacidad',
+  path: '/privacidad',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
@@ -61,8 +61,8 @@ const ProyectosSlugRoute = ProyectosSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/construccion-tradicional': typeof ConstruccionTradicionalRoute
   '/aviso-legal': typeof AvisoLegalRoute
+  '/construccion-tradicional': typeof ConstruccionTradicionalRoute
   '/mobiliario': typeof MobiliarioRoute
   '/privacidad': typeof PrivacidadRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -71,8 +71,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/construccion-tradicional': typeof ConstruccionTradicionalRoute
   '/aviso-legal': typeof AvisoLegalRoute
+  '/construccion-tradicional': typeof ConstruccionTradicionalRoute
   '/mobiliario': typeof MobiliarioRoute
   '/privacidad': typeof PrivacidadRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -82,8 +82,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/construccion-tradicional': typeof ConstruccionTradicionalRoute
   '/aviso-legal': typeof AvisoLegalRoute
+  '/construccion-tradicional': typeof ConstruccionTradicionalRoute
   '/mobiliario': typeof MobiliarioRoute
   '/privacidad': typeof PrivacidadRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -94,8 +94,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/construccion-tradicional'
     | '/aviso-legal'
+    | '/construccion-tradicional'
     | '/mobiliario'
     | '/privacidad'
     | '/sitemap.xml'
@@ -104,8 +104,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/construccion-tradicional'
     | '/aviso-legal'
+    | '/construccion-tradicional'
     | '/mobiliario'
     | '/privacidad'
     | '/sitemap.xml'
@@ -114,8 +114,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/construccion-tradicional'
     | '/aviso-legal'
+    | '/construccion-tradicional'
     | '/mobiliario'
     | '/privacidad'
     | '/sitemap.xml'
@@ -125,8 +125,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  ConstruccionTradicionalRoute: typeof ConstruccionTradicionalRoute
   AvisoLegalRoute: typeof AvisoLegalRoute
+  ConstruccionTradicionalRoute: typeof ConstruccionTradicionalRoute
   MobiliarioRoute: typeof MobiliarioRoute
   PrivacidadRoute: typeof PrivacidadRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -143,13 +143,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/construccion-tradicional': {
-      id: '/construccion-tradicional'
-      path: '/construccion-tradicional'
-      fullPath: '/construccion-tradicional'
-      preLoaderRoute: typeof ConstruccionTradicionalRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/aviso-legal': {
       id: '/aviso-legal'
       path: '/aviso-legal'
@@ -157,11 +150,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AvisoLegalRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/privacidad': {
-      id: '/privacidad'
-      path: '/privacidad'
-      fullPath: '/privacidad'
-      preLoaderRoute: typeof PrivacidadRouteImport
+    '/construccion-tradicional': {
+      id: '/construccion-tradicional'
+      path: '/construccion-tradicional'
+      fullPath: '/construccion-tradicional'
+      preLoaderRoute: typeof ConstruccionTradicionalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mobiliario': {
@@ -169,6 +162,13 @@ declare module '@tanstack/react-router' {
       path: '/mobiliario'
       fullPath: '/mobiliario'
       preLoaderRoute: typeof MobiliarioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidad': {
+      id: '/privacidad'
+      path: '/privacidad'
+      fullPath: '/privacidad'
+      preLoaderRoute: typeof PrivacidadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -197,8 +197,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ConstruccionTradicionalRoute: ConstruccionTradicionalRoute,
   AvisoLegalRoute: AvisoLegalRoute,
+  ConstruccionTradicionalRoute: ConstruccionTradicionalRoute,
   MobiliarioRoute: MobiliarioRoute,
   PrivacidadRoute: PrivacidadRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
