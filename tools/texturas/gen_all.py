@@ -23,8 +23,13 @@ def save(kind, t):
     Image.fromarray(n).save(os.path.join(d, "normal.png"))
     Image.fromarray(o).save(os.path.join(d, "orm.png"))
 
+# Materiales que salen de fotos escaneadas (escaneadas.py): sin argumentos no se regeneran acá, para no pisarlos con la
+# versión procedural (que se puede pedir igual nombrándolos).
+ESCANEADAS = {"pasto", "arena", "hormigon", "revoque", "revoqueFino", "osb", "ladrilloComun", "sidingModerno",
+              "pisoPino", "machimbre", "lambriz", "chapones"}
+
 if __name__ == "__main__":
-    kinds = sys.argv[1:] or list(BUILD)
+    kinds = sys.argv[1:] or [k for k in BUILD if k not in ESCANEADAS]
     for k in kinds:
         t0 = time.time(); t = BUILD[k](); save(k, t)
         print(f"{k:14s} {time.time()-t0:5.1f}s  mean albedo={tuple(int(v*255) for v in t.albedo.reshape(-1,3).mean(0))} rough={t.rough.mean():.2f} ao={t.ao.mean():.2f}", flush=True)

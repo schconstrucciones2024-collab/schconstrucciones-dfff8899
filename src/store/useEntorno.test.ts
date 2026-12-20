@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { useEntorno, modeOf } from "./useEntorno";
 import { HOUR_DAY, HOUR_NIGHT } from "@/lib/skyModel";
 import type { HouseFrame } from "@/lib/vegetation";
+import { ESCENARIO_GIRO_INICIAL } from "@/config/escenarios";
 
 const frame: HouseFrame = { contour: [{ x: -3, z: -2 }, { x: 3, z: -2 }, { x: 3, z: 2 }, { x: -3, z: 2 }], position: { x: 0, z: 0 }, rotation: 0 };
 const fresh = () => useEntorno.getState().reset(frame);
@@ -106,5 +107,76 @@ describe("vistas de cámara", () => {
     const n = st().preset.n;
     st().goTo("frontal"); st().goTo("frontal");
     expect(st().preset).toEqual({ n: n + 2, id: "frontal" });
+  });
+});
+
+describe("escenarios fotográficos", () => {
+  beforeEach(fresh);
+  it("arranca con el cielo dinámico y el giro inicial", () => {
+    expect(st().escenario).toBe("dinamico");
+    expect(st().escenarioLoading).toBe(false);
+    expect(st().escenarioGiro).toBe(ESCENARIO_GIRO_INICIAL);
+  });
+  it("elegir una foto la descarga, oculta los árboles dibujados y avisa cuando está lista", () => {
+    expect(st().showVegetation).toBe(true);
+    st().setEscenario("costa");
+    expect(st().escenario).toBe("costa");
+    expect(st().escenarioLoading).toBe(true);
+    expect(st().showVegetation).toBe(false);
+    expect(st().notice).toMatch(/Cargando el escenario Costa/);
+    st().escenarioReady("costa");
+    expect(st().escenarioLoading).toBe(false);
+    expect(st().notice).toMatch(/Escenario Costa: la casa se ilumina/);
+    expect(st().notice).toMatch(/árboles dibujados quedan ocultos/);
+  });
+  it("al volver al cielo dinámico la vegetación queda como estaba", () => {
+    st().setEscenario("pradera");
+    st().escenarioReady("pradera");
+    st().setEscenario("monte");
+    expect(st().showVegetation).toBe(false);
+    st().setEscenario("dinamico");
+    expect(st().escenario).toBe("dinamico");
+    expect(st().escenarioLoading).toBe(false);
+    expect(st().showVegetation).toBe(true);
+    st().setShowVegetation(false);
+    st().setEscenario("pradera");
+    st().setEscenario("dinamico");
+    expect(st().showVegetation).toBe(false);
+  });
+  it("si la persona muestra la vegetación en la foto, esa elección se respeta", () => {
+    st().setShowVegetation(false);
+    st().setEscenario("pradera");
+    st().setShowVegetation(true);
+    st().setEscenario("dinamico");
+    expect(st().showVegetation).toBe(true);
+  });
+  it("si la foto no carga vuelve al cielo dinámico; los avisos de un escenario viejo se ignoran", () => {
+    st().setEscenario("pradera");
+    st().setEscenario("costa");
+    st().escenarioReady("pradera");
+    expect(st().escenarioLoading).toBe(true);
+    st().escenarioFailed("pradera");
+    expect(st().escenario).toBe("costa");
+    st().escenarioFailed("costa");
+    expect(st().escenario).toBe("dinamico");
+    expect(st().escenarioLoading).toBe(false);
+    expect(st().showVegetation).toBe(true);
+    expect(st().notice).toMatch(/No se pudo cargar el escenario/);
+  });
+  it("el giro se normaliza a grados enteros entre 0 y 359", () => {
+    st().setEscenarioGiro(370);
+    expect(st().escenarioGiro).toBe(10);
+    st().setEscenarioGiro(-15);
+    expect(st().escenarioGiro).toBe(345);
+    st().setEscenarioGiro(Number.NaN);
+    expect(st().escenarioGiro).toBe(ESCENARIO_GIRO_INICIAL);
+  });
+  it("restaurar el entorno vuelve al cielo dinámico", () => {
+    st().setEscenario("monte");
+    st().setEscenarioGiro(90);
+    fresh();
+    expect(st().escenario).toBe("dinamico");
+    expect(st().escenarioGiro).toBe(ESCENARIO_GIRO_INICIAL);
+    expect(st().showVegetation).toBe(true);
   });
 });

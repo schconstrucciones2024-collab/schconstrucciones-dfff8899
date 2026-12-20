@@ -189,7 +189,7 @@ export function Sistemas() {
     <section id="sistemas" aria-labelledby="sistemas-title" className="surface-light scroll-mt-20">
       <div className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-36">
         <Reveal>
-          <SectionHeading eyebrow={SECTION_COPY.eyebrow} title={SECTION_COPY.title} id="sistemas-title" />
+          <SectionHeading sheet="02" eyebrow={SECTION_COPY.eyebrow} title={SECTION_COPY.title} id="sistemas-title" />
           <p className="mt-8 max-w-3xl text-base leading-8 text-background/75 sm:text-lg">{SECTION_COPY.subtitle}</p>
         </Reveal>
 

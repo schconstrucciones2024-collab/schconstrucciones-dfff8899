@@ -15,7 +15,7 @@ export function Services() {
     <section id="servicios" aria-labelledby="servicios-title" className="surface-dark">
       <div className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-36">
         <Reveal>
-          <SectionHeading eyebrow="Servicios" title="Una solución para cada etapa de tu propiedad" id="servicios-title">
+          <SectionHeading sheet="03" eyebrow="Servicios" title="Una solución para cada etapa de tu propiedad" id="servicios-title">
             <p className="mt-8 max-w-3xl text-base leading-8 text-foreground/75 sm:text-lg">
               Once servicios en tres caminos. Elegí el que se parece a tu situación y escribinos: cada botón abre WhatsApp con un mensaje listo sobre ese servicio.
             </p>

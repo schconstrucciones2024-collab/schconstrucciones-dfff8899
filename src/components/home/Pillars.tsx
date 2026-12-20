@@ -19,7 +19,7 @@ export function Pillars() {
     <section id="pilares" aria-labelledby="pilares-title" className="surface-light">
       <div className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-36">
         <Reveal>
-          <SectionHeading eyebrow="Por qué SCH" title="¿Por qué confiar tu proyecto a SCH?" id="pilares-title" />
+          <SectionHeading sheet="04" eyebrow="Por qué SCH" title="¿Por qué confiar tu proyecto a SCH?" id="pilares-title" />
           <blockquote className="mt-8 max-w-4xl border-l-2 border-primary pl-6 font-display text-xl font-medium leading-relaxed text-background/85 sm:text-2xl lg:text-3xl">
             <p>«{INSTITUTIONAL_PHRASE.replace(/\.$/, "")}».</p>
           </blockquote>

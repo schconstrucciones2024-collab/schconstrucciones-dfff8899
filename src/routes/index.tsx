@@ -17,6 +17,7 @@ import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import { Social } from "@/components/home/Social";
 import { Sistemas } from "@/components/sistemas/Sistemas";
+import { CotaCursor } from "@/components/plano/CotaCursor";
 
 const TITLE = "Cabañas y casas en todo Uruguay | SCH Construcciones";
 const DESCRIPTION = "Cabañas woodframe, casas tradicionales, reformas y mobiliario a medida en todo Uruguay, con base en Punta del Diablo (Rocha). Presupuesto sin costo.";
@@ -65,6 +66,7 @@ function Index() {
       </main>
       <SiteFooter />
       <FloatingWhatsApp />
+      <CotaCursor />
     </>
   );
 }

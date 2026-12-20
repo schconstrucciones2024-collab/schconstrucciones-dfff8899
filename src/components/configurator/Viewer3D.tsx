@@ -33,6 +33,8 @@ import { Ground, House, type ScenePalette } from "./House";
 import { Atmosphere, SafeBoundary, StaticLights, TreeInteraction, Trees } from "./Entorno";
 import { PostFX, type PostApi } from "./PostFX";
 import { SkyReflections } from "./Reflections";
+import { EscenarioFotoScene } from "./EscenarioFoto";
+import { escenarioFoto, type EscenarioFoto, type EscenarioId } from "@/config/escenarios";
 import { useEffectiveFx } from "./useEffectiveFx";
 import { useHouseVolume } from "./useHouseVolume";
 import { useEntorno } from "@/store/useEntorno";
@@ -70,6 +72,14 @@ function ReportPostFailure() {
   useEffect(() => {
     useRenderFx.getState().fail("la postproducción dejó de responder. Se usa el render simple.");
   }, []);
+  return null;
+}
+
+/** Si el escenario fotográfico falla al dibujarse, el visor vuelve al cielo dinámico y lo avisa. */
+function ReportEscenarioFailure({ id }: { id: EscenarioId }) {
+  useEffect(() => {
+    useEntorno.getState().escenarioFailed(id);
+  }, [id]);
   return null;
 }
 
@@ -280,6 +290,15 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     [canRecord, setCanRecord] = useState(false),
     [visible, setVisible] = useState(true);
   const movingTree = useEntorno((st) => st.movingTree);
+  // Escenario a la vista y escenario pedido: mientras se descarga una foto nueva se sigue viendo el anterior.
+  const escenario = useEntorno((st) => st.escenario),
+    escenarioLoading = useEntorno((st) => st.escenarioLoading),
+    [shownEscenario, setShownEscenario] = useState<EscenarioId>("dinamico");
+  useEffect(() => {
+    if (!escenarioLoading) setShownEscenario(escenario);
+  }, [escenario, escenarioLoading]);
+  const shownFoto = escenarioFoto(shownEscenario),
+    fotos = [shownFoto, escenarioFoto(escenario)].filter((f, i, all): f is EscenarioFoto => !!f && all.indexOf(f) === i);
   const fx = useEffectiveFx();
   const postOk = useRenderFx((st) => st.failed === null);
   const post = useRef<PostApi | null>(null);
@@ -483,18 +502,35 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             </div>
           }
         >
-          <SafeBoundary label="El cielo y las luces" fallback={<StaticLights palette={palette} shadows={fx.shadows.enabled} />}>
-            <Atmosphere low={low} active={visible} shadows={fx.shadows.enabled} shadowSize={fx.shadows.size} />
-          </SafeBoundary>
-          {fx.reflections ? (
-            <SafeBoundary label="Los reflejos del cielo" fallback={<StaticEnvironment palette={palette} />}>
-              <SkyReflections resolution={fx.profile.reflectionRes} />
-            </SafeBoundary>
-          ) : (
-            <StaticEnvironment palette={palette} />
+          {!shownFoto && (
+            <>
+              <SafeBoundary label="El cielo y las luces" fallback={<StaticLights palette={palette} shadows={fx.shadows.enabled} />}>
+                <Atmosphere low={low} active={visible} shadows={fx.shadows.enabled} shadowSize={fx.shadows.size} />
+              </SafeBoundary>
+              {fx.reflections ? (
+                <SafeBoundary label="Los reflejos del cielo" fallback={<StaticEnvironment palette={palette} />}>
+                  <SkyReflections resolution={fx.profile.reflectionRes} />
+                </SafeBoundary>
+              ) : (
+                <StaticEnvironment palette={palette} />
+              )}
+            </>
           )}
+          {/* Escenario fotográfico (luz, fondo, sol y suelo de una foto de 360°): el que se ve y, si se pidió otro, el que se descarga. */}
+          {fotos.map((foto) => (
+            <SafeBoundary key={`foto-${foto.id}`} label="El escenario fotográfico" fallback={<ReportEscenarioFailure id={foto.id} />}>
+              <EscenarioFotoScene
+                def={foto}
+                active={foto === shownFoto}
+                center={houseVol.position}
+                low={low}
+                shadows={fx.shadows.enabled}
+                shadowSize={fx.shadows.size}
+              />
+            </SafeBoundary>
+          ))}
           <Suspense fallback={null}>
-            <Ground />
+            {!shownFoto && <Ground />}
             <House palette={palette} dragging={dragging} setDragging={setDragging} />
           </Suspense>
           <SafeBoundary label="La vegetación" fallback={null}>

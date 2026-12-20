@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Camera, Check, Cloud, Layers3, Lightbulb, Moon, Palette, Sun, TreePine, X } from "lucide-react";
+import { Camera, Check, Cloud, Image as ImageIcon, Layers3, Lightbulb, Loader2, Moon, Palette, Sun, TreePine, X } from "lucide-react";
 import { useConfigurator, type ViewId } from "@/store/useConfigurator";
 import { useEntorno, modeOf } from "@/store/useEntorno";
 import { useRenderFx } from "@/store/useRenderFx";
@@ -9,6 +9,7 @@ import { PRESETS, type PresetId } from "@/lib/cameraViews";
 import { HOUR_DAY, HOUR_NIGHT, formatHour } from "@/lib/skyModel";
 import { TREE_KINDS, toWorld, treeInfo, type TreeKind } from "@/lib/vegetation";
 import { CATEGORIES } from "@/lib/cotizador";
+import { ESCENARIO_GIRO_INICIAL, ESCENARIOS_FOTO, escenarioFoto, type EscenarioId } from "@/config/escenarios";
 import { MaterialsSheet } from "./MaterialsSheet";
 import { useHouseVolume } from "./useHouseVolume";
 
@@ -33,6 +34,10 @@ const VIEWS: { id: ViewId; name: string }[] = [
   { id: "corte", name: "Corte" },
   { id: "planta", name: "Planta" },
   { id: "recorrido", name: "Recorrido" },
+];
+const ESCENARIO_CHIPS: { id: EscenarioId; name: string; hint: string }[] = [
+  { id: "dinamico", name: "Cielo dinámico", hint: "Cielo dibujado por el visor, con hora del día, nubes y noche" },
+  ...ESCENARIOS_FOTO.map((f) => ({ id: f.id, name: f.name, hint: f.hint })),
 ];
 const chip = (on: boolean) =>
   `inline-flex min-h-11 items-center gap-2 border px-3 text-xs font-medium transition-[background-color,border-color,color] duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary hover:text-primary"}`;
@@ -72,6 +77,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
   const fx = useRenderFx();
   const eff = useEffectiveFx();
   const mode = modeOf(e.hour);
+  const foto = escenarioFoto(e.escenario);
   const selected = e.trees.find((t) => t.id === e.selectedTree) ?? null;
   const [reduced, setReduced] = useState(false);
   useEffect(() => setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches), []);
@@ -112,6 +118,13 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
           </div>
         );
       case "dia":
+        if (foto)
+          return (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="basis-full text-xs text-foreground/75">En el escenario {foto.name} la luz es la de la foto, tomada de día. Para elegir la hora o ver la casa de noche, usá el cielo dinámico.</p>
+              <button type="button" className={chip(false)} onClick={() => e.setEscenario("dinamico")}><Sun size={15} aria-hidden="true" />Usar cielo dinámico</button>
+            </div>
+          );
         return (
           <div className="flex flex-wrap items-end gap-3">
             <button type="button" className={chip(mode === "dia")} aria-pressed={mode === "dia"} onClick={() => e.setDay()}><Sun size={15} aria-hidden="true" />Modo día</button>
@@ -132,10 +145,44 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
         );
       case "entorno":
         return (
-          <div className="flex flex-wrap items-start gap-3">
-            <Switch label="Nubes" on={e.clouds} onChange={e.setClouds} />
-            <Switch label="Cielo animado" on={e.animateSky && !reduced} onChange={e.setAnimateSky} hint={reduced ? "Desactivado por tu sistema" : "Las nubes se desplazan despacio"} />
-            <p className="basis-full text-xs text-foreground/65">El cielo, el sol y las nubes son ambiente: no se pueden seleccionar ni mover. En celulares y equipos modestos el cielo queda quieto para cuidar la batería.</p>
+          <div className="grid gap-4">
+            <div>
+              <p id={`${panelId}-escenario`} className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Escenario</p>
+              <div role="group" aria-labelledby={`${panelId}-escenario`} className="mt-2 flex flex-wrap gap-2">
+                {ESCENARIO_CHIPS.map((x) => {
+                  const on = e.escenario === x.id, loading = on && e.escenarioLoading;
+                  return (
+                    <button key={x.id} type="button" data-escenario={x.id} title={x.hint} className={chip(on)} aria-pressed={on} aria-busy={loading || undefined} onClick={() => e.setEscenario(x.id)}>
+                      {loading ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : x.id === "dinamico" ? <Cloud size={14} aria-hidden="true" /> : <ImageIcon size={14} aria-hidden="true" />}
+                      {x.name}
+                    </button>
+                  );
+                })}
+              </div>
+              {foto ? (
+                <>
+                  <p className="mt-2 text-xs text-foreground/75">{foto.hint}. La casa toma la luz, el sol y los reflejos de una foto real de 360°, y sus sombras caen hacia donde caen en la foto.</p>
+                  <p className="mt-1 text-xs text-foreground/65">
+                    Foto «{foto.credit.title}» de {foto.credit.author} en{" "}
+                    <a href={foto.credit.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-primary">Poly Haven</a>{" "}
+                    (dominio público, CC0). Es un ambiente de referencia: no es una foto de Uruguay ni de una obra de SCH. El suelo que se ve es el de la foto; el tipo de suelo de tu terreno sigue valiendo para el presupuesto.
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-end gap-3">
+                    <Slider label="Girar el escenario (de dónde llega el sol)" value={e.escenarioGiro} min={0} max={355} step={5} shown={`${e.escenarioGiro}°`} onChange={e.setEscenarioGiro} />
+                    <button type="button" className={chip(false)} disabled={e.escenarioGiro === ESCENARIO_GIRO_INICIAL} onClick={() => e.setEscenarioGiro(ESCENARIO_GIRO_INICIAL)}>Giro inicial</button>
+                  </div>
+                </>
+              ) : (
+                <p className="mt-2 text-xs text-foreground/65">Cielo dibujado por el visor: elegí la hora en Día y noche. Los escenarios fotográficos muestran la casa con la luz real de un lugar (se descargan al elegirlos).</p>
+              )}
+            </div>
+            {!foto && (
+              <div className="flex flex-wrap items-start gap-3">
+                <Switch label="Nubes" on={e.clouds} onChange={e.setClouds} />
+                <Switch label="Cielo animado" on={e.animateSky && !reduced} onChange={e.setAnimateSky} hint={reduced ? "Desactivado por tu sistema" : "Las nubes se desplazan despacio"} />
+              </div>
+            )}
+            <p className="text-xs text-foreground/65">El cielo, el sol y las nubes son ambiente: no se pueden seleccionar ni mover. En celulares y equipos modestos el cielo queda quieto para cuidar la batería.</p>
           </div>
         );
       case "vegetacion":
@@ -167,7 +214,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
               <button type="button" className={chip(false)} disabled={!e.trees.length} onClick={() => e.removeAll()}>Quitar toda la vegetación</button>
               <span className="text-xs text-foreground/65">{e.trees.length} {e.trees.length === 1 ? "ejemplar" : "ejemplares"}</span>
             </div>
-            <p className="text-xs text-foreground/65">Vegetación ilustrativa para ambientar: no forma parte del presupuesto ni de la obra. No se guarda en el enlace para compartir.</p>
+            <p className="text-xs text-foreground/65">Vegetación ilustrativa para ambientar: no forma parte del presupuesto ni de la obra. No se guarda en el enlace para compartir.{foto ? " En los escenarios fotográficos arranca oculta, porque la foto ya tiene su vegetación." : ""}</p>
           </div>
         );
       case "iluminacion":
