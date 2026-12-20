@@ -5,7 +5,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { BATHROOM_MATERIALS, drawMaterial, FINISH_MATERIALS, type MaterialKind } from "@/config/materials";
 import { OPENINGS_CATALOG } from "@/config/openingsCatalog";
 import { Html } from "@react-three/drei";
-import { createPBR, pbrProps, disposePBR, loadPBR, repeatPBR } from "./pbr";
+import { pbrProps, disposePBR, repeatPBR } from "./pbr";
+import { useMaterial } from "./useMaterial";
 import { lookProps, usePaintLooks, type SurfaceLooks } from "./paintLooks3d";
 import { SceneEditor, useObjectDrag } from "./SceneEditor";
 import { sceneGlow } from "@/store/useEntorno";
@@ -71,28 +72,6 @@ export type ScenePalette = {
   invalid: string;
 };
 type Vec3 = [number, number, number];
-/**
- * Material PBR de la casa. Arranca con una muestra provisoria dibujada en el navegador y, en cuanto se descargan,
- * pasa a los mapas reales (color + normal + rugosidad/oclusión) de `public/textures/`, compartidos entre todas las piezas.
- * Si la descarga falla queda la provisoria.
- */
-function useMaterial(kind: MaterialKind) {
-  const low = useMemo(() => window.matchMedia("(max-width:767px)").matches, []);
-  const placeholder = useMemo(() => createPBR(kind, 256), [kind]);
-  useEffect(() => () => disposePBR(placeholder), [placeholder]);
-  const [loaded, setLoaded] = useState<{ kind: MaterialKind; map: THREE.Texture } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const handle = loadPBR(kind, low);
-    handle.promise.then((map) => { if (alive) setLoaded({ kind, map }); }).catch(() => undefined);
-    return () => {
-      alive = false;
-      handle.release();
-      setLoaded((current) => (current && current.kind === kind ? null : current));
-    };
-  }, [kind, low]);
-  return loaded && loaded.kind === kind ? loaded.map : placeholder;
-}
 function Box({
   size,
   position,
@@ -179,7 +158,8 @@ export function Ground() {
     </group>
   );
 }
-function GroundGrass({sand}:{sand:boolean}){
+/** Pasto (o pasto de duna) suelto alrededor de la casa. `color`: color medio lineal para igualarlo al suelo de un escenario fotográfico. */
+export function GroundGrass({sand,color}:{sand:boolean;color?:readonly [number,number,number]}){
   const c=useConfigurator(s=>s.config);
   const geometry=useMemo(()=>{
     const b=bounds(c.contour),pts:number[]=[],uv:number[]=[],colors:number[]=[];
@@ -190,11 +170,11 @@ function GroundGrass({sand}:{sand:boolean}){
       if(inside({x,z},c.contour)||sand&&rand()>0.06)continue;
       const angle=rand()*Math.PI,w=0.014,h=(sand?0.16:0.045)+rand()*(sand?0.2:0.075),dx=Math.cos(angle)*w,dz=Math.sin(angle)*w;
       pts.push(x-dx,0.005,z-dz,x+dx,0.005,z+dz,x+dx*3,h,z+dz*3);uv.push(0,0,1,0,0.5,1);
-      const tone=0.7+rand()*0.6,root=sand?[0.1,0.09,0.03]:[0.018,0.05,0.01],tip=sand?[0.3,0.26,0.09]:[0.09,0.2,0.03];
+      const tone=0.7+rand()*0.6,root=color?color.map(v=>v*0.55):sand?[0.1,0.09,0.03]:[0.018,0.05,0.01],tip=color?color.map(v=>v*1.45):sand?[0.3,0.26,0.09]:[0.09,0.2,0.03];
       colors.push(root[0]*tone,root[1]*tone,root[2]*tone,root[0]*tone,root[1]*tone,root[2]*tone,tip[0]*tone,tip[1]*tone,tip[2]*tone);
     }
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
-  },[c.contour,sand]);
+  },[c.contour,sand,color]);
   useEffect(()=>()=>geometry.dispose(),[geometry]);
   return <group position={[c.position.x,0,c.position.z]} rotation-y={-c.rotation}><mesh geometry={geometry}><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.9}/></mesh></group>;
 }
