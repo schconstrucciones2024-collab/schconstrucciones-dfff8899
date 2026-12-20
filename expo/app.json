@@ -7,7 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "p37dccb752b844e6f9c0a7386c7f8c25f",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
@@ -24,7 +28,8 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-image",
-      "expo-font"
+      "expo-font",
+      "react-native-webgpu"
     ],
     "android": {
       "package": "app.schconstrucciones.t859m6"

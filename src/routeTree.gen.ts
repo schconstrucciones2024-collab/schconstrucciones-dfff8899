@@ -17,6 +17,8 @@ import { Route as PrivacidadRouteImport } from './routes/privacidad'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as WoodframeRouteImport } from './routes/woodframe'
 import { Route as ProyectosSlugRouteImport } from './routes/proyectos.$slug'
+import { Route as ApiPublicConsultasRouteImport } from './routes/api/public/consultas'
+import { Route as ApiPublicVersionRouteImport } from './routes/api/public/version'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +60,16 @@ const ProyectosSlugRoute = ProyectosSlugRouteImport.update({
   path: '/proyectos/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicConsultasRoute = ApiPublicConsultasRouteImport.update({
+  id: '/api/public/consultas',
+  path: '/api/public/consultas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicVersionRoute = ApiPublicVersionRouteImport.update({
+  id: '/api/public/version',
+  path: '/api/public/version',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +80,8 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/woodframe': typeof WoodframeRoute
   '/proyectos/$slug': typeof ProyectosSlugRoute
+  '/api/public/consultas': typeof ApiPublicConsultasRoute
+  '/api/public/version': typeof ApiPublicVersionRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +92,8 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/woodframe': typeof WoodframeRoute
   '/proyectos/$slug': typeof ProyectosSlugRoute
+  '/api/public/consultas': typeof ApiPublicConsultasRoute
+  '/api/public/version': typeof ApiPublicVersionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +105,8 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/woodframe': typeof WoodframeRoute
   '/proyectos/$slug': typeof ProyectosSlugRoute
+  '/api/public/consultas': typeof ApiPublicConsultasRoute
+  '/api/public/version': typeof ApiPublicVersionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +119,8 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/woodframe'
     | '/proyectos/$slug'
+    | '/api/public/consultas'
+    | '/api/public/version'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +131,8 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/woodframe'
     | '/proyectos/$slug'
+    | '/api/public/consultas'
+    | '/api/public/version'
   id:
     | '__root__'
     | '/'
@@ -121,6 +143,8 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/woodframe'
     | '/proyectos/$slug'
+    | '/api/public/consultas'
+    | '/api/public/version'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +156,8 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   WoodframeRoute: typeof WoodframeRoute
   ProyectosSlugRoute: typeof ProyectosSlugRoute
+  ApiPublicConsultasRoute: typeof ApiPublicConsultasRoute
+  ApiPublicVersionRoute: typeof ApiPublicVersionRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +218,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProyectosSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/consultas': {
+      id: '/api/public/consultas'
+      path: '/api/public/consultas'
+      fullPath: '/api/public/consultas'
+      preLoaderRoute: typeof ApiPublicConsultasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/version': {
+      id: '/api/public/version'
+      path: '/api/public/version'
+      fullPath: '/api/public/version'
+      preLoaderRoute: typeof ApiPublicVersionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -204,6 +244,8 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   WoodframeRoute: WoodframeRoute,
   ProyectosSlugRoute: ProyectosSlugRoute,
+  ApiPublicConsultasRoute: ApiPublicConsultasRoute,
+  ApiPublicVersionRoute: ApiPublicVersionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

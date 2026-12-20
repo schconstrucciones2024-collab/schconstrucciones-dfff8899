@@ -72,5 +72,7 @@
 ## App móvil (Android e iOS)
 - [x] App en `expo/` con Obras (12 obras reales y su detalle), Cotizar, Servicios y Contacto por WhatsApp.
 - [ ] Diseñador 3D nativo dentro de la app (hoy abre el del sitio en un navegador interno).
+- [ ] Consultas enviadas desde un formulario interno (llegan por email a SCH), con WhatsApp como botón aparte.
+- [ ] Ningún enlace saca de la app salvo el botón de WhatsApp.
 - [ ] Probar en un teléfono real y publicar en App Store y Google Play (requiere cuentas de desarrollador de Apple y Google).
 - [ ] Logo en alta resolución para el ícono de la app (el actual se amplió desde un archivo de 320 px).
