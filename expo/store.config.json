@@ -1,0 +1,33 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "SCH Construcciones",
+        "subtitle": "Diseño 3D, obras y presupuesto",
+        "description": "Diseñá tu casa en 3D y mirá cuánto cuesta antes de empezar.\n\nArmá la planta, elegí materiales y obtené un valor estimativo en dólares en pocos toques. El presupuesto final se hace a medida y sin cargo.\n\nConocé nuestras obras: cada proyecto muestra sus datos, los ambientes y los trabajos realizados, para que veas el nivel de terminación que podés esperar.\n\nCuando estés listo, escribinos desde la sección de contacto y avanzamos con tu proyecto.\n\nLo que vas a encontrar:\n• Diseño de tu casa en 3D\n• Selección de materiales\n• Total estimado en USD\n• Galería de obras con detalle de cada proyecto\n• Servicios de la empresa\n• Contacto directo",
+        "keywords": [
+          "casa",
+          "planos",
+          "cotizar",
+          "arquitectura",
+          "vivienda",
+          "materiales",
+          "construir",
+          "remodelación",
+          "proyectos"
+        ],
+        "promoText": ""
+      }
+    }
+  },
+  "play": {
+    "info": {
+      "en-US": {
+        "title": "SCH Construcciones",
+        "shortDescription": "Diseñá tu casa en 3D, elegí materiales y mirá el valor estimativo de tu obra.",
+        "fullDescription": "Diseñá tu casa en 3D y conocé el valor estimativo de tu obra desde el celular. Esta aplicación te permite armar la planta, elegir materiales y ver el precio de tu proyecto mientras lo creás.\n\nDiseño en 3D y selección de materiales\nArmá la distribución de tu vivienda, probá distintas opciones de materiales y observá el resultado en un entorno tridimensional. Es una forma simple de ordenar ideas antes de hablar con un profesional.\n\nCotizador con total estimado\nLa sección de cotización muestra un total estimado en dólares (USD). Se trata de un valor orientativo: el presupuesto final se prepara a medida y sin cargo.\n\nObras realizadas\nExplorá los proyectos de la empresa. Cada obra incluye los datos del proyecto, los ambientes y los trabajos que se hicieron, para que puedas comparar con lo que imaginás para tu casa.\n\nServicios y contacto\nRevisá los servicios disponibles y comunicate directamente con el equipo para consultar por una construcción, una ampliación o una remodelación.\n\nPensada para quienes quieren construir con información clara: primero diseñás, después cotizás y finalmente consultás con especialistas."
+      }
+    }
+  }
+}
