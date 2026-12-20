@@ -30,6 +30,8 @@ import {
   type ViewId,
 } from "@/store/useConfigurator";
 import { Ground, House, type ScenePalette } from "./House";
+import { FINISH_MATERIALS, MATERIAL_NAMES } from "@/config/materials";
+import { FINISH_NAMES } from "@/config/pricing";
 import { Atmosphere, SafeBoundary, StaticLights, TreeInteraction, Trees } from "./Entorno";
 import { Forest } from "./landscape/Landscape";
 import { terrainHeight } from "@/lib/landscape";
@@ -397,6 +399,18 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     setNote(text);
     noteTimer.current = text ? setTimeout(() => setNote(null), ms) : null;
   }, []);
+  // Al cambiar de terminación, un aviso breve dice qué cambió en la casa (los mismos nombres de la planilla de materiales).
+  const finishId = s.config.finish,
+    lastFinish = useRef(finishId);
+  useEffect(() => {
+    if (lastFinish.current === finishId) return;
+    lastFinish.current = finishId;
+    const m = FINISH_MATERIALS[finishId];
+    flash(
+      `Terminación ${FINISH_NAMES[finishId]} · Paredes: ${MATERIAL_NAMES[m.wall]} · Piso: ${MATERIAL_NAMES[m.floor]} · Exterior: ${MATERIAL_NAMES[m.siding]}`,
+      5000,
+    );
+  }, [finishId, flash]);
   const getLogo = () => {
     if (!logoRef.current) logoRef.current = loadLogo(logo.url).then((img) => { if (!img) logoRef.current = null; return img; });
     return logoRef.current;

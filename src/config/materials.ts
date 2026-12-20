@@ -93,7 +93,8 @@ function rng(seed: number) {
 
 type Boards = { base: [number, number, number]; boards: number; gap: number; grain: number; vary: number; vertical?: boolean; tone?: "wood" | "mineral"; seed: number };
 export const MATERIAL_BOARDS: Partial<Record<MaterialKind, Boards>> = {
-  chapones: { base: [176, 132, 92], boards: 4, gap: 3, grain: 0.5, vary: 22, seed: 3 },
+  // Rústica: fenólico de eucalipto cepillado en placas de 1,22 × 2,44 m (dos placas por muestra de 2,44 m, ver MATERIAL_TILE_M)
+  chapones: { base: [178, 126, 102], boards: 2, gap: 1, grain: 0.45, vary: 10, vertical: true, seed: 3 },
   machimbre: { base: [214, 170, 112], boards: 10, gap: 2, grain: 0.35, vary: 16, vertical: true, seed: 5 },
   lambriz: { base: [222, 182, 124], boards: 14, gap: 2, grain: 0.3, vary: 12, seed: 7 },
   pisoPino: { base: [190, 142, 90], boards: 8, gap: 2, grain: 0.45, vary: 20, seed: 9 },
@@ -277,6 +278,8 @@ export const MATERIAL_TILE_M: Partial<Record<MaterialKind, number>> = {
   ceramicoAntideslizante: 0.6, ceramicoBano: 0.6,
   // chapa trapezoidal: muestra de 0,80 m con 8 nervios (paso de 10 cm)
   chapaTrapezoidal: 0.8,
+  // fenólico de eucalipto (Rústica): dos placas de 1,22 × 2,44 m, verticales (ver tools/texturas/fenolico.py)
+  chapones: 2.44,
 };
 
 export type MaterialMapId = "albedo" | "normal" | "orm";
