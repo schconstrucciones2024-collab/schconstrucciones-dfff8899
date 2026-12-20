@@ -68,3 +68,9 @@
 - [ ] Reforzar sistemas 3D y preparar medición de consultas sin datos personales.
 - [ ] Verificar móvil/escritorio, contacto, galerías, imágenes, SEO y regresiones.
 - [ ] Activar GA4: pendiente de identificador de medición real.
+
+## App móvil (Android e iOS)
+- [x] App en `expo/` con Obras (12 obras reales y su detalle), Cotizar, Servicios y Contacto por WhatsApp.
+- [ ] Diseñador 3D nativo dentro de la app (hoy abre el del sitio en un navegador interno).
+- [ ] Probar en un teléfono real y publicar en App Store y Google Play (requiere cuentas de desarrollador de Apple y Google).
+- [ ] Logo en alta resolución para el ícono de la app (el actual se amplió desde un archivo de 320 px).
