@@ -22,6 +22,8 @@ export type EntornoState = {
   exposure: number;
   clouds: boolean;
   animateSky: boolean;
+  /** Paisaje alrededor del lote (relieve, bosque, arbustos y pastos) con el cielo dinámico. */
+  landscape: boolean;
   showVegetation: boolean;
   trees: Tree[];
   seeded: boolean;
@@ -49,6 +51,7 @@ export type EntornoState = {
   setExposure: (v: number) => void;
   setClouds: (on: boolean) => void;
   setAnimateSky: (on: boolean) => void;
+  setLandscape: (on: boolean) => void;
   setShowVegetation: (on: boolean) => void;
   seed: (frame: HouseFrame) => void;
   clear: (frame: HouseFrame) => void;
@@ -71,7 +74,7 @@ export type EntornoState = {
 
 const EXPOSURE_MIN = 0.6, EXPOSURE_MAX = 1.6;
 const initial = {
-  hour: HOUR_DAY, animate: true, houseLights: true, exposure: 1, clouds: true, animateSky: true, showVegetation: true,
+  hour: HOUR_DAY, animate: true, houseLights: true, exposure: 1, clouds: true, animateSky: true, landscape: true, showVegetation: true,
   trees: [] as Tree[], seeded: false, selectedTree: null as string | null, placing: null as TreeKind | null, movingTree: null as string | null,
   notice: null as string | null, preset: { n: 0, id: null as PresetId | null },
   escenario: "dinamico" as EscenarioId, escenarioLoading: false, escenarioGiro: ESCENARIO_GIRO_INICIAL,
@@ -91,6 +94,8 @@ export const useEntorno = create<EntornoState>()((set, get) => ({
   setExposure: (v) => set({ exposure: Math.min(EXPOSURE_MAX, Math.max(EXPOSURE_MIN, Number.isFinite(v) ? v : 1)) }),
   setClouds: (clouds) => set({ clouds }),
   setAnimateSky: (animateSky) => set({ animateSky }),
+  setLandscape: (landscape) =>
+    set({ landscape, notice: landscape ? "Paisaje: relieve, bosque y pastos alrededor del lote." : "Paisaje oculto: queda el terreno liso." }),
   // Si la persona elige ver u ocultar la vegetación, eso manda también al volver al cielo dinámico.
   setShowVegetation: (showVegetation) => set({ showVegetation, vegetacionAntesDeFoto: null, ...(showVegetation ? {} : { placing: null, selectedTree: null, movingTree: null }) }),
   seed: (frame) => { if (!get().seeded) set({ trees: defaultTrees(frame), seeded: true }); },

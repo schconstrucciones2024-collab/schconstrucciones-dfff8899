@@ -6,8 +6,11 @@ import { floorBase, useConfigurator } from "@/store/useConfigurator";
 import { sceneGlow, skyClock, useEntorno } from "@/store/useEntorno";
 import { lerpHex, skyAt, transitionHour } from "@/lib/skyModel";
 import { canPlaceTree, toWorld, treeInfo, type Tree, type TreeKind } from "@/lib/vegetation";
+import { LANDSCAPE } from "@/lib/landscape";
 import type { ScenePalette } from "./House";
 import { useHouseVolume } from "./useHouseVolume";
+import { useLandscapeAssets, useLandscapeLevel } from "./landscape/Landscape";
+import { generateTree, type TreeModel } from "./landscape/treeGeometry";
 
 /**
  * Entorno 3D del visor: cielo (domo con sol, luna y estrellas), nubes, luces que siguen la hora del día,
@@ -89,6 +92,11 @@ void main() {
 }`;
 
 const CLOUDS: { a: number; y: number; w: number }[] = Array.from({ length: 10 }, (_, i) => ({ a: i * 0.63 + 0.2, y: 30 + (i % 4) * 8, w: 70 + (i % 3) * 25 }));
+/**
+ * Las nubes se dibujan a esta escala (la misma forma en el cielo, diez veces más lejos): así quedan detrás del bosque y de
+ * los cerros del paisaje y no delante de los árboles lejanos.
+ */
+const CLOUD_SCALE = 10;
 
 /** Cielo y luces que siguen la hora del día, con transición progresiva. Reemplaza a las luces fijas de antes. */
 /** `low`: equipo limitado (sin deriva de nubes). `shadows`: si el sol proyecta sombras (lo decide la calidad de render). */
@@ -107,6 +115,8 @@ export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: b
 
   const bg = useMemo(() => new THREE.Color(), []);
   const fog = useMemo(() => new THREE.Fog("#ffffff", 35, 90), []);
+  // Con el paisaje, bruma exponencial: la casa queda nítida y el bosque y los cerros se van fundiendo con el cielo.
+  const haze = useMemo(() => new THREE.FogExp2("#ffffff", LANDSCAPE.hazeDay), []);
   const uniforms = useMemo(
     () => ({ zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, moonDir: { value: new THREE.Vector3(0, -1, 0) }, stars: { value: 0 }, day: { value: 1 } }),
     [],
@@ -143,10 +153,17 @@ export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: b
     skyClock.hour = hour;
     bg.set(s.horizon);
     scene.background = bg;
-    fog.color.set(s.fog);
-    fog.near = s.fogNear;
-    fog.far = s.fogFar;
-    scene.fog = fog;
+    if (e.landscape) {
+      haze.color.set(s.fog);
+      // de noche y al amanecer la bruma es algo más densa (como la niebla lineal de siempre)
+      haze.density = LANDSCAPE.hazeDay * (90 / s.fogFar);
+      scene.fog = haze;
+    } else {
+      fog.color.set(s.fog);
+      fog.near = s.fogNear;
+      fog.far = s.fogFar;
+      scene.fog = fog;
+    }
     if (ambient.current) { ambient.current.color.set(s.ambient); ambient.current.intensity = s.ambientI; }
     if (sun.current) { sun.current.color.set(s.light); sun.current.intensity = s.lightI; sun.current.position.set(s.lightPos[0], s.lightPos[1], s.lightPos[2]); }
     gl.toneMappingExposure = s.exposure * e.exposure;
@@ -203,7 +220,7 @@ export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: b
       r.shown = transitionHour(r.from, r.to, r.t, DURATION);
       if (r.t >= DURATION) { r.shown = r.to; r.active = false; }
     }
-    const key = `${r.shown.toFixed(4)}|${e.exposure}|${e.houseLights}`;
+    const key = `${r.shown.toFixed(4)}|${e.exposure}|${e.houseLights}|${e.landscape}`;
     if (key !== r.key) { r.key = key; applySky(r.shown); }
     if (dome.current) dome.current.position.copy(state.camera.position);
     if (r.drift && cloudGroup.current) cloudGroup.current.rotation.y += dt * 0.006;
@@ -225,6 +242,7 @@ export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: b
         intensity={2.5}
         castShadow={shadows}
         shadow-mapSize={[shadowSize, shadowSize]}
+        shadow-radius={3}
         shadow-normalBias={0.02}
         shadow-camera-left={-20}
         shadow-camera-right={20}
@@ -239,8 +257,8 @@ export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: b
       {clouds && (
         <group ref={cloudGroup}>
           {CLOUDS.map((k, i) => (
-            <mesh key={i} material={cloudMaterial} position={[Math.sin(k.a) * 95, k.y, Math.cos(k.a) * 95]} rotation-y={k.a + Math.PI} renderOrder={-1} raycast={() => null}>
-              <planeGeometry args={[k.w, k.w * 0.38]} />
+            <mesh key={i} material={cloudMaterial} position={[Math.sin(k.a) * 95 * CLOUD_SCALE, k.y * CLOUD_SCALE, Math.cos(k.a) * 95 * CLOUD_SCALE]} rotation-y={k.a + Math.PI} renderOrder={-1} raycast={() => null}>
+              <planeGeometry args={[k.w * CLOUD_SCALE, k.w * 0.38 * CLOUD_SCALE]} />
             </mesh>
           ))}
         </group>
@@ -294,37 +312,68 @@ function buildTree(kind: TreeKind): THREE.BufferGeometry {
   return merged ?? new THREE.BufferGeometry();
 }
 
-/** Árboles, arbustos y palmeras. El árbol seleccionado se muestra con un aro y se puede arrastrar. */
+/** Modelos de los árboles que se plantan: dos por especie (cada árbol usa uno según su identificador). */
+const PLANTED_VARIANTS = 2;
+const plantedVariant = (id: string) => {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) >>> 0;
+  return h % PLANTED_VARIANTS;
+};
+
+/**
+ * Árboles, arbustos y palmeras que se plantan cerca de la casa: los mismos modelos realistas del bosque (tronco y ramas
+ * con corteza escaneada, follaje con hojas reales), con copa de árbol aislado y sombra. Mientras se descargan las
+ * texturas (o si no se pueden cargar) se ven los modelos simples de antes. El seleccionado lleva un aro y se puede arrastrar.
+ */
 export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePalette }) {
   const trees = useEntorno((s) => s.trees);
   const show = useEntorno((s) => s.showVegetation);
   const selected = useEntorno((s) => s.selectedTree);
   const placing = useEntorno((s) => s.placing);
+  const assets = useLandscapeAssets(useLandscapeLevel() === "economico");
   const geometries = useMemo(() => {
     const m = {} as Record<TreeKind, THREE.BufferGeometry>;
     (["pino", "eucalipto", "palmera", "arbusto"] as const).forEach((k) => { m[k] = buildTree(k); });
     return m;
   }, []);
+  // Los modelos realistas se arman solo si hay árboles de esa especie.
+  const kinds = useMemo(() => [...new Set(trees.map((t) => t.kind))].sort().join(","), [trees]);
+  const models = useMemo(() => {
+    const m: Partial<Record<TreeKind, TreeModel[]>> = {};
+    for (const k of kinds.split(",").filter(Boolean) as TreeKind[])
+      m[k] = Array.from({ length: PLANTED_VARIANTS }, (_, v) => generateTree(k, 900 + v * 37, { detail: 0, form: "aislado", height: treeInfo(k).height }));
+    return m;
+  }, [kinds]);
+  useEffect(() => () => Object.values(models).flat().forEach((md) => { md.wood?.dispose(); md.leaves.dispose(); }), [models]);
   const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0 }), []);
   useEffect(() => () => { Object.values(geometries).forEach((g) => g.dispose()); material.dispose(); }, [geometries, material]);
   if (!show) return null;
   return (
     <group>
-      {trees.map((t: Tree) => (
-        <group key={t.id} position={[t.x, 0, t.z]} rotation-y={t.rot} scale={t.scale}>
-          <mesh
-            geometry={geometries[t.kind]}
-            material={material}
-            castShadow={shadows}
-            receiveShadow
-            onPointerDown={(e) => {
-              if (placing) return;
-              e.stopPropagation();
-              const st = useEntorno.getState();
-              if (st.selectedTree === t.id) st.setMoving(t.id);
-              else st.selectTree(t.id);
-            }}
-          />
+      {trees.map((t: Tree) => {
+        const model = models[t.kind]?.[plantedVariant(t.id)];
+        return (
+        <group
+          key={t.id}
+          position={[t.x, 0, t.z]}
+          rotation-y={t.rot}
+          scale={t.scale}
+          onPointerDown={(e) => {
+            if (placing) return;
+            e.stopPropagation();
+            const st = useEntorno.getState();
+            if (st.selectedTree === t.id) st.setMoving(t.id);
+            else st.selectTree(t.id);
+          }}
+        >
+          {assets && model ? (
+            <>
+              {model.wood && t.kind !== "arbusto" && <mesh geometry={model.wood} material={assets.wood[t.kind]} castShadow={shadows} receiveShadow />}
+              <mesh geometry={model.leaves} material={assets.leaves[t.kind]} customDepthMaterial={assets.depth[t.kind]} castShadow={shadows} receiveShadow />
+            </>
+          ) : (
+            <mesh geometry={geometries[t.kind]} material={material} castShadow={shadows} receiveShadow />
+          )}
           {selected === t.id && (
             <mesh rotation-x={-Math.PI / 2} position-y={0.05} raycast={() => null}>
               <ringGeometry args={[treeInfo(t.kind).radius * 0.8, treeInfo(t.kind).radius * 0.8 + 0.16, 40]} />
@@ -332,7 +381,8 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
             </mesh>
           )}
         </group>
-      ))}
+        );
+      })}
     </group>
   );
 }
