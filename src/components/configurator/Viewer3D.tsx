@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer, OrbitControls, OrthographicCamera } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -31,6 +31,8 @@ import {
 } from "@/store/useConfigurator";
 import { Ground, House, type ScenePalette } from "./House";
 import { Atmosphere, SafeBoundary, StaticLights, TreeInteraction, Trees } from "./Entorno";
+import { Forest } from "./landscape/Landscape";
+import { terrainHeight } from "@/lib/landscape";
 import { PostFX, type PostApi } from "./PostFX";
 import { SkyReflections } from "./Reflections";
 import { EscenarioFotoScene } from "./EscenarioFoto";
@@ -106,7 +108,14 @@ function resolvePalette(): ScenePalette {
     invalid: color("--destructive"),
   };
 }
-function CameraRig({ resetKey, dragging, onCamera, onControls }: { resetKey: number; dragging: boolean; onCamera:(camera:THREE.Camera)=>void; onControls:(controls:OrbitControlsImpl|null)=>void }) {
+/** Movimiento de cámara pedido con el teclado: giro e inclinación (rad) y factor de distancia. */
+export type CameraNudge = (turn: number, tilt: number, zoom: number) => void;
+/** Distancia máxima de la cámara: con el paisaje, sin salir del claro y sus alrededores (así no se ve el borde del bosque). */
+const MAX_DISTANCE = { landscape: 78, plain: 120 } as const;
+/** Altura mínima sobre el terreno fuera del lote (m). */
+const TERRAIN_CLEARANCE = 1.4;
+function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetKey: number; dragging: boolean; onCamera:(camera:THREE.Camera)=>void; onControls:(controls:OrbitControlsImpl|null)=>void; nudge: { current: CameraNudge | null } }) {
+  const landscape = useEntorno((s) => s.landscape && s.escenario === "dinamico");
   const c = useConfigurator((s) => s.config),
     view = useConfigurator((s) => s.view),
     floor = useConfigurator((s) => s.activeFloor),
@@ -145,6 +154,10 @@ function CameraRig({ resetKey, dragging, onCamera, onControls }: { resetKey: num
     } else if (under) {
       g.position.set(extent * 0.95, 0.45, extent * 1.15 * portrait);
       g.target.set(0, 0.4, 0);
+    } else if (landscape && view !== "corte") {
+      // Con el paisaje, encuadre de render: un poco más bajo y abierto, con el bosque y el cielo detrás de la casa.
+      g.position.set(extent * 1.08 * portrait, h * 0.62 + extent * 0.3, extent * 1.32 * portrait);
+      g.target.set(0, h * 0.45, 0);
     } else {
       g.position.set(
         extent * 0.95 * portrait,
@@ -159,7 +172,32 @@ function CameraRig({ resetKey, dragging, onCamera, onControls }: { resetKey: num
     g.sweepNext = false;
     g.moving = true;
     invalidate();
-  }, [c.m2, c.floors, c.shape, c.position.x, c.position.z,c.rotation,c.pileHeight,c.foundation, view, floor, under, resetKey, size.width, size.height, invalidate]);
+  }, [c.m2, c.floors, c.shape, c.position.x, c.position.z,c.rotation,c.pileHeight,c.foundation, view, floor, under, resetKey, size.width, size.height, invalidate, landscape]);
+  // Teclado: gira, inclina y acerca con la misma transición suave que las vistas (directo si el sistema pide menos movimiento).
+  useEffect(() => {
+    nudge.current = (turn, tilt, zoom) => {
+      const ctrl = controls.current;
+      if (!ctrl || view === "planta") return;
+      const g = goal.current;
+      const from = g.moving ? g.position : camera.position;
+      const target = g.moving ? g.target.clone() : ctrl.target.clone();
+      const sph = new THREE.Spherical().setFromVector3(from.clone().sub(target));
+      sph.theta += turn;
+      sph.phi = Math.min(ctrl.maxPolarAngle, Math.max(0.12, sph.phi + tilt));
+      sph.radius = Math.min(ctrl.maxDistance, Math.max(ctrl.minDistance, sph.radius * zoom));
+      g.position.copy(target).add(new THREE.Vector3().setFromSpherical(sph));
+      g.target.copy(target);
+      g.tour = false;
+      g.sweepT = -1;
+      g.sweepNext = false;
+      g.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      g.moving = true;
+      invalidate();
+    };
+    return () => {
+      nudge.current = null;
+    };
+  }, [nudge, camera, view, invalidate]);
   // Vistas predefinidas (frontal, lateral, aérea, fachada, encuadre automático): se aplican al pedirlas, una vez por pedido.
   useEffect(() => {
     const { preset, trees } = useEntorno.getState();
@@ -227,6 +265,15 @@ function CameraRig({ resetKey, dragging, onCamera, onControls }: { resetKey: num
         camera.position.set(fix.position[0], fix.position[1], fix.position[2]);
         invalidate();
       }
+      // Con el paisaje, fuera del lote el terreno sube: la cámara queda siempre por encima de las lomas.
+      if (landscape && view !== "interior") {
+        const ground = terrainHeight(camera.position.x, camera.position.z);
+        const minY = ground + TERRAIN_CLEARANCE * Math.min(1, ground);
+        if (ground > 0 && camera.position.y < minY) {
+          camera.position.y = minY;
+          invalidate();
+        }
+      }
     }
   });
   const interior = view === "interior";
@@ -263,7 +310,7 @@ function CameraRig({ resetKey, dragging, onCamera, onControls }: { resetKey: num
       enableDamping
       dampingFactor={0.09}
       minDistance={interior ? 0.3 : 3}
-      maxDistance={120}
+      maxDistance={landscape ? MAX_DISTANCE.landscape : MAX_DISTANCE.plain}
       enableZoom
       maxPolarAngle={under ? Math.PI * 0.51 : Math.PI * 0.48}
       enablePan
@@ -290,6 +337,31 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     [canRecord, setCanRecord] = useState(false),
     [visible, setVisible] = useState(true);
   const movingTree = useEntorno((st) => st.movingTree);
+  const landscape = useEntorno((st) => st.landscape);
+  const nudge = useRef<CameraNudge | null>(null);
+  /** Teclado con el foco en el visor: flechas para girar e inclinar, + y − para acercar y alejar, 0 o Inicio para volver. */
+  const onKeyDown = (ev: KeyboardEvent<HTMLDivElement>) => {
+    if (ev.target !== ev.currentTarget || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const step = ev.shiftKey ? 0.4 : 0.18;
+    const actions: Record<string, () => void> = {
+      ArrowLeft: () => nudge.current?.(-step, 0, 1),
+      ArrowRight: () => nudge.current?.(step, 0, 1),
+      ArrowUp: () => nudge.current?.(0, -step * 0.5, 1),
+      ArrowDown: () => nudge.current?.(0, step * 0.5, 1),
+      "+": () => nudge.current?.(0, 0, 0.85),
+      "=": () => nudge.current?.(0, 0, 0.85),
+      PageUp: () => nudge.current?.(0, 0, 0.85),
+      "-": () => nudge.current?.(0, 0, 1.18),
+      _: () => nudge.current?.(0, 0, 1.18),
+      PageDown: () => nudge.current?.(0, 0, 1.18),
+      "0": () => setResetKey((v) => v + 1),
+      Home: () => setResetKey((v) => v + 1),
+    };
+    const action = actions[ev.key];
+    if (!action) return;
+    ev.preventDefault();
+    action();
+  };
   // Escenario a la vista y escenario pedido: mientras se descarga una foto nueva se sigue viendo el anterior.
   const escenario = useEntorno((st) => st.escenario),
     escenarioLoading = useEntorno((st) => st.escenarioLoading),
@@ -471,16 +543,25 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
   return (
     <div
       ref={holder}
-      className="config-viewer relative min-w-0 overflow-hidden"
+      className="config-viewer relative min-w-0 overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      role="region"
+      aria-roledescription="visor 3D"
       aria-label="Vista 3D de tu cabaña"
+      aria-describedby="visor-3d-teclado"
+      tabIndex={0}
+      onKeyDown={onKeyDown}
       onDoubleClick={() => setResetKey((v) => v + 1)}
     >
+      <p id="visor-3d-teclado" className="sr-only">
+        Arrastrá para girar, usá dos dedos o la rueda para acercar. Con el teclado, en el visor: flechas para girar e inclinar la
+        vista, más y menos para acercar y alejar, cero para volver a la vista inicial.
+      </p>
       {palette && (
         <Canvas
           frameloop="demand"
           shadows
           dpr={[1, fx.post ? fx.profile.dprMax : low ? 1.5 : 2]}
-          camera={{ position: [12, 9, 14], fov: 45, near: 0.08, far: 180 }}
+          camera={{ position: [12, 9, 14], fov: 45, near: 0.08, far: 1400 }}
           gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: "high-performance" }}
           onPointerMissed={() => {
             // Tocar el terreno vacío deselecciona el árbol (si no se está plantando uno nuevo).
@@ -537,7 +618,14 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             <Trees shadows={fx.shadows.enabled} palette={palette} />
             <TreeInteraction palette={palette} />
           </SafeBoundary>
+          {/* Paisaje alrededor del lote (bosque, arbustos y pastos): se arma cuando el navegador queda libre. */}
+          {!shownFoto && landscape && (
+            <SafeBoundary label="El paisaje" fallback={null}>
+              <Forest ground={s.config.ground === "arena" ? "arena" : "pasto"} />
+            </SafeBoundary>
+          )}
           <CameraRig
+            nudge={nudge}
             onControls={ctrl => { orbit.current = ctrl; }}
             onCamera={cam=>{camera.current=cam;}}
             resetKey={resetKey}

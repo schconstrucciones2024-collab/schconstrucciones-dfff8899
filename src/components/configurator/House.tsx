@@ -9,7 +9,9 @@ import { pbrProps, disposePBR, repeatPBR } from "./pbr";
 import { useMaterial } from "./useMaterial";
 import { lookProps, usePaintLooks, type SurfaceLooks } from "./paintLooks3d";
 import { SceneEditor, useObjectDrag } from "./SceneEditor";
-import { sceneGlow } from "@/store/useEntorno";
+import { sceneGlow, useEntorno } from "@/store/useEntorno";
+import { SafeBoundary } from "./Entorno";
+import { Terrain } from "./landscape/Landscape";
 import { Button } from '@/components/ui/button';
 import {
   GEOMETRY,
@@ -136,6 +138,7 @@ function MergedBoxes({
 export const GROUND_BASE_COLOR = { arena: "#c9bd9f", pasto: "#415a22" } as const;
 export function Ground() {
   const ground = useConfigurator((s) => s.config.ground);
+  const landscape = useEntorno((s) => s.landscape);
   const map = useMaterial(ground === "arena" ? "arena" : "pasto");
   // El plano mide 80 m y su UV va de 0 a 1: la repetición se aplica a TODOS los mapas (color, normal, rugosidad, oclusión).
   const groundMap = useMemo(() => repeatPBR(map, 80), [map]);
@@ -150,12 +153,26 @@ export function Ground() {
         <planeGeometry args={[400, 400]} />
         <meshStandardMaterial color={ground === "arena" ? GROUND_BASE_COLOR.arena : GROUND_BASE_COLOR.pasto} roughness={1} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position-y={0} receiveShadow>
-        <planeGeometry args={[80, 80]} />
-        <meshStandardMaterial map={groundMap} {...pbrProps(groundMap)} roughness={1} />
-      </mesh>
+      {/* Con el paisaje, el suelo es el terreno con relieve (plano en todo el lote, lomas y bosque alrededor); si falla o se
+          apaga, el suelo texturado de 80 m de siempre. */}
+      {landscape ? (
+        <SafeBoundary label="El terreno" fallback={<FlatGround map={groundMap} />}>
+          <Terrain ground={ground === "arena" ? "arena" : "pasto"} baseMap={map} />
+        </SafeBoundary>
+      ) : (
+        <FlatGround map={groundMap} />
+      )}
       <GroundGrass sand={ground === "arena"} />
     </group>
+  );
+}
+/** Suelo texturado de 80 m (sin relieve). */
+function FlatGround({ map }: { map: THREE.Texture }) {
+  return (
+    <mesh rotation-x={-Math.PI / 2} position-y={0} receiveShadow>
+      <planeGeometry args={[80, 80]} />
+      <meshStandardMaterial map={map} {...pbrProps(map)} roughness={1} />
+    </mesh>
   );
 }
 /** Pasto (o pasto de duna) suelto alrededor de la casa. `color`: color medio lineal para igualarlo al suelo de un escenario fotográfico. */

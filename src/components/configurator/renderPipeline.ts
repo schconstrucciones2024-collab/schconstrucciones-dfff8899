@@ -78,6 +78,29 @@ void main() {
 type AoParams = Parameters<GTAOPass["updateGtaoMaterial"]>[0];
 type PdParams = Parameters<GTAOPass["updatePdMaterial"]>[0];
 
+type AoVisibility = { scene: THREE.Scene; _visibilityCache: THREE.Object3D[]; _overrideVisibility: () => void };
+
+// GTAO dibuja su buffer de normales y profundidad con un único material que no respeta el recorte por alfa (alphaTest):
+// cada tarjeta de follaje o de pasto quedaba como un rectángulo macizo y oscurecía el cielo a su alrededor. En ese paso
+// se ocultan, además de puntos y líneas, las mallas recortadas y las marcadas con userData.noAO; la pasada vuelve a
+// mostrarlas en _restoreVisibility, que repone todo lo que quedó en la caché.
+function hideCutoutsFromAo(gtao: GTAOPass) {
+  const pass = gtao as unknown as AoVisibility;
+  pass._overrideVisibility = () => {
+    const cache = pass._visibilityCache;
+    pass.scene.traverse((object) => {
+      if (!object.visible) return;
+      const o = object as THREE.Object3D & { isPoints?: boolean; isLine?: boolean; isLine2?: boolean; material?: THREE.Material | THREE.Material[] };
+      const material = o.material;
+      const cutout = !!material && !Array.isArray(material) && material.alphaTest > 0;
+      if (o.isPoints || o.isLine || o.isLine2 || cutout || o.userData.noAO === true) {
+        object.visible = false;
+        cache.push(object);
+      }
+    });
+  };
+}
+
 export function createPipeline(options: {
   gl: THREE.WebGLRenderer;
   scene: THREE.Scene;
@@ -111,6 +134,7 @@ export function createPipeline(options: {
     // algunos equipos. GTAO solo calcula la oclusión; la mezcla la hace un shader propio que multiplica color × oclusión.
     gtao.output = GTAOPass.OUTPUT.Off;
     gtao.needsSwap = false;
+    hideCutoutsFromAo(gtao);
     composer.addPass(gtao);
     aoMix = new ShaderPass(AO_MIX_SHADER);
     aoMix.uniforms["tAO"]!.value = (gtao as unknown as { pdRenderTarget: THREE.WebGLRenderTarget }).pdRenderTarget.texture;

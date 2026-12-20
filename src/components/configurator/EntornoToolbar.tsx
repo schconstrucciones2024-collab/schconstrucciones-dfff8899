@@ -115,6 +115,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
             ))}
             <button type="button" title="Recorré el interior de la casa" className={chip(view === "interior")} aria-pressed={view === "interior"} onClick={() => setView("interior")}>Interior</button>
             <p className="basis-full text-xs text-foreground/65">En las vistas exteriores la cámara no atraviesa el suelo ni las paredes de la casa. En la vista interior se mantiene por encima del piso.</p>
+            <p className="basis-full text-xs text-foreground/65">Con el teclado, con el visor seleccionado: flechas para girar e inclinar, + y − para acercar y alejar, 0 para volver a la vista inicial.</p>
           </div>
         );
       case "dia":
@@ -178,9 +179,16 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
             </div>
             {!foto && (
               <div className="flex flex-wrap items-start gap-3">
+                <Switch label="Paisaje" on={e.landscape} onChange={e.setLandscape} hint="Relieve, bosque, arbustos y pastos" />
                 <Switch label="Nubes" on={e.clouds} onChange={e.setClouds} />
                 <Switch label="Cielo animado" on={e.animateSky && !reduced} onChange={e.setAnimateSky} hint={reduced ? "Desactivado por tu sistema" : "Las nubes se desplazan despacio"} />
               </div>
+            )}
+            {!foto && e.landscape && (
+              <p className="text-xs text-foreground/65">
+                Paisaje ilustrativo: un claro con lomas y un bosque de pinos y eucaliptos, con butiás, arbustos y pastos. No representa el
+                terreno, la ubicación ni una obra real. En celulares y equipos modestos se dibuja con menos árboles.
+              </p>
             )}
             <p className="text-xs text-foreground/65">El cielo, el sol y las nubes son ambiente: no se pueden seleccionar ni mover. En celulares y equipos modestos el cielo queda quieto para cuidar la batería.</p>
           </div>
