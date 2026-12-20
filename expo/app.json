@@ -32,7 +32,8 @@
       "react-native-webgpu"
     ],
     "android": {
-      "package": "app.schconstrucciones.t859m6"
+      "package": "app.schconstrucciones.t859m6",
+      "versionCode": 2
     }
   }
 }
