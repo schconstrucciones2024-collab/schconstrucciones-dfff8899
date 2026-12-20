@@ -36,9 +36,10 @@ export function Contact() {
 
   return (
     <section id="contacto" aria-labelledby="contacto-title" className="surface-light">
+      <div aria-hidden="true" className="plano-grid absolute inset-0 -z-10 text-background opacity-50" />
       <div className="mx-auto grid max-w-7xl gap-16 px-5 py-24 lg:grid-cols-12 lg:px-8 lg:py-36">
         <Reveal className="lg:col-span-5">
-          <SectionHeading eyebrow="Contacto" title="Tu proyecto empieza con una conversación." id="contacto-title" />
+          <SectionHeading sheet="08" eyebrow="Contacto" title="Tu proyecto empieza con una conversación." id="contacto-title" />
           <address className="mt-10 flex flex-col items-start not-italic">
             <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" className="mb-3 inline-flex min-h-12 items-center gap-3 bg-background px-6 text-sm font-semibold text-foreground transition-colors hover:bg-primary hover:text-primary-foreground">
               <MessageCircle aria-hidden="true" className="size-[18px]" /> {CONTACT.whatsappLabel}

@@ -18,9 +18,10 @@ export function About() {
 
   return (
     <section id="nosotros" aria-labelledby="nosotros-title" className="surface-light">
+      <div aria-hidden="true" className="plano-grid absolute inset-0 -z-10 text-background opacity-50" />
       <div className="mx-auto grid max-w-7xl gap-12 px-5 py-24 lg:grid-cols-12 lg:gap-16 lg:px-8 lg:py-36">
         <Reveal className="lg:col-span-6">
-          <SectionHeading eyebrow="Nuestra historia y esencia" title="Una familia que construye para generaciones." id="nosotros-title" />
+          <SectionHeading sheet="01" eyebrow="Nuestra historia y esencia" title="Una familia que construye para generaciones." id="nosotros-title" />
         </Reveal>
         <Reveal delay={150} className="lg:col-span-6 lg:pt-14">
           <div className="border-l border-primary/40 pl-6 sm:pl-10">
