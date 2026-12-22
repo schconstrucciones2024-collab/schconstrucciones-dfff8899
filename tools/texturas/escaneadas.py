@@ -44,7 +44,7 @@ SPECS = {
     "pisoPino": dict(src="laminate_floor_03", src_m=2.08, tile_m=1.0, boards=8, rotate=True, color=(192, 144, 92), rough=0.39),
     "machimbre": dict(src="hinoki_planks", src_m=1.89, tile_m=1.0, boards=10, vertical=True, color=(216, 172, 114), rough=0.51),
     "lambriz": dict(src="hinoki_planks", src_m=1.89, tile_m=1.0, boards=14, color=(223, 184, 126), rough=0.49),
-    "chapones": dict(src="wood_planks", src_m=1.5, tile_m=1.0, boards=4, color=(178, 134, 94), rough=0.73),
+    # chapones (fenólico de eucalipto cepillado de la Rústica): placas enteras de 1,22 × 2,44 m, ver fenolico.py
 }
 
 

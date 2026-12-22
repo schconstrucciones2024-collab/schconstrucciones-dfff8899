@@ -1,9 +1,79 @@
 import * as THREE from 'three';
 import { drawMaterial, materialTextureUrl, MATERIAL_TILE_M, type MaterialKind } from '@/config/materials';
 
-type Bundle = { normalMap: THREE.Texture; roughnessMap: THREE.Texture; aoMap: THREE.Texture };
+type PanelPatch = { onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => void; customProgramCacheKey: () => string };
+type Bundle = { normalMap: THREE.Texture; roughnessMap: THREE.Texture; aoMap: THREE.Texture } & Partial<PanelPatch>;
 const bundles = new WeakMap<THREE.Texture, Bundle>();
 const tileRepeat = (kind: MaterialKind) => 1 / (MATERIAL_TILE_M[kind] ?? 1);
+
+/**
+ * Materiales hechos de placas enteras (columnas × filas de placas en cada muestra). El fenólico de la Rústica (`chapones`)
+ * trae dos placas de 1,22 × 2,44 m distintas: el visor elige para cada placa de la pared una de las dos, espejada o dada
+ * vuelta, con un tono apenas distinto, así la pared no muestra la misma secuencia repetida.
+ */
+const PANELED: Partial<Record<MaterialKind, { cols: number; rows: number }>> = { chapones: { cols: 2, rows: 1 } };
+
+const PANEL_GLSL = (cols: number, rows: number) => /* glsl */ `
+vec3 panelHash( vec2 p ) {
+  vec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) );
+  q += dot( q, q.yxz + 33.33 );
+  return fract( ( q.xxy + q.yxx ) * q.zyx );
+}
+// Placa de la pared en la que cae \`uv\` (en muestras): qué placa de la muestra la representa, si va espejada (x) o dada
+// vuelta (y) y su tono (-1 a 1). Devuelve la UV dentro de la muestra; las derivadas se toman de la UV continua.
+vec2 panelUv( vec2 uv, out vec2 flip, out float tone ) {
+  vec2 cells = vec2( ${cols.toFixed(1)}, ${rows.toFixed(1)} );
+  vec2 cell = floor( uv * cells );
+  vec3 h = panelHash( cell + 17.0 );
+  vec3 k = panelHash( cell + 91.0 );
+  vec2 local = fract( uv * cells );
+  flip = vec2( h.y < 0.5 ? 1.0 : - 1.0, h.z < 0.5 ? 1.0 : - 1.0 );
+  if ( flip.x < 0.0 ) local.x = 1.0 - local.x;
+  if ( flip.y < 0.0 ) local.y = 1.0 - local.y;
+  tone = h.x * 2.0 - 1.0;
+  return ( min( floor( k.xy * cells ), cells - 1.0 ) + local ) / cells;
+}
+`;
+
+function panelPatch(kind: MaterialKind): Partial<PanelPatch> {
+  const grid = PANELED[kind];
+  if (!grid) return {};
+  const key = `placas-${grid.cols}x${grid.rows}`;
+  return {
+    customProgramCacheKey: () => key,
+    onBeforeCompile: (shader) => {
+      shader.fragmentShader = `${PANEL_GLSL(grid.cols, grid.rows)}\n${shader.fragmentShader}`
+        .replace(
+          "vec4 sampledDiffuseColor = texture2D( map, vMapUv );",
+          `vec2 panelFlip; float panelTone;
+          vec4 sampledDiffuseColor = textureGrad( map, panelUv( vMapUv, panelFlip, panelTone ), dFdx( vMapUv ), dFdy( vMapUv ) );
+          // cada placa con su tono: algunas más rosadas y claras, otras más pardas
+          sampledDiffuseColor.rgb *= ( 1.0 + 0.045 * panelTone ) * vec3( 1.0 + 0.02 * panelTone, 1.0, 1.0 - 0.025 * panelTone );`,
+        )
+        .replace(
+          "vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;",
+          `vec2 panelFlipN; float panelToneN;
+          vec3 mapN = textureGrad( normalMap, panelUv( vNormalMapUv, panelFlipN, panelToneN ), dFdx( vNormalMapUv ), dFdy( vNormalMapUv ) ).xyz * 2.0 - 1.0;
+          mapN.xy *= panelFlipN;`,
+        )
+        .replace(
+          "vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );",
+          `vec2 panelFlipR; float panelToneR;
+          vec4 texelRoughness = textureGrad( roughnessMap, panelUv( vRoughnessMapUv, panelFlipR, panelToneR ), dFdx( vRoughnessMapUv ), dFdy( vRoughnessMapUv ) );`,
+        )
+        .replace(
+          "float ambientOcclusion = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;",
+          `vec2 panelFlipA; float panelToneA;
+          float ambientOcclusion = ( textureGrad( aoMap, panelUv( vAoMapUv, panelFlipA, panelToneA ), dFdx( vAoMapUv ), dFdy( vAoMapUv ) ).r - 1.0 ) * aoMapIntensity + 1.0;`,
+        );
+    },
+  };
+}
+
+/** Clave para el material de React: cambia si el mapa es de placas, así nunca se reutiliza un material con el sombreado de otro. */
+export function pbrKey(map?: THREE.Texture): string {
+  return map && bundles.get(map)?.customProgramCacheKey ? "placas" : "liso";
+}
 
 /**
  * Versión provisoria y sincrónica (se dibuja en el navegador). Se usa mientras se descargan los mapas reales
@@ -19,7 +89,7 @@ export function createPBR(kind:MaterialKind,size:number){
  const normalMap=new THREE.DataTexture(normal,size,size),roughnessMap=new THREE.DataTexture(rough,size,size),aoMap=new THREE.DataTexture(ao,size,size);
  const repeat=tileRepeat(kind);
  for(const t of [map,normalMap,roughnessMap,aoMap]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat,repeat);t.anisotropy=8;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.needsUpdate=true;}
- bundles.set(map,{normalMap,roughnessMap,aoMap});
+ bundles.set(map,{normalMap,roughnessMap,aoMap,...panelPatch(kind)});
  return map;
 }
 
@@ -76,7 +146,7 @@ export function loadPBR(kind: MaterialKind, low: boolean): PBRHandle {
       map.colorSpace = THREE.SRGBColorSpace;
       normalMap.colorSpace = THREE.NoColorSpace;
       orm.colorSpace = THREE.NoColorSpace;
-      bundles.set(map, { normalMap, roughnessMap: orm, aoMap: orm });
+      bundles.set(map, { normalMap, roughnessMap: orm, aoMap: orm, ...panelPatch(kind) });
       return map;
     }).catch((error: unknown) => {
       if (cache.get(key) === fresh) cache.delete(key);
@@ -127,6 +197,6 @@ export function repeatPBR(source: THREE.Texture, factor: number): THREE.Texture 
   };
   const map = scaled(source);
   const bundle = bundles.get(source);
-  if (bundle) bundles.set(map, { normalMap: scaled(bundle.normalMap), roughnessMap: scaled(bundle.roughnessMap), aoMap: scaled(bundle.aoMap) });
+  if (bundle) bundles.set(map, { ...bundle, normalMap: scaled(bundle.normalMap), roughnessMap: scaled(bundle.roughnessMap), aoMap: scaled(bundle.aoMap) });
   return map;
 }

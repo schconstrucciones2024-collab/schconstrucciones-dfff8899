@@ -68,7 +68,7 @@ describe("texturas PBR del visor 3D", () => {
     expect(materialTextureUrl("chapa", "albedo")).toBe("/textures/chapa/albedo.webp"); // la chapa acanalada de pared no cambia
   });
 
-  it("la arena y el pasto se repiten cada 2 m, los pisos de baldosas según su tamaño y el resto cada 1 m", () => {
+  it("la arena y el pasto se repiten cada 2 m, los pisos de baldosas según su tamaño, el fenólico por placas y el resto cada 1 m", () => {
     expect(MATERIAL_TILE_M.arena).toBe(2);
     expect(MATERIAL_TILE_M.pasto).toBe(2);
     expect(MATERIAL_TILE_M.ceramico).toBe(0.9); // 2 × 2 baldosas de 45 cm
@@ -76,7 +76,8 @@ describe("texturas PBR del visor 3D", () => {
     expect(MATERIAL_TILE_M.ceramicoAntideslizante).toBe(0.6); // 2 × 2 baldosas de 30 cm
     expect(MATERIAL_TILE_M.ceramicoBano).toBe(0.6); // dos hiladas de baldosas de 60 × 30 cm
     expect(MATERIAL_TILE_M.chapaTrapezoidal).toBe(0.8); // 8 nervios de 10 cm
-    const own = new Set<MaterialKind>(["arena", "pasto", "ceramico", "porcelanato", "ceramicoAntideslizante", "ceramicoBano", "chapaTrapezoidal"]);
+    expect(MATERIAL_TILE_M.chapones).toBe(2.44); // dos placas de fenólico de 1,22 × 2,44 m
+    const own = new Set<MaterialKind>(["arena", "pasto", "ceramico", "porcelanato", "ceramicoAntideslizante", "ceramicoBano", "chapaTrapezoidal", "chapones"]);
     for (const kind of kinds.filter((k) => !own.has(k))) expect(MATERIAL_TILE_M[kind] ?? 1).toBe(1);
   });
 });

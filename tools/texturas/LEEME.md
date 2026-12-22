@@ -26,7 +26,7 @@ Doce materiales salen de fotos escaneadas de materiales reales de [Poly Haven](h
 | sidingModerno | [White Planks Clean](https://polyhaven.com/a/white_planks_clean) | Rob Tuytel |
 | pisoPino | [Laminate Floor 03](https://polyhaven.com/a/laminate_floor_03) | Dario Barresi, Charlotte Baglioni |
 | machimbre, lambriz | [Hinoki Planks](https://polyhaven.com/a/hinoki_planks) | Charlotte Baglioni |
-| chapones | [Wood Planks](https://polyhaven.com/a/wood_planks) | Amal Kumar |
+| chapones (fenólico de eucalipto cepillado, Rústica) | [Okoume Veneer](https://polyhaven.com/a/okoume_veneer) y [Cherry Veneer](https://polyhaven.com/a/cherry_veneer) | Jenelle van Heerden |
 
 Para regenerarlas, bajá de cada foto los mapas de 2k a una carpeta, con estos nombres: `<foto>_diff.jpg` (Diffuse), `<foto>_nor.png` (Normal, versión GL) y `<foto>_arm.jpg` (AO/Rough/Metal). Por ejemplo, para `leafy_grass`: `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_diff_2k.jpg`, `.../png/2k/leafy_grass/leafy_grass_nor_gl_2k.png` y `.../jpg/2k/leafy_grass/leafy_grass_arm_2k.jpg`.
 
@@ -37,6 +37,21 @@ python3 -I export_webp.py /tmp/texturas_png ../../public/textures   # exporta so
 ```
 
 Los parámetros (foto, tamaño real, tablas, color, rugosidad y cuánto se suavizan las manchas grandes) están en `SPECS`, al principio de `escaneadas.py`.
+
+### Fenólico de eucalipto cepillado (Rústica)
+
+Las paredes y el cielorraso interiores de la Rústica (`chapones`) salen de `fenolico.py`, no de `escaneadas.py`: la muestra mide
+2,44 × 2,44 m y trae dos placas de 1,22 × 2,44 m, verticales, armadas con dos chapas de madera debobinada reales escaneadas (okoumé
+y cerezo, de dibujo parecido al del eucalipto) llevadas al color del eucalipto, con la veta en relieve y las rayas del cepillo,
+acabado satinado y juntas de 3 mm. El color y la normal van en 2048 px (1024 px en celulares) y el ORM en 1024 px (512 px).
+El visor cambia el orden, el giro y el tono de cada placa (`PANELED` en `src/components/configurator/pbr.ts`).
+
+```sh
+python3 -I tools/texturas/fenolico.py /tmp/chapas_2k public/textures/chapones
+```
+
+En `/tmp/chapas_2k` van `okoume_veneer_diff_2k.jpg`, `okoume_veneer_disp_2k.jpg`, `cherry_veneer_diff_2k.jpg` y
+`cherry_veneer_disp_2k.jpg`, de `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/<chapa>/`.
 
 ## Texturas procedurales
 

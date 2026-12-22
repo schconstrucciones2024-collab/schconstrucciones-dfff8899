@@ -5,11 +5,11 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { BATHROOM_MATERIALS, drawMaterial, FINISH_MATERIALS, type MaterialKind } from "@/config/materials";
 import { OPENINGS_CATALOG } from "@/config/openingsCatalog";
 import { Html } from "@react-three/drei";
-import { pbrProps, disposePBR, repeatPBR } from "./pbr";
+import { pbrProps, pbrKey, disposePBR, repeatPBR } from "./pbr";
 import { useMaterial } from "./useMaterial";
 import { lookProps, usePaintLooks, type SurfaceLooks } from "./paintLooks3d";
 import { SceneEditor, useObjectDrag } from "./SceneEditor";
-import { sceneGlow, useEntorno } from "@/store/useEntorno";
+import { useEntorno } from "@/store/useEntorno";
 import { SafeBoundary } from "./Entorno";
 import { Terrain } from "./landscape/Landscape";
 import { Button } from '@/components/ui/button';
@@ -33,11 +33,14 @@ import {
   type Stair,
   wallHeightFor,
 } from "@/config/geometry";
-import { EXTERIOR_THICKNESS, PLATEA_HEIGHT, exteriorThickness, systemOf } from "@/config/systems";
+import { PLATEA_HEIGHT, exteriorThickness, systemOf } from "@/config/systems";
 import { TraditionalEnvelope } from "./TraditionalEnvelope";
-import { buildRoofGeometry } from "./roofGeometry";
-import { applyInteriorBias, buildWallSolid, INTERIOR_DEPTH_BIAS, wallMaterialSide, exteriorSolidHeight, floorsToDraw, innerFaceSpan, interiorSide, JOINT_OVERLAP, wallLocalRing } from "./wallSolid";
+import { buildRoofGeometry, buildRoofTrim } from "./roofGeometry";
+import { applyInteriorBias, buildWallSolid, exteriorTrim, INTERIOR_DEPTH_BIAS, wallMaterialSide, exteriorSolidHeight, floorsToDraw, innerFaceSpan, interiorSide, JOINT_OVERLAP, wallLocalRing } from "./wallSolid";
 import { DeckModel } from "./Deck";
+import { OpeningModel, Part } from "./OpeningModel";
+import { TRIM_COLOR, woodTrimColor } from "./trimLooks";
+import { baseboardGeometry, baseboards } from "./baseboards";
 import { ParrilleroModel } from "./ParrilleroModel";
 import { useParrilleroInfo } from "./useParrilleroInfo";
 import { PARRILLERO_PASO_GIRO } from "@/config/parrillero";
@@ -74,6 +77,15 @@ export type ScenePalette = {
   invalid: string;
 };
 type Vec3 = [number, number, number];
+/**
+ * Siding sin pintar: un gris claro apenas cálido. Multiplica la textura (en lineal); sin esto, al sol y con el cielo azul
+ * se veía casi blanco y azulado.
+ */
+const SIDING_LOOK = { roughness: 1, color: new THREE.Color().setRGB(0.9, 0.89, 0.87, THREE.LinearSRGBColorSpace) };
+/** Chapa galvanizada: metal con un brillo moderado (la rugosidad fina viene del mapa de cada chapa). */
+const CHAPA_LOOK = { metalness: 0.5, roughness: 1.3, color: "#d6d4d0" } as const;
+/** Cumbrera: chapa lisa del mismo tono que el faldón. */
+const RIDGE_LOOK = { metalness: 0.7, roughness: 0.45, color: "#8f9497" } as const;
 function Box({
   size,
   position,
@@ -225,102 +237,6 @@ function Foundation({ c }: { c: HouseConfig }) {
     />
   );
 }
-function OpeningModel({
-  opening,
-  palette,
-  ghost = false,
-  invalid = false,
-  onDrag,
-}: {
-  opening: Opening;
-  palette: ScenePalette;
-  ghost?: boolean;
-  invalid?: boolean;
-  onDrag?: (id: string) => void;
-}) {
-  const selected = useConfigurator((s) => s.selectedId === opening.id),
-    select = useConfigurator((s) => s.select);
-  const s = OPENINGS_CATALOG[opening.type],
-    y = s.sill + s.height / 2;
-  // De noche las ventanas se iluminan con el nivel que calcula el cielo (ver Entorno.tsx). Las puertas macizas no cambian.
-  const pane = useRef<THREE.MeshStandardMaterial>(null);
-  const isWindow = !s.door || opening.type === "ventanal";
-  useFrame(() => {
-    const m = pane.current;
-    if (!m || !isWindow || ghost) return;
-    const v = sceneGlow.level * 0.9;
-    if (Math.abs(m.emissiveIntensity - v) > 0.002) m.emissiveIntensity = v;
-  });
-  const color = invalid ? palette.invalid : ghost || selected ? palette.accent : palette.trim;
-  // En una casa tradicional los muros son gruesos: la carpintería queda retranqueada hacia adentro (se ven las jambas
-  // del muro) y las ventanas llevan alféizar de hormigón. En woodframe todo queda como antes.
-  const masonry =
-    useConfigurator((st) => systemOf(st.config.finish) === "tradicional") &&
-    opening.wall !== "partition" &&
-    !opening.wall.startsWith("wall-");
-  const depth = masonry ? 0.1 : 0.22,
-    zc = masonry ? -EXTERIOR_THICKNESS.tradicional / 2 + 0.07 + depth / 2 : 0;
-  const frames = useMemo(
-    () => [
-      { size: [s.width + 0.1, 0.07, depth] as Vec3, pos: [0, s.sill + s.height, 0] as Vec3 },
-      { size: [s.width + 0.1, 0.07, depth] as Vec3, pos: [0, s.sill, 0] as Vec3 },
-      { size: [0.07, s.height, depth] as Vec3, pos: [-s.width / 2, y, 0] as Vec3 },
-      { size: [0.07, s.height, depth] as Vec3, pos: [s.width / 2, y, 0] as Vec3 },
-      ...(!s.door || opening.type === "ventanal"
-        ? [{ size: [0.045, s.height, masonry ? 0.08 : 0.15] as Vec3, pos: [0, y, 0] as Vec3 }]
-        : []),
-    ],
-    [s.width, s.height, s.sill, s.door, opening.type, y, depth, masonry],
-  );
-  return (
-    <group
-      position-x={opening.offset}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (!ghost) select(opening.id);
-      }}
-      onPointerDown={(e) => {
-        if (ghost) return;
-        e.stopPropagation();
-        const wasSelected = useConfigurator.getState().selectedId === opening.id;
-        select(opening.id);
-        if (wasSelected) onDrag?.(opening.id);
-      }}
-    >
-      {masonry && !s.door && (
-        <Box
-          size={[s.width + 0.16, 0.05, 0.17]}
-          position={[0, s.sill - 0.025, -EXTERIOR_THICKNESS.tradicional / 2 - 0.03 + 0.085]}
-          color="#cdc8bf"
-        />
-      )}
-      <group position-z={zc}>
-        <MergedBoxes boxes={frames} color={color} />
-        <mesh position={[0, y, 0]}>
-          <boxGeometry args={[s.width - 0.08, s.height - 0.08, 0.05]} />
-          <meshStandardMaterial
-            ref={pane}
-            emissive="#ffcf86"
-            emissiveIntensity={0}
-            color={s.door && opening.type !== "ventanal" ? palette.warm : palette.glass}
-            roughness={s.door ? 0.65 : 0.12}
-            metalness={s.door ? 0.05 : 0.25}
-            transparent
-            opacity={ghost ? 0.45 : s.door && opening.type !== "ventanal" ? 1 : 0.28}
-            depthWrite={!ghost && s.door}
-          />
-        </mesh>
-        {s.door && opening.type !== "ventanal" && (
-          <Box
-            size={[0.12, 0.035, 0.07]}
-            position={[s.width / 2 - 0.16, 1, 0.1]}
-            color={palette.trim}
-          />
-        )}
-      </group>
-    </group>
-  );
-}
 function wallTransform(
   c: HouseConfig,
   wall: WallId,
@@ -340,6 +256,7 @@ function Wall({
   floor,
   interiorMap,
   sidingMap,
+  doorMap,
   looks,
   palette,
   dragging,
@@ -356,6 +273,8 @@ function Wall({
   isTop?: boolean;
   interiorMap: THREE.Texture;
   sidingMap: THREE.Texture;
+  /** Machimbre de las puertas de madera. */
+  doorMap: THREE.Texture;
   /** Pintura elegida: color de las caras exterior e interior (null = textura sin tocar). */
   looks: SurfaceLooks;
   palette: ScenePalette;
@@ -409,6 +328,13 @@ function Wall({
   const solidHeight=faceHeight+(!interior&&!isTop?JOINT_OVERLAP:0);
   const ring=useMemo(()=>wallData?wallLocalRing(wallData,designWalls(c,floor)):[],[wallData?.a.x,wallData?.a.z,wallData?.b.x,wallData?.b.z,thickness,c.contour,c.walls]);
   const side=useMemo(()=>wallData&&!interior?interiorSide(wallData,c.contour):1,[wallData?.a.x,wallData?.a.z,wallData?.b.x,wallData?.b.z,c.contour]);
+  // Woodframe: el siding baja hasta tapar el borde del piso y lleva esquineros y tabla de remate (la tradicional tiene su zócalo).
+  const woodframe = systemOf(c.finish) !== "tradicional";
+  const trims = useMemo(
+    () => (!interior && woodframe && ring.length ? exteriorTrim(ring, side, length, faceHeight, floor === 0, GEOMETRY.slabThickness) : null),
+    [interior, woodframe, ring, side, length, faceHeight, floor],
+  );
+  const sidingLook = looks.exterior ? lookProps(looks.exterior) : SIDING_LOOK;
   const solidGeometry=useMemo(()=>{
     if(!wallData||!ring.length)return null;
     return buildWallSolid(ring,openings.map(o=>({type:o.type,offset:o.offset})),solidHeight,{top:interior||isTop});
@@ -457,26 +383,47 @@ function Wall({
     };
   };
   const invalid = ghost ? validateOpening(c, ghost, dragging ?? "ghost") : null;
+  // Lo que cada abertura necesita saber del muro: su espesor, de qué lado queda la calle y con qué se revisten el vano y las puertas.
+  const openingProps = {
+    palette,
+    thickness,
+    exterior: (interior ? 0 : -side) as 1 | -1 | 0,
+    liningMap: interiorMap,
+    liningLook: looks.interior,
+    doorMap,
+    finish: c.finish,
+  };
   return (
     <group position={drag.preview ? [drag.preview.x, 0, drag.preview.z] : pos} rotation-y={angle}>
       <mesh {...(inert ? {} : drag.handlers)} {...(solidGeometry?{geometry:solidGeometry}:{})} castShadow receiveShadow>
         <meshStandardMaterial
+          key={pbrKey(interior ? interiorMap : sidingMap)}
           {...pbrProps(interior?interiorMap:sidingMap)}
           map={interior ? interiorMap : sidingMap}
           {...(selected ? { emissive: palette.accent, emissiveIntensity: 0.15 } : {})}
           side={wallMaterialSide(solidGeometry)}
           {...(interior ? INTERIOR_DEPTH_BIAS : {})}
-          {...lookProps(interior ? looks.interior : looks.exterior)}
+          {...(interior ? lookProps(looks.interior) : sidingLook)}
         />
       </mesh>
+      {trims && (
+        <>
+          <Part boxes={trims.skirt}>
+            <meshStandardMaterial key={pbrKey(sidingMap)} {...pbrProps(sidingMap)} map={sidingMap} {...sidingLook} />
+          </Part>
+          <Part boxes={trims.trim}>
+            <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} />
+          </Part>
+        </>
+      )}
       {!interior && (
         <mesh position-z={side * (thickness / 2 + 0.002)} rotation-y={side === 1 ? 0 : Math.PI}>
           <shapeGeometry args={[shape]} />
-          <meshStandardMaterial {...pbrProps(interiorMap)} map={interiorMap} side={THREE.FrontSide} {...lookProps(looks.interior)} />
+          <meshStandardMaterial key={pbrKey(interiorMap)} {...pbrProps(interiorMap)} map={interiorMap} side={THREE.FrontSide} {...lookProps(looks.interior)} />
         </mesh>
       )}
       {openings.map((o) => (
-        <OpeningModel key={o.id} opening={o} palette={palette} onDrag={setDragging} />
+        <OpeningModel key={o.id} opening={o} {...openingProps} onDrag={setDragging} />
       ))}
       {!inert && (placing || dragging) && (
         <mesh
@@ -502,7 +449,7 @@ function Wall({
           <meshBasicMaterial transparent opacity={0} side={THREE.DoubleSide} depthWrite={false} />
         </mesh>
       )}
-      {ghost && <OpeningModel opening={ghost} palette={palette} ghost invalid={!!invalid} />}
+      {ghost && <OpeningModel opening={ghost} {...openingProps} ghost invalid={!!invalid} />}
     </group>
   );
 }
@@ -529,10 +476,18 @@ function FloorSlab({
   }, [contour, holes]);
   const geometry = useMemo(() => {
     const g = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-    const uv = g.getAttribute("uv"),
-      pos = g.getAttribute("position");
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i));
     g.rotateX(-Math.PI / 2);
+    // UV en metros: arriba y abajo, la planta (como antes); en los cantos, a lo largo del borde y en altura (sin estirar la textura).
+    const uv = g.getAttribute("uv"),
+      pos = g.getAttribute("position"),
+      nrm = g.getAttribute("normal");
+    for (let i = 0; i < uv.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i);
+      if (Math.abs(nrm.getY(i)) > 0.5) uv.setXY(i, x, -z);
+      else uv.setXY(i, x * -nrm.getZ(i) + z * nrm.getX(i), y);
+    }
     return g;
   }, [shape, thickness]);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -543,7 +498,7 @@ function FloorSlab({
       castShadow
       receiveShadow
     >
-      <meshStandardMaterial {...pbrProps(map)} map={map} roughness={1} />
+      <meshStandardMaterial key={pbrKey(map)} {...pbrProps(map)} map={map} roughness={1} />
     </mesh>
   );
 }
@@ -904,13 +859,15 @@ function HoleRail({ ring, map, stair }: { ring: Point[]; map: THREE.Texture; sta
     </group>
   );
 }
-function Roof({ c, palette }: { c: HouseConfig; palette: ScenePalette }) {
+function Roof({ c }: { c: HouseConfig }) {
   // Todos los techos livianos son de chapa galvanizada trapezoidal; la Clásica de construcción tradicional lleva losa con membrana.
   const losa = c.finish === "clasica";
   const map = useMaterial(losa ? "membrana" : "chapaTrapezoidal"),
     siding = useMaterial(FINISH_MATERIALS[c.finish].siding),
     looks = usePaintLooks(c.paint, c.finish);
   const geo = useMemo(() => buildRoofGeometry(c), [c.contour, c.roofType, c.roofPitch, c.roofDirection, c.overhang, c.finish]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- solo depende de la forma del techo, como la chapa
+  const trim = useMemo(() => buildRoofTrim(c), [c.contour, c.roofType, c.roofPitch, c.roofDirection, c.overhang, c.finish]);
   useEffect(
     () => () => {
       geo.g.dispose();
@@ -918,13 +875,31 @@ function Roof({ c, palette }: { c: HouseConfig; palette: ScenePalette }) {
     },
     [geo],
   );
+  useEffect(
+    () => () => {
+      trim.fascia.dispose();
+      trim.soffit.dispose();
+      trim.ridge.dispose();
+    },
+    [trim],
+  );
   return (
     <group position-y={floorBase(c) + (c.floors - 1) * FLOOR_STEP + TOP_WALL_HEIGHT}>
       <mesh geometry={geo.g} castShadow receiveShadow>
-        <meshStandardMaterial {...pbrProps(map)} map={map} metalness={losa ? 0 : 0.55} roughness={1} side={THREE.DoubleSide} />
+        <meshStandardMaterial {...pbrProps(map)} map={map} {...(losa ? { metalness: 0, roughness: 1 } : CHAPA_LOOK)} side={THREE.DoubleSide} />
       </mesh>
-      <mesh geometry={geo.ends}>
-        <meshStandardMaterial {...pbrProps(siding)} map={siding} side={THREE.DoubleSide} {...(looks.exterior ? lookProps(looks.exterior) : {})} />
+      <mesh geometry={geo.ends} receiveShadow>
+        <meshStandardMaterial {...pbrProps(siding)} map={siding} side={THREE.DoubleSide} {...(looks.exterior ? lookProps(looks.exterior) : SIDING_LOOK)} />
+      </mesh>
+      {/* Cenefa y cielorraso del alero (madera pintada) y cumbrera de chapa lisa. */}
+      <mesh geometry={trim.fascia} castShadow receiveShadow>
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} />
+      </mesh>
+      <mesh geometry={trim.soffit} receiveShadow>
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.7} />
+      </mesh>
+      <mesh geometry={trim.ridge} castShadow receiveShadow>
+        <meshStandardMaterial {...RIDGE_LOOK} />
       </mesh>
     </group>
   );
@@ -1028,6 +1003,21 @@ function TradEnvelope({ c }: { c: HouseConfig }) {
     looks = usePaintLooks(c.paint, c.finish);
   return <TraditionalEnvelope c={c} maps={{ concrete, plaster, roof }} plasterLook={looks.exterior} />;
 }
+/** Zócalos de una planta: de madera en las terminaciones de madera y pintados en las de paredes lisas. */
+function Baseboards({ c, floor }: { c: HouseConfig; floor: number }) {
+  const geometry = useMemo(
+    () => baseboardGeometry(baseboards(c, floor)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo lo que cambia los ambientes, sus nombres (baños) y las puertas
+    [c.contour, c.walls, c.openings, c.roomLabels, c.fixtures, floor],
+  );
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+  if (!geometry) return null;
+  return (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial color={woodTrimColor(c.finish)} roughness={0.6} />
+    </mesh>
+  );
+}
 /**
  * Lo que hay adentro de la casa (piso, cielorraso, escaleras, barandas, mesadas, artefactos) se dibuja con un pequeño desplazamiento
  * de profundidad. Sin él, mirado desde afuera con la cámara alineada con una cara fina o de canto (el escalón, el piso a la altura de
@@ -1073,6 +1063,7 @@ export function House({
     interiorMap = useMaterial(finish.wall),
     ceilingMap = useMaterial(finish.ceiling),
     sidingMap = useMaterial(finish.siding),
+    doorMap = useMaterial("machimbre"),
     cut = view === "interior" || view === "corte" || view === "planta",
     drawn = floorsToDraw(cut, activeFloor, c.floors),
     topDrawn = drawn[drawn.length - 1]?.floor ?? 0;
@@ -1112,6 +1103,7 @@ export function House({
                   floor={floor}
                   interiorMap={interiorMap}
                   sidingMap={sidingMap}
+                  doorMap={doorMap}
                   looks={looks}
                   palette={palette}
                   dragging={dragging}
@@ -1121,6 +1113,7 @@ export function House({
                 />
               ))}
             <InteriorBias>
+            <Baseboards c={c} floor={floor} />
             {c.counters
               .filter((v) => v.floor === floor)
               .map((v) => (
@@ -1179,7 +1172,7 @@ export function House({
         .map((s) => (
           <StairModel key={s.id} stair={s} c={c} map={floorMap} palette={palette} onPreview={previewStair} />
         ))}
-      {!cut && (systemOf(c.finish) === "tradicional" ? <TradEnvelope c={c} /> : <Roof c={c} palette={palette} />)}
+      {!cut && (systemOf(c.finish) === "tradicional" ? <TradEnvelope c={c} /> : <Roof c={c} />)}
       <SceneEditor accent={palette.accent} trim={palette.trim} invalid={palette.invalid} />
     </group>
   );

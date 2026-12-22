@@ -3,7 +3,7 @@ import polygonClipping from "polygon-clipping";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { detectRooms, inside, miterPolygon, distance, type Point } from "@/config/geometry";
 import { BATHROOM_TILE_HEIGHT } from "@/config/materials";
-import { OPENINGS_CATALOG } from "@/config/openingsCatalog";
+import { OPENINGS_CATALOG, type OpeningType } from "@/config/openingsCatalog";
 import { designWalls, resolveWall, roomName, type HouseConfig } from "@/store/useConfigurator";
 
 /**
@@ -37,15 +37,45 @@ type Ring = [number, number][];
 const toRing = (pts: Point[]): Ring => pts.map((p) => [p.x, p.z]);
 const fromRing = (r: Ring): Point[] => r.slice(0, -1).map(([x, z]) => ({ x, z }));
 
-type Cut = { t0: number; t1: number; sill: number; top: number };
+type Cut = { t0: number; t1: number; sill: number; top: number; type: OpeningType };
 
-export function bathSurfaces(c: HouseConfig, floor: number): BathSurfaces {
-  const out: BathSurfaces = { floors: [], faces: [] };
-  const rooms = detectRooms(c.contour, c.walls[floor] ?? []);
-  const baths = rooms.filter(
-    (r, i) => r.area <= BATH_MAX_AREA && isBathName(roomName(c, floor, r, i)),
-  );
-  if (!baths.length) return out;
+/**
+ * Resta los muros a un ambiente. polygon-clipping a veces no logra cerrar un contorno cuando hay vértices casi coincidentes
+ * (pasa con muros en diagonal): se reintenta con las coordenadas redondeadas y, si igual falla, ese ambiente se saltea
+ * (queda sin cerámica ni zócalos) en lugar de romper el visor.
+ */
+function safeDifference(subject: Ring[], clips: Ring[][]) {
+  for (const grid of [0, 1e-7, 1e-5]) {
+    const snap = (r: Ring): Ring => (grid ? r.map(([x, z]) => [Math.round(x / grid) * grid, Math.round(z / grid) * grid]) : r);
+    try {
+      return polygonClipping.difference(subject.map(snap) as never, ...(clips.map((p) => p.map(snap)) as never[]));
+    } catch {
+      // sigue con una grilla más gruesa
+    }
+  }
+  return [];
+}
+
+/** Un tramo de pared vista desde adentro de un ambiente, con las aberturas que lo cortan (ordenadas a lo largo del tramo). */
+export type RoomEdge = {
+  /** Inicio del tramo, sobre la cara de la pared. */
+  a: Point;
+  /** Dirección unitaria del tramo y normal unitaria hacia adentro del ambiente. */
+  dir: Point;
+  n: Point;
+  len: number;
+  cuts: Cut[];
+};
+export type RoomRegion = { rings: Point[][]; edges: RoomEdge[] };
+
+/**
+ * Lo que se ve de cada ambiente desde adentro: su planta sin el espesor de los muros (`rings`, con agujeros si hay una
+ * columna o un núcleo) y cada tramo de pared con las puertas y ventanas que lo cortan. Lo usan la cerámica de los baños y
+ * los zócalos.
+ */
+export function roomRegions(c: HouseConfig, floor: number, keep: (name: string, area: number) => boolean): RoomRegion[] {
+  const rooms = detectRooms(c.contour, c.walls[floor] ?? []).filter((r, i) => keep(roomName(c, floor, r, i), r.area));
+  if (!rooms.length) return [];
   const walls = designWalls(c, floor);
   const footprints = walls.map((w) => [toRing(miterPolygon(w, walls))] as [Ring]);
   const openings = c.openings
@@ -63,6 +93,7 @@ export function bathSurfaces(c: HouseConfig, floor: number): BathSurfaces {
       };
       return [
         {
+          type: o.type,
           center,
           dir,
           half: spec.width / 2,
@@ -73,15 +104,16 @@ export function bathSurfaces(c: HouseConfig, floor: number): BathSurfaces {
       ];
     });
 
-  for (const room of baths) {
+  const out: RoomRegion[] = [];
+  for (const room of rooms) {
     const subject = [toRing(room.polygon), ...(room.holes ?? []).map(toRing)] as Ring[];
-    const region = polygonClipping.difference(subject as never, ...(footprints as never[]));
+    const region = safeDifference(subject, footprints);
     for (const poly of region) {
       const rings = poly.map((r) => fromRing(r as Ring));
       const outer = rings[0];
       if (!outer || outer.length < 3) continue;
       const holes = rings.slice(1);
-      out.floors.push(rings);
+      const edges: RoomEdge[] = [];
       const inRegion = (p: Point) => inside(p, outer) && !holes.some((h) => inside(p, h));
       for (const ring of rings) {
         ring.forEach((a, i) => {
@@ -102,31 +134,42 @@ export function bathSurfaces(c: HouseConfig, floor: number): BathSurfaces {
             const t = off.x * dir.x + off.z * dir.z;
             const t0 = Math.max(0, t - o.half),
               t1 = Math.min(len, t + o.half);
-            if (t1 - t0 > 1e-4)
-              cuts.push({ t0, t1, sill: o.sill, top: Math.min(o.top, BATHROOM_TILE_HEIGHT) });
+            if (t1 - t0 > 1e-4) cuts.push({ t0, t1, sill: o.sill, top: o.top, type: o.type });
           }
           cuts.sort((p, q) => p.t0 - q.t0);
-          const add = (t0: number, t1: number, y0: number, y1: number) => {
-            if (t1 - t0 > 1e-4 && y1 - y0 > 1e-4) out.faces.push({ a, dir, n, t0, t1, y0, y1 });
-          };
-          let cursor = 0;
-          for (const cut of cuts) {
-            if (cut.t1 <= cursor) continue;
-            const start = Math.max(cut.t0, cursor);
-            add(cursor, start, 0, BATHROOM_TILE_HEIGHT);
-            add(start, cut.t1, 0, cut.sill);
-            add(start, cut.t1, cut.top, BATHROOM_TILE_HEIGHT);
-            cursor = cut.t1;
-          }
-          add(cursor, len, 0, BATHROOM_TILE_HEIGHT);
+          edges.push({ a, dir, n, len, cuts });
         });
       }
+      out.push({ rings, edges });
     }
   }
   return out;
 }
 
-/** Separación (m) entre la cerámica y la superficie que cubre, para que no se pisen al dibujar. */
+export function bathSurfaces(c: HouseConfig, floor: number): BathSurfaces {
+  const out: BathSurfaces = { floors: [], faces: [] };
+  for (const region of roomRegions(c, floor, (name, area) => area <= BATH_MAX_AREA && isBathName(name))) {
+    out.floors.push(region.rings);
+    for (const { a, dir, n, len, cuts } of region.edges) {
+      const add = (t0: number, t1: number, y0: number, y1: number) => {
+        if (t1 - t0 > 1e-4 && y1 - y0 > 1e-4) out.faces.push({ a, dir, n, t0, t1, y0, y1 });
+      };
+      let cursor = 0;
+      for (const cut of cuts) {
+        if (cut.t1 <= cursor) continue;
+        const start = Math.max(cut.t0, cursor),
+          top = Math.min(cut.top, BATHROOM_TILE_HEIGHT);
+        add(cursor, start, 0, BATHROOM_TILE_HEIGHT);
+        add(start, cut.t1, 0, cut.sill);
+        add(start, cut.t1, top, BATHROOM_TILE_HEIGHT);
+        cursor = cut.t1;
+      }
+      add(cursor, len, 0, BATHROOM_TILE_HEIGHT);
+    }
+  }
+  return out;
+}
+
 export const TILE_LIFT = 0.004;
 
 /** Piso: un polígono por baño, con UV en metros (la textura se repite según `MATERIAL_TILE_M`). */

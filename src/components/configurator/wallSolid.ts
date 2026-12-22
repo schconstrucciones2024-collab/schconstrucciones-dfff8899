@@ -386,3 +386,49 @@ export function floorsToDraw(cut: boolean, activeFloor: number, floors: number):
   const top = cut ? Math.min(Math.max(activeFloor, 0), floors - 1) : floors - 1;
   return Array.from({ length: top + 1 }, (_, floor) => ({ floor, inert: cut && floor < top }));
 }
+
+/** Remates del revestimiento exterior de woodframe (m): esquineros, faja que tapa el borde del entrepiso y tabla de remate abajo. */
+export const WALL_TRIM = {
+  cornerWidth: 0.09,
+  thickness: 0.022,
+  /** La faja baja hasta un poco por debajo de la estructura del piso. */
+  skirtBelow: 0.02,
+  bottomBoard: 0.09,
+} as const;
+
+type TrimBox = { size: [number, number, number]; pos: [number, number, number] };
+const trimBox = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): TrimBox => ({
+  size: [Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)],
+  pos: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
+});
+
+/**
+ * Remates de la cara exterior de un muro de woodframe, en coordenadas locales del muro (`ring` = planta con ingletes,
+ * `side` = lado que mira a la casa). En la planta baja, el revestimiento sigue hacia abajo hasta tapar el borde de la
+ * estructura del piso (`skirt`, con el mismo siding) y termina en una tabla de remate. En cada esquina saliente va un
+ * esquinero; el del extremo `hi` pasa por delante del otro para cerrar la esquina.
+ */
+export function exteriorTrim(ring: Point[], side: 1 | -1, length: number, faceHeight: number, groundFloor: boolean, floorDepth: number) {
+  const e = -side,
+    h = Math.max(...ring.map((p) => Math.abs(p.z))),
+    face = ring.filter((p) => Math.abs(p.z - e * h) < 1e-6).map((p) => p.x),
+    T = WALL_TRIM;
+  const skirt: TrimBox[] = [],
+    trim: TrimBox[] = [];
+  if (face.length < 2) return { skirt, trim };
+  const lo = Math.min(...face),
+    hi = Math.max(...face),
+    convexLo = lo < -length / 2 - 1e-6,
+    convexHi = hi > length / 2 + 1e-6,
+    out0 = e * h,
+    out1 = e * (h + T.thickness),
+    bottom = -(floorDepth + T.skirtBelow),
+    from = groundFloor ? bottom + T.bottomBoard : 0;
+  if (groundFloor) {
+    skirt.push(trimBox(lo, hi, bottom, 0, 0, out0));
+    trim.push(trimBox(lo, hi + (convexHi ? T.thickness : 0), bottom, bottom + T.bottomBoard, out0, out1));
+  }
+  if (convexLo) trim.push(trimBox(lo, lo + T.cornerWidth, from, faceHeight, out0, out1));
+  if (convexHi) trim.push(trimBox(hi - T.cornerWidth, hi + T.thickness, from, faceHeight, out0, out1));
+  return { skirt, trim };
+}
