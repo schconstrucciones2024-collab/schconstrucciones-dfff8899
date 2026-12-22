@@ -46,9 +46,13 @@ type Cut = { t0: number; t1: number; sill: number; top: number; type: OpeningTyp
  */
 function safeDifference(subject: Ring[], clips: Ring[][]) {
   for (const grid of [0, 1e-7, 1e-5]) {
-    const snap = (r: Ring): Ring => (grid ? r.map(([x, z]) => [Math.round(x / grid) * grid, Math.round(z / grid) * grid]) : r);
+    const snap = (r: Ring): Ring =>
+      grid ? r.map(([x, z]) => [Math.round(x / grid) * grid, Math.round(z / grid) * grid]) : r;
     try {
-      return polygonClipping.difference(subject.map(snap) as never, ...(clips.map((p) => p.map(snap)) as never[]));
+      return polygonClipping.difference(
+        subject.map(snap) as never,
+        ...(clips.map((p) => p.map(snap)) as never[]),
+      );
     } catch {
       // sigue con una grilla más gruesa
     }
@@ -73,8 +77,14 @@ export type RoomRegion = { rings: Point[][]; edges: RoomEdge[] };
  * columna o un núcleo) y cada tramo de pared con las puertas y ventanas que lo cortan. Lo usan la cerámica de los baños y
  * los zócalos.
  */
-export function roomRegions(c: HouseConfig, floor: number, keep: (name: string, area: number) => boolean): RoomRegion[] {
-  const rooms = detectRooms(c.contour, c.walls[floor] ?? []).filter((r, i) => keep(roomName(c, floor, r, i), r.area));
+export function roomRegions(
+  c: HouseConfig,
+  floor: number,
+  keep: (name: string, area: number) => boolean,
+): RoomRegion[] {
+  const rooms = detectRooms(c.contour, c.walls[floor] ?? []).filter((r, i) =>
+    keep(roomName(c, floor, r, i), r.area),
+  );
   if (!rooms.length) return [];
   const walls = designWalls(c, floor);
   const footprints = walls.map((w) => [toRing(miterPolygon(w, walls))] as [Ring]);
@@ -148,7 +158,11 @@ export function roomRegions(c: HouseConfig, floor: number, keep: (name: string, 
 
 export function bathSurfaces(c: HouseConfig, floor: number): BathSurfaces {
   const out: BathSurfaces = { floors: [], faces: [] };
-  for (const region of roomRegions(c, floor, (name, area) => area <= BATH_MAX_AREA && isBathName(name))) {
+  for (const region of roomRegions(
+    c,
+    floor,
+    (name, area) => area <= BATH_MAX_AREA && isBathName(name),
+  )) {
     out.floors.push(region.rings);
     for (const { a, dir, n, len, cuts } of region.edges) {
       const add = (t0: number, t1: number, y0: number, y1: number) => {
@@ -170,15 +184,19 @@ export function bathSurfaces(c: HouseConfig, floor: number): BathSurfaces {
   return out;
 }
 
-export const TILE_LIFT = 0.004;
+/**
+ * Espesor de la cerámica con su pegamento: sale de verdad de la pared y del piso. (Antes estaba casi a ras y se adelantaba con
+ * `polygonOffset`: vista desde afuera y casi de canto, asomaba a través de la pared como una raya azulada.)
+ */
+export const TILE_LIFT = 0.01;
 
-/** Piso: un polígono por baño, con UV en metros (la textura se repite según `MATERIAL_TILE_M`). */
+/** Piso: un polígono por baño, con su espesor y UV en metros (la textura se repite según `MATERIAL_TILE_M`). Apoya en y = 0. */
 export function bathFloorGeometry(surfaces: BathSurfaces): THREE.BufferGeometry | null {
   const geos = surfaces.floors.map((rings) => {
     const shape = new THREE.Shape((rings[0] ?? []).map((p) => new THREE.Vector2(p.x, -p.z)));
     for (const h of rings.slice(1))
       shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x, -p.z))));
-    const g = new THREE.ShapeGeometry(shape);
+    const g = new THREE.ExtrudeGeometry(shape, { depth: TILE_LIFT, bevelEnabled: false });
     const uv = g.getAttribute("uv"),
       pos = g.getAttribute("position");
     for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i));

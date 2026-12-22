@@ -67,6 +67,8 @@ export function ExtrasSection({
   onParrilleroChange,
   parrilleroNotices,
   onExpandDeck,
+  onViewParrillero,
+  utileriaParrillero,
   initial = "deck",
   children,
 }: {
@@ -90,6 +92,10 @@ export function ExtrasSection({
   parrilleroNotices?: ParrilleroNotice[];
   /** Diseñador: agranda el deck para que rodee al parrillero (solo si hay deck y hace falta). */
   onExpandDeck?: () => void;
+  /** Diseñador: lleva la cámara del 3D hasta el parrillero. */
+  onViewParrillero?: () => void;
+  /** Diseñador: parrilla, brasero y leña ilustrativos en el 3D. */
+  utileriaParrillero?: { on: boolean; onChange: (on: boolean) => void };
   initial?: ExtraId;
   /** Lo que va debajo del extra elegido (en el cotizador, el resumen por categoría con todos los extras). */
   children?: ReactNode;
@@ -193,6 +199,8 @@ export function ExtrasSection({
             idPrefix={`${idPrefix}-parrillero`}
             notices={parrilleroNotices}
             onExpandDeck={onExpandDeck}
+            onView={onViewParrillero}
+            utileria={utileriaParrillero}
             embedded
           />
         </TabsContent>

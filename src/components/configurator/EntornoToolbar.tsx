@@ -1,17 +1,36 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Camera, Check, Cloud, Image as ImageIcon, Layers3, Lightbulb, Loader2, Moon, Palette, Sun, TreePine, X } from "lucide-react";
+import {
+  Camera,
+  Check,
+  Cloud,
+  Footprints,
+  Layers3,
+  Lightbulb,
+  Loader2,
+  Moon,
+  Palette,
+  RotateCw,
+  Square,
+  Sun,
+  TreeDeciduous,
+  TreePine,
+  Trees,
+  Waves,
+  X,
+} from "lucide-react";
 import { useConfigurator, type ViewId } from "@/store/useConfigurator";
 import { useEntorno, modeOf } from "@/store/useEntorno";
 import { useRenderFx } from "@/store/useRenderFx";
 import { PROFILES, QUALITY_IDS } from "@/lib/renderQuality";
 import { useEffectiveFx } from "./useEffectiveFx";
-import { PRESETS, type PresetId } from "@/lib/cameraViews";
+import { PRESET_PARRILLERO, PRESETS, type PresetId } from "@/lib/cameraViews";
 import { HOUR_DAY, HOUR_NIGHT, formatHour } from "@/lib/skyModel";
 import { TREE_KINDS, toWorld, treeInfo, type TreeKind } from "@/lib/vegetation";
 import { CATEGORIES } from "@/lib/cotizador";
-import { ESCENARIO_GIRO_INICIAL, ESCENARIOS_FOTO, escenarioFoto, type EscenarioId } from "@/config/escenarios";
+import { ESCENARIOS, GIROS, escenarioDe, type EscenarioId } from "@/config/escenarios";
 import { MaterialsSheet } from "./MaterialsSheet";
 import { useHouseVolume } from "./useHouseVolume";
+import { useParrilleroSpot, verParrillero } from "./useParrilleroSpot";
 
 /**
  * Barra de herramientas del visor: Cámara, Día/Noche, Materiales, Entorno, Vegetación, Iluminación y Visualización.
@@ -35,10 +54,16 @@ const VIEWS: { id: ViewId; name: string }[] = [
   { id: "planta", name: "Planta" },
   { id: "recorrido", name: "Recorrido" },
 ];
-const ESCENARIO_CHIPS: { id: EscenarioId; name: string; hint: string }[] = [
-  { id: "dinamico", name: "Cielo dinámico", hint: "Cielo dibujado por el visor, con hora del día, nubes y noche" },
-  ...ESCENARIOS_FOTO.map((f) => ({ id: f.id, name: f.name, hint: f.hint })),
-];
+const ESCENARIO_ICON: Record<EscenarioId, typeof Sun> = {
+  claro: Trees,
+  pradera: TreeDeciduous,
+  costa: Waves,
+  monte: TreePine,
+};
+/** Horas de los accesos directos: sol bajo de la mañana, sol bajo de la tarde y último resplandor, con las luces encendidas. */
+const HORA_AMANECER = 6.5,
+  HORA_ATARDECER = 17,
+  HORA_ANOCHECER = 19.2;
 const chip = (on: boolean) =>
   `inline-flex min-h-11 items-center gap-2 border px-3 text-xs font-medium transition-[background-color,border-color,color] duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary hover:text-primary"}`;
 
@@ -73,11 +98,12 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
   const toggleUnder = useConfigurator((s) => s.toggleUnder);
   const finish = useConfigurator((s) => s.config.finish);
   const house = useHouseVolume();
+  const parrillero = useParrilleroSpot();
   const e = useEntorno();
   const fx = useRenderFx();
   const eff = useEffectiveFx();
   const mode = modeOf(e.hour);
-  const foto = escenarioFoto(e.escenario);
+  const entorno = escenarioDe(e.escenario);
   const selected = e.trees.find((t) => t.id === e.selectedTree) ?? null;
   const [reduced, setReduced] = useState(false);
   useEffect(() => setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches), []);
@@ -97,6 +123,10 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
     if (view !== "exterior") setView("exterior");
     e.goTo(id);
   };
+  const caminar = (on: boolean) => {
+    if (on && view !== "exterior") setView("exterior");
+    e.setPaseo(on);
+  };
   const nudge = (dx: number, dz: number) => {
     if (!selected) return;
     const d = toWorld({ x: dx, z: dz }, { position: { x: 0, z: 0 }, rotation: house.rotation });
@@ -113,25 +143,52 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
             {PRESETS.map((p) => (
               <button key={p.id} type="button" title={p.hint} className={chip(e.preset.id === p.id && view === "exterior")} aria-pressed={e.preset.id === p.id && view === "exterior"} onClick={() => goPreset(p.id)}>{p.name}</button>
             ))}
+            {parrillero && (
+              <button
+                type="button"
+                title={PRESET_PARRILLERO.hint}
+                className={chip(e.preset.id === "parrillero" && view === "exterior")}
+                aria-pressed={e.preset.id === "parrillero" && view === "exterior"}
+                onClick={() => verParrillero(parrillero)}
+              >
+                {PRESET_PARRILLERO.name}
+              </button>
+            )}
             <button type="button" title="Recorré el interior de la casa" className={chip(view === "interior")} aria-pressed={view === "interior"} onClick={() => setView("interior")}>Interior</button>
+            {e.landscape && (
+              <button
+                type="button"
+                title="Recorré el entorno a la altura de los ojos"
+                className={chip(e.paseo)}
+                aria-pressed={e.paseo}
+                onClick={() => caminar(!e.paseo)}
+              >
+                <Footprints size={14} aria-hidden="true" />
+                {e.paseo ? "Dejar de caminar" : "Caminar por el lugar"}
+              </button>
+            )}
             <p className="basis-full text-xs text-foreground/65">En las vistas exteriores la cámara no atraviesa el suelo ni las paredes de la casa. En la vista interior se mantiene por encima del piso.</p>
-            <p className="basis-full text-xs text-foreground/65">Con el teclado, con el visor seleccionado: flechas para girar e inclinar, + y − para acercar y alejar, 0 para volver a la vista inicial.</p>
+            <p className="basis-full text-xs text-foreground/65">
+              Con el teclado, con el visor seleccionado: flechas para girar e inclinar, + y − para
+              acercar y alejar, 0 para volver a la vista inicial. Caminando: W, A, S y D para
+              moverte, las flechas de los lados para girar y Escape para terminar.
+            </p>
           </div>
         );
       case "dia":
-        if (foto)
-          return (
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="basis-full text-xs text-foreground/75">En el escenario {foto.name} la luz es la de la foto, tomada de día. Para elegir la hora o ver la casa de noche, usá el cielo dinámico.</p>
-              <button type="button" className={chip(false)} onClick={() => e.setEscenario("dinamico")}><Sun size={15} aria-hidden="true" />Usar cielo dinámico</button>
-            </div>
-          );
         return (
           <div className="flex flex-wrap items-end gap-3">
             <button type="button" className={chip(mode === "dia")} aria-pressed={mode === "dia"} onClick={() => e.setDay()}><Sun size={15} aria-hidden="true" />Modo día</button>
             <button type="button" className={chip(mode === "noche")} aria-pressed={mode === "noche"} onClick={() => e.setNight()}><Moon size={15} aria-hidden="true" />Modo noche</button>
-            <button type="button" className={chip(false)} onClick={() => e.setHour(6.5)}>Amanecer</button>
-            <button type="button" className={chip(false)} onClick={() => e.setHour(19.2)}>Atardecer</button>
+            <button type="button" className={chip(false)} onClick={() => e.setHour(HORA_AMANECER)}>
+              Amanecer
+            </button>
+            <button type="button" className={chip(false)} onClick={() => e.setHour(HORA_ATARDECER)}>
+              Atardecer
+            </button>
+            <button type="button" className={chip(false)} onClick={() => e.setHour(HORA_ANOCHECER)}>
+              Anochecer
+            </button>
             <Slider label="Hora del día" value={e.hour} min={0} max={23.75} step={0.25} shown={formatHour(e.hour)} onChange={(v) => e.setHour(v, false)} />
             <p className="basis-full text-xs text-foreground/65">{reduced ? "Tu sistema pide menos movimiento: el cambio de hora es directo." : `El cambio entre día y noche es progresivo (modo día ${formatHour(HOUR_DAY)}, modo noche ${formatHour(HOUR_NIGHT)}).`}</p>
           </div>
@@ -148,49 +205,118 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
         return (
           <div className="grid gap-4">
             <div>
-              <p id={`${panelId}-escenario`} className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Escenario</p>
+              <p
+                id={`${panelId}-escenario`}
+                className="text-xs font-semibold uppercase tracking-wide text-foreground/70"
+              >
+                Alrededor de la casa
+              </p>
               <div role="group" aria-labelledby={`${panelId}-escenario`} className="mt-2 flex flex-wrap gap-2">
-                {ESCENARIO_CHIPS.map((x) => {
-                  const on = e.escenario === x.id, loading = on && e.escenarioLoading;
+                {ESCENARIOS.map((x) => {
+                  const on = e.landscape && e.escenario === x.id,
+                    loading = on && e.escenarioLoading,
+                    Icon = ESCENARIO_ICON[x.id];
                   return (
                     <button key={x.id} type="button" data-escenario={x.id} title={x.hint} className={chip(on)} aria-pressed={on} aria-busy={loading || undefined} onClick={() => e.setEscenario(x.id)}>
-                      {loading ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : x.id === "dinamico" ? <Cloud size={14} aria-hidden="true" /> : <ImageIcon size={14} aria-hidden="true" />}
+                      {loading ? (
+                        <Loader2
+                          size={14}
+                          className="animate-spin motion-reduce:animate-none"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Icon size={14} aria-hidden="true" />
+                      )}
                       {x.name}
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  title="Solo el lote, sin paisaje alrededor"
+                  className={chip(!e.landscape)}
+                  aria-pressed={!e.landscape}
+                  onClick={() => e.setLandscape(false)}
+                >
+                  <Square size={14} aria-hidden="true" />
+                  Terreno liso
+                </button>
               </div>
-              {foto ? (
-                <>
-                  <p className="mt-2 text-xs text-foreground/75">{foto.hint}. La casa toma la luz, el sol y los reflejos de una foto real de 360°, y sus sombras caen hacia donde caen en la foto.</p>
-                  <p className="mt-1 text-xs text-foreground/65">
-                    Foto «{foto.credit.title}» de {foto.credit.author} en{" "}
-                    <a href={foto.credit.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-primary">Poly Haven</a>{" "}
-                    (dominio público, CC0). Es un ambiente de referencia: no es una foto de Uruguay ni de una obra de SCH. El suelo que se ve es el de la foto; el tipo de suelo de tu terreno sigue valiendo para el presupuesto.
-                  </p>
-                  <div className="mt-3 flex flex-wrap items-end gap-3">
-                    <Slider label="Girar el escenario (de dónde llega el sol)" value={e.escenarioGiro} min={0} max={355} step={5} shown={`${e.escenarioGiro}°`} onChange={e.setEscenarioGiro} />
-                    <button type="button" className={chip(false)} disabled={e.escenarioGiro === ESCENARIO_GIRO_INICIAL} onClick={() => e.setEscenarioGiro(ESCENARIO_GIRO_INICIAL)}>Giro inicial</button>
-                  </div>
-                </>
-              ) : (
-                <p className="mt-2 text-xs text-foreground/65">Cielo dibujado por el visor: elegí la hora en Día y noche. Los escenarios fotográficos muestran la casa con la luz real de un lugar (se descargan al elegirlos).</p>
+              <p className="mt-2 text-xs text-foreground/75">
+                {e.landscape
+                  ? entorno.texto
+                  : "Solo el lote, con el suelo que elegiste. Es lo más liviano para celulares y equipos modestos."}
+              </p>
+              {e.landscape && (
+                <p className="mt-1 text-xs text-foreground/65">
+                  Es un ambiente ilustrativo: no representa tu terreno, un lugar real ni una obra de
+                  SCH. El tipo de suelo que elegiste sigue valiendo para el presupuesto.
+                </p>
               )}
             </div>
-            {!foto && (
-              <div className="flex flex-wrap items-start gap-3">
-                <Switch label="Paisaje" on={e.landscape} onChange={e.setLandscape} hint="Relieve, bosque, arbustos y pastos" />
-                <Switch label="Nubes" on={e.clouds} onChange={e.setClouds} />
-                <Switch label="Cielo animado" on={e.animateSky && !reduced} onChange={e.setAnimateSky} hint={reduced ? "Desactivado por tu sistema" : "Las nubes se desplazan despacio"} />
+            {e.landscape && (
+              <div className="flex flex-wrap items-center gap-2">
+                {entorno.mar ? (
+                  <div
+                    role="group"
+                    aria-label="De qué lado queda el mar"
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span className="text-xs font-medium text-foreground">El mar queda</span>
+                    {GIROS.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        className={chip(e.escenarioGiro === g.id)}
+                        aria-pressed={e.escenarioGiro === g.id}
+                        onClick={() => e.setEscenarioGiro(g.id)}
+                      >
+                        {g.mar}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    title="Cambia qué parte del paisaje queda detrás de la casa"
+                    className={chip(false)}
+                    onClick={() => e.setEscenarioGiro(e.escenarioGiro + 90)}
+                  >
+                    <RotateCw size={14} aria-hidden="true" />
+                    Girar el entorno
+                  </button>
+                )}
+                <button
+                  type="button"
+                  title="Recorré el entorno a la altura de los ojos"
+                  className={chip(e.paseo)}
+                  aria-pressed={e.paseo}
+                  onClick={() => caminar(!e.paseo)}
+                >
+                  <Footprints size={14} aria-hidden="true" />
+                  {e.paseo ? "Dejar de caminar" : "Caminar por el lugar"}
+                </button>
               </div>
             )}
-            {!foto && e.landscape && (
-              <p className="text-xs text-foreground/65">
-                Paisaje ilustrativo: un claro con lomas y un bosque de pinos y eucaliptos, con butiás, arbustos y pastos. No representa el
-                terreno, la ubicación ni una obra real. En celulares y equipos modestos se dibuja con menos árboles.
-              </p>
-            )}
-            <p className="text-xs text-foreground/65">El cielo, el sol y las nubes son ambiente: no se pueden seleccionar ni mover. En celulares y equipos modestos el cielo queda quieto para cuidar la batería.</p>
+            <div className="flex flex-wrap items-start gap-3">
+              <Switch label="Nubes" on={e.clouds} onChange={e.setClouds} />
+              <Switch
+                label={entorno.mar && e.landscape ? "Cielo y mar en movimiento" : "Cielo animado"}
+                on={e.animateSky && !reduced}
+                onChange={e.setAnimateSky}
+                hint={
+                  reduced
+                    ? "Desactivado por tu sistema"
+                    : entorno.mar && e.landscape
+                      ? "Las nubes y las olas"
+                      : "Las nubes se desplazan despacio"
+                }
+              />
+            </div>
+            <p className="text-xs text-foreground/65">
+              La hora se elige en Día y noche y vale para todos los entornos. En celulares y equipos
+              modestos hay menos árboles y el cielo y el mar quedan quietos, para cuidar la batería.
+            </p>
           </div>
         );
       case "vegetacion":
@@ -222,7 +348,14 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
               <button type="button" className={chip(false)} disabled={!e.trees.length} onClick={() => e.removeAll()}>Quitar toda la vegetación</button>
               <span className="text-xs text-foreground/65">{e.trees.length} {e.trees.length === 1 ? "ejemplar" : "ejemplares"}</span>
             </div>
-            <p className="text-xs text-foreground/65">Vegetación ilustrativa para ambientar: no forma parte del presupuesto ni de la obra. No se guarda en el enlace para compartir.{foto ? " En los escenarios fotográficos arranca oculta, porque la foto ya tiene su vegetación." : ""}</p>
+            <p className="text-xs text-foreground/65">
+              Los árboles que quedan justo entre la cámara y la casa se vuelven transparentes para
+              no taparla. Al tocar uno para moverlo se ven enteros.
+            </p>
+            <p className="text-xs text-foreground/65">
+              Vegetación ilustrativa para ambientar: no forma parte del presupuesto ni de la obra.
+              No se guarda en el enlace para compartir.
+            </p>
           </div>
         );
       case "iluminacion":

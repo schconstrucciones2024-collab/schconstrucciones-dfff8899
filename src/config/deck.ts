@@ -323,7 +323,8 @@ export const DECK_TEXTOS = {
   aviso: "Opcional. No incluido en el presupuesto de la vivienda. Se suma como extra.",
   letraChica: "Precio estimado en dólares, sujeto a visita y medidas finales.",
   lineaTitulo: "Elegí la línea",
-  lineaAyuda: "Misma estructura y medidas: cambian la calidad de la madera, las fijaciones y la terminación.",
+  lineaAyuda:
+    "Misma estructura y medidas: cambian la calidad de la madera, las fijaciones y la terminación.",
   lineaDeckSolo: "Deck solo",
   lineaDeckTechado: "Deck techado",
   lineaBaranda: "Baranda",
@@ -335,7 +336,8 @@ export const DECK_TEXTOS = {
       "Deck de madera de primera, curada CCA, sobre pilotes de madera curada, con cantos trabajados y tirantería sobredimensionada. Entregado con 2 a 3 manos de protector costero.",
   } satisfies Record<DeckLine, string>,
   /** Línea del mensaje de WhatsApp y del resumen: cómo apoya el deck (las dos líneas, Esencial y Premium). */
-  estructuraLinea: "Estructura del deck: pilotes de madera curada (CCA), tirantes y piso de pino curado.",
+  estructuraLinea:
+    "Estructura del deck: pilotes de madera curada (CCA), tirantes y piso de pino curado.",
   techoTitulo: "Agregar techo al deck",
   techoDescripcion: {
     esencial:
@@ -494,7 +496,7 @@ export const DECK_LOOK = {
     } satisfies DeckSheet,
   },
   premium: {
-    madera: { color: "#dba66a", rugosidad: 0.55 },
+    madera: { color: "#d2ae88", rugosidad: 0.55 },
     tirante: { ancho: 0.06, separacion: 0.3 },
     canto: 0.004,
     tornillos: false,

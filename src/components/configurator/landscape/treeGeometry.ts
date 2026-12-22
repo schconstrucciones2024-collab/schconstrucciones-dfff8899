@@ -1,13 +1,15 @@
 import * as THREE from "three";
-import { rng, smoothstep } from "@/lib/landscape";
-import type { TreeKind } from "@/lib/vegetation";
+import { rng, smoothstep, type ForestKind } from "@/lib/landscape";
 import {
   EUCALYPTUS_PIVOT,
   GRASS_FILL,
   GRASS_PIVOT,
+  NATIVE_PIVOT,
   PINE_PIVOTS,
   SHRUB_PIVOT,
   TEXTURE_TILE_M,
+  TUFT_FILL,
+  TUFT_PIVOT,
   cellUV,
   type Pivot,
 } from "./atlas";
@@ -21,6 +23,7 @@ import {
  * - Eucalipto: fuste recto y claro, ramas que suben y se abren en horqueta, ramitas colgantes de hoja larga.
  * - Palmera (butiá): estípite grueso con restos de hojas y una corona de hojas pinnadas muy arqueadas.
  * - Arbusto: mata de hojas redondeada.
+ * - Nativo: árbol bajo de monte, abierto desde abajo en varios troncos, con la copa redonda y tupida hecha de lóbulos.
  *
  * El follaje lleva normales "de copa" (apuntan hacia afuera de la copa, no de cada tarjeta) y oclusión en el color de
  * los vértices (más oscuro adentro y abajo): así la copa se ilumina como un volumen y no como un manojo de planos.
@@ -41,11 +44,12 @@ export type TreeModel = {
 export type TreeOptions = { detail: TreeDetail; form: TreeForm; height?: number };
 
 /** Altura del modelo base de cada especie en el bosque (las instancias se escalan alrededor de este valor). */
-export const FOREST_HEIGHT: Record<TreeKind, number> = {
+export const FOREST_HEIGHT: Record<ForestKind, number> = {
   pino: 15,
   eucalipto: 22,
   palmera: 5.6,
   arbusto: 1.5,
+  nativo: 8.2,
 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -792,8 +796,144 @@ function shrub(seed: number, o: TreeOptions): TreeModel {
   return { wood: null, leaves: leaves.build(), height: H, crownRadius: R };
 }
 
+/* ------------------------------------------------------------------------------------------------ nativo */
+
+/**
+ * Árbol de monte nativo: el tronco se abre cerca del suelo en dos a cuatro brazos que terminan en lóbulos de follaje. Cada
+ * lóbulo se sombrea como un volumen propio (claro arriba, oscuro abajo y hacia adentro) y entre todos arman la copa redonda.
+ */
+function native(seed: number, o: TreeOptions): TreeModel {
+  const rand = rng(seed * 5171 + 29);
+  const H = o.height ?? FOREST_HEIGHT.nativo;
+  const d = o.detail;
+  const wood = new GeoBuilder(),
+    leaves = new GeoBuilder();
+  const tile = TEXTURE_TILE_M["corteza-pino"];
+  const R = H * (0.42 + rand() * 0.1),
+    base = H * (0.3 + rand() * 0.08),
+    fork = H * (0.13 + rand() * 0.09),
+    r0 = H * 0.021 * (0.85 + rand() * 0.35),
+    lean = rand() * 6.28;
+  const foot = new THREE.Vector3(0, 0, 0),
+    top = new THREE.Vector3(Math.cos(lean) * H * 0.02, fork, Math.sin(lean) * H * 0.02);
+  tube(
+    wood,
+    [
+      { p: foot, r: r0 * 1.4 },
+      { p: foot.clone().lerp(top, 0.35), r: r0 * 1.08 },
+      { p: top, r: r0 },
+    ],
+    [9, 6, 5][d] as number,
+    tile,
+  );
+  // Lóbulos: uno arriba al centro y el resto en dos vueltas, cada uno en la punta de un brazo.
+  const center = new THREE.Vector3(0, base + (H - base) * 0.45, 0);
+  const lobes: { p: THREE.Vector3; r: number }[] = [
+    { p: new THREE.Vector3(0, H - R * 0.52, 0), r: R * 0.56 },
+  ];
+  const low = [6, 5, 4][d] as number,
+    high = [4, 3, 0][d] as number,
+    turn = rand() * 6.28;
+  for (let i = 0; i < low; i++) {
+    const a = turn + (i * Math.PI * 2) / low + (rand() - 0.5) * 0.5,
+      k = R * (0.58 + rand() * 0.16);
+    lobes.push({
+      p: new THREE.Vector3(
+        Math.cos(a) * k,
+        base + (H - base) * (0.2 + rand() * 0.18),
+        Math.sin(a) * k,
+      ),
+      r: R * (0.4 + rand() * 0.12) * (d === 2 ? 1.18 : 1),
+    });
+  }
+  for (let i = 0; i < high; i++) {
+    const a = turn + 0.6 + (i * Math.PI * 2) / high + (rand() - 0.5) * 0.6,
+      k = R * (0.36 + rand() * 0.14);
+    lobes.push({
+      p: new THREE.Vector3(
+        Math.cos(a) * k,
+        base + (H - base) * (0.55 + rand() * 0.14),
+        Math.sin(a) * k,
+      ),
+      r: R * (0.38 + rand() * 0.1),
+    });
+  }
+  const arms = d === 2 ? 3 : 4;
+  lobes.forEach((lobe, i) => {
+    // brazo hasta el lóbulo (los de más lejos, solo unos pocos)
+    if (i < arms || d === 0) {
+      const start = top.clone().addScaledVector(UP, -fork * 0.12 * rand()),
+        end = lobe.p.clone().addScaledVector(UP, -lobe.r * 0.25),
+        mid = start.clone().lerp(end, 0.5);
+      mid.x *= 0.72;
+      mid.z *= 0.72;
+      mid.y += H * 0.02;
+      const ra = r0 * (i < arms ? 0.72 : 0.42);
+      tube(
+        wood,
+        [
+          { p: start, r: ra },
+          { p: mid, r: ra * 0.66 },
+          { p: end, r: ra * 0.26 },
+        ],
+        [6, 4, 3][d] as number,
+        tile,
+      );
+    }
+    const crown: Crown = {
+        center: lobe.p,
+        radii: new THREE.Vector3(lobe.r, lobe.r * 0.86, lobe.r),
+      },
+      n = [30, 13, 7][d] as number,
+      size = lobe.r * ([0.98, 1.3, 1.75][d] as number),
+      golden = Math.PI * (3 - Math.sqrt(5)),
+      a0 = rand() * 6.28,
+      out = lobe.p.clone().sub(center).setY(0).normalize();
+    for (let k = 0; k < n; k++) {
+      const yq = 1 - (k / Math.max(1, n - 1)) * 1.62,
+        rq = Math.sqrt(Math.max(0, 1 - yq * yq)),
+        a = a0 + k * golden + (rand() - 0.5) * 0.4,
+        q = new THREE.Vector3(Math.cos(a) * rq, yq, Math.sin(a) * rq);
+      // lo que mira hacia adentro de la copa no se ve
+      if (i > 0 && q.dot(out) < -0.55 && yq < 0.5) continue;
+      const p = lobe.p.clone().add(
+        q
+          .clone()
+          .multiply(crown.radii)
+          .multiplyScalar(0.62 + rand() * 0.2),
+      );
+      const flat = q.clone().setY(0);
+      const right = rotateAround(
+        sideOf(flat.lengthSq() < 1e-4 ? new THREE.Vector3(1, 0, 0) : flat.normalize()),
+        q,
+        (rand() - 0.5) * 1.6,
+      );
+      const up = V().crossVectors(q, right).normalize();
+      if (up.y < 0) up.negate();
+      const [r1, u1] = roll(right, up.lerp(UP, 0.25).normalize(), (rand() - 0.5) * 2.2),
+        s = size * (0.82 + rand() * 0.36);
+      card(
+        leaves,
+        crown,
+        Math.floor(rand() * 4),
+        NATIVE_PIVOT,
+        p,
+        r1,
+        u1,
+        s,
+        s,
+        (0.9 + rand() * 0.16) * (0.7 + 0.3 * smoothstep(base, H * 0.9, p.y)),
+        tintOf(rand, 0.05),
+        0.84,
+      );
+    }
+  });
+  return { wood: wood.build(), leaves: leaves.build(), height: H, crownRadius: R };
+}
+
 /** Árbol de la especie `kind` (cada `seed` da uno distinto). */
-export function generateTree(kind: TreeKind, seed: number, o: TreeOptions): TreeModel {
+export function generateTree(kind: ForestKind, seed: number, o: TreeOptions): TreeModel {
+  if (kind === "nativo") return native(seed, o);
   if (kind === "pino") return pine(seed, o);
   if (kind === "eucalipto") return eucalyptus(seed, o);
   if (kind === "palmera") return palm(seed, o);
@@ -852,6 +992,54 @@ export function plantGeometry(
     col[i * 3] = (col[i * 3] as number) * k;
     col[i * 3 + 1] = (col[i * 3 + 1] as number) * k;
     col[i * 3 + 2] = (col[i * 3 + 2] as number) * k;
+  }
+  return b.build();
+}
+
+/**
+ * Mata de pasto alto de hoja fina (variantes 0 a 3 de `pastos-finos`), de `w` × `h` m. Las normales miran hacia arriba: la
+ * mata recibe la misma luz que el suelo donde nace y, de lejos, el pastizal se funde con el campo en vez de verse como
+ * arbustos sueltos. `tono` la acerca al color de ese suelo.
+ */
+export function tuftGeometry(
+  cell: number,
+  w: number,
+  h: number,
+  tono: readonly [number, number, number] = [1, 1, 1],
+  planes = 3,
+): THREE.BufferGeometry {
+  const b = new GeoBuilder(),
+    alto = h / TUFT_FILL,
+    n = V();
+  for (let k = 0; k < planes; k++) {
+    const a = (k * Math.PI) / planes + 0.35,
+      dx = Math.cos(a),
+      dz = Math.sin(a),
+      start = b.count;
+    for (const [u, v] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ] as const) {
+      const x = (u - TUFT_PIVOT[0]) * w,
+        y = (v - TUFT_PIVOT[1]) * alto,
+        // el pie queda a la sombra de las hojas
+        luz = 0.66 + 0.34 * v,
+        [cu, cv] = cellUV(cell, u, v);
+      n.set(dx * (u - 0.5) * 0.7, 1, dz * (u - 0.5) * 0.7).normalize();
+      b.v(
+        new THREE.Vector3(dx * x, y, dz * x),
+        n,
+        cu,
+        cv,
+        luz * tono[0],
+        luz * tono[1],
+        luz * tono[2],
+      );
+    }
+    b.tri(start, start + 1, start + 2);
+    b.tri(start, start + 2, start + 3);
   }
   return b.build();
 }

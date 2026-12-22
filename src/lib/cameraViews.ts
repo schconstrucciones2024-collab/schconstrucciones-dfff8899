@@ -7,7 +7,10 @@ import { footprintWorld, signedDistance, toWorld, type HouseFrame, type Tree, tr
  */
 export type Vec3 = [number, number, number];
 export type CameraPose = { position: Vec3; target: Vec3 };
+/** Vistas de la casa entera. */
 export type PresetId = "frontal" | "lateral" | "aerea" | "fachada" | "auto";
+/** Todo lo que se le puede pedir a la cámara: las vistas de la casa y la del parrillero, que existe solo si el diseño lo tiene. */
+export type VistaId = PresetId | "parrillero";
 
 export const PRESETS: { id: PresetId; name: string; hint: string }[] = [
   { id: "frontal", name: "Frontal", hint: "La casa completa, de frente" },
@@ -16,6 +19,12 @@ export const PRESETS: { id: PresetId; name: string; hint: string }[] = [
   { id: "fachada", name: "Fachada", hint: "A la altura de los ojos, frente a la fachada" },
   { id: "auto", name: "Encuadre automático", hint: "Encuadra la casa y la vegetación" },
 ];
+/** Solo se ofrece cuando el diseño tiene parrillero. */
+export const PRESET_PARRILLERO = {
+  id: "parrillero",
+  name: "Parrillero",
+  hint: "El parrillero de cerca, a la altura de los ojos",
+} as const;
 
 export type HouseVolume = HouseFrame & { height: number };
 export const FOV = 45;
@@ -76,6 +85,38 @@ export function presetPose(id: PresetId, house: HouseVolume, aspect: number, tre
   }
   const c = constrainCamera(result.position, house, "exterior");
   return { position: c.position, target: result.target };
+}
+
+/** Lugar del parrillero en el mundo: centro de su huella, hacia dónde mira la boca, hacia qué punta queda el hogar y altura de su base. */
+export type ParrilleroSpot = { center: Point; facing: Point; along: Point; lift: number };
+/** Recuadro que debe entrar en la vista del parrillero (ancho visto de tres cuartos y alto, con aire). */
+const PARRILLERO_FRAME = { width: 3.7, height: 4.2, eye: 1.62, angle: 34 } as const;
+/**
+ * Vista del parrillero: de pie, a la altura de los ojos y de tres cuartos hacia la boca, con la cámara a nivel para que las
+ * aristas verticales salgan derechas. De los dos lados posibles usa el de la punta del hogar (queda la casa de fondo); si ahí la
+ * cámara cae dentro o muy cerca de la casa, usa el otro.
+ */
+export function parrilleroPose(
+  spot: ParrilleroSpot,
+  house: HouseVolume,
+  aspect: number,
+): CameraPose {
+  const f = PARRILLERO_FRAME,
+    d = fitDistance(f.width, f.height, aspect) + 0.45,
+    a = (f.angle * Math.PI) / 180,
+    // El cuerpo alto está del lado del hogar: el encuadre se corre un poco hacia ahí.
+    target = { x: spot.center.x + spot.along.x * 0.2, z: spot.center.z + spot.along.z * 0.2 },
+    y = spot.lift + f.eye,
+    at = (side: 1 | -1): Point => ({
+      x: target.x + d * (Math.cos(a) * spot.facing.x + side * Math.sin(a) * spot.along.x),
+      z: target.z + d * (Math.cos(a) * spot.facing.z + side * Math.sin(a) * spot.along.z),
+    }),
+    ring = house.contour.length >= 3 ? footprintWorld(house) : null,
+    free = (p: Point) => (ring ? signedDistance(p, ring).d : Infinity);
+  const [outer, inner] = [at(1), at(-1)],
+    eye = free(outer) >= 1 || free(outer) >= free(inner) ? outer : inner,
+    c = constrainCamera([eye.x, y + 0.06, eye.z], house, "exterior");
+  return { position: c.position, target: [target.x, y, target.z] };
 }
 
 /** Encuadra la casa y toda la vegetación, mirando de tres cuartos. */

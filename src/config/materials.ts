@@ -262,7 +262,9 @@ export function drawMaterial(kind: MaterialKind, size = 512): HTMLCanvasElement 
       break;
     }
     case "ceramico": tiles(2, [196, 184, 168], 14, "rgb(128,120,110)", Math.max(3, size / 120), false); break;
-    case "porcelanato": tiles(2, [228, 226, 221], 8, "rgb(186,182,176)", Math.max(2, size / 220), true); break;
+    case "porcelanato":
+      tiles(2, [212, 209, 203], 8, "rgb(172,169,163)", Math.max(2, size / 220), true);
+      break;
     default: noise([128, 128, 128], 20, 1000);
   }
   return c;
@@ -272,7 +274,7 @@ export function drawMaterial(kind: MaterialKind, size = 512): HTMLCanvasElement 
  * Lado, en metros, de la muestra que se repite en cada material (los no listados usan 1 m).
  * Cerámico: baldosas de 45 cm (2 × 2 por muestra); porcelanato: baldosas de 60 cm (2 × 2 por muestra).
  */
-export const MATERIAL_TILE_M: Partial<Record<MaterialKind, number>> = {
+export const MATERIAL_TILE_M: Partial<Record<MaterialSet, number>> = {
   arena: 2, pasto: 2, ceramico: 0.9, porcelanato: 1.2,
   // antideslizante: baldosas de 30 cm (2 × 2); cerámica de pared: baldosas de 60 × 30 cm (dos hiladas por muestra)
   ceramicoAntideslizante: 0.6, ceramicoBano: 0.6,
@@ -280,7 +282,35 @@ export const MATERIAL_TILE_M: Partial<Record<MaterialKind, number>> = {
   chapaTrapezoidal: 0.8,
   // fenólico de eucalipto (Rústica): dos placas de 1,22 × 2,44 m, verticales (ver tools/texturas/fenolico.py)
   chapones: 2.44,
+  hormigonLiso: 1.5,
+  chapaGalvanizada: 2,
+  tablaPino: 2,
+  // atlas de piezas sueltas: el UV ya viene en fracción de la imagen (ver parrilleroGeometria.ts)
+  ladrilloVisto: 1,
+  refractario: 1,
+  lena: 1,
+  // pilotes redondos: una muestra por vuelta (ver maderaMeshes.ts)
+  rollizo: 1,
 };
+
+/** Tablas de `tablaPino`: cuántas trae la muestra (una por fila) y el ancho real de cada una (m). */
+export const TABLA_PINO = { filas: 8, ancho: 0.154 } as const;
+
+/**
+ * Juegos de mapas del visor que no son una terminación del catálogo (no se eligen ni se listan en la ficha de materiales):
+ * los ladrillos y el refractario del parrillero, el hormigón alisado de su losa, la chapa galvanizada lisa de los techos (sus
+ * nervios son geometría, ver roofMeshes.ts), los pilotes redondos, las tablas de pino de decks y vigas (ver maderaMeshes.ts) y la
+ * leña ilustrativa del parrillero (ver parrilleroUtileria.ts).
+ */
+export type ExtraSet =
+  | "ladrilloVisto"
+  | "refractario"
+  | "hormigonLiso"
+  | "chapaGalvanizada"
+  | "rollizo"
+  | "tablaPino"
+  | "lena";
+export type MaterialSet = MaterialKind | ExtraSet;
 
 export type MaterialMapId = "albedo" | "normal" | "orm";
 
@@ -288,7 +318,7 @@ export type MaterialMapId = "albedo" | "normal" | "orm";
  * Mapas PBR horneados en `public/textures/<material>/`: color (sRGB), normal (OpenGL) y ORM
  * (R = oclusión, G = rugosidad, B = metal, sin usar). `low` pide la versión de 512 px para celulares.
  */
-export function materialTextureUrl(kind: MaterialKind, map: MaterialMapId, low = false): string {
+export function materialTextureUrl(kind: MaterialSet, map: MaterialMapId, low = false): string {
   // La chapa galvanizada trapezoidal comparte la carpeta de la chapa (`chapa/`), con el prefijo `trap-` en cada archivo.
   const folder = kind === "chapaTrapezoidal" ? "chapa" : kind,
     prefix = kind === "chapaTrapezoidal" ? "trap-" : "";

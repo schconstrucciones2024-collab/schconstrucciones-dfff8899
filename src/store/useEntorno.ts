@@ -1,7 +1,13 @@
 import { create } from "zustand";
 import { HOUR_DAY, HOUR_NIGHT, isDay, wrapHour } from "@/lib/skyModel";
-import type { PresetId } from "@/lib/cameraViews";
-import { ESCENARIO_GIRO_INICIAL, escenarioFoto, type EscenarioId } from "@/config/escenarios";
+import type { VistaId } from "@/lib/cameraViews";
+import {
+  ESCENARIO_INICIAL,
+  escenarioDe,
+  normalizarGiro,
+  type EscenarioId,
+  type Giro,
+} from "@/config/escenarios";
 import {
   PLACE_MESSAGES, addTree, defaultTrees, keepClear, moveTree, removeTree, treeInfo,
   type HouseFrame, type PlaceCheck, type Tree, type TreeKind,
@@ -22,27 +28,27 @@ export type EntornoState = {
   exposure: number;
   clouds: boolean;
   animateSky: boolean;
-  /** Paisaje alrededor del lote (relieve, bosque, arbustos y pastos) con el cielo dinámico. */
+  /** Entorno 3D alrededor del lote (relieve, vegetación, mar). Apagado, queda el terreno liso. */
   landscape: boolean;
   showVegetation: boolean;
+  /** Parrilla, brasero y leña ilustrativos en el parrillero: no están en el precio, por eso no son parte del diseño. */
+  utileriaParrillero: boolean;
   trees: Tree[];
   seeded: boolean;
   selectedTree: string | null;
   placing: TreeKind | null;
   movingTree: string | null;
   notice: string | null;
-  preset: { n: number; id: PresetId | null };
-  /** Escenario: el cielo dinámico del visor o una foto esférica real (ver src/config/escenarios.ts). */
+  preset: { n: number; id: VistaId | null };
+  /** Entorno elegido (ver src/config/escenarios.ts) y el que está a la vista: mientras se prepara el nuevo sigue el anterior. */
   escenario: EscenarioId;
-  /** `true` mientras se descarga la foto del escenario elegido. */
+  escenarioVisto: EscenarioId;
+  /** `true` mientras se prepara el entorno elegido. */
   escenarioLoading: boolean;
-  /** Giro del escenario fotográfico en grados (0–359): cambia desde dónde llega el sol a la casa. */
-  escenarioGiro: number;
-  /**
-   * La vegetación ilustrativa (árboles dibujados) se oculta al pasar del cielo dinámico a una foto, que ya tiene la suya.
-   * Acá queda si estaba a la vista, para devolverla así al volver al cielo dinámico (`null`: no se tocó).
-   */
-  vegetacionAntesDeFoto: boolean | null;
+  /** Giro del entorno alrededor de la casa, en cuartos de vuelta: por ejemplo, de qué lado queda el mar. */
+  escenarioGiro: Giro;
+  /** Caminando por el entorno, a la altura de los ojos (ver `Paseo.tsx`). */
+  paseo: boolean;
 
   setHour: (hour: number, animate?: boolean) => void;
   setDay: () => void;
@@ -53,6 +59,7 @@ export type EntornoState = {
   setAnimateSky: (on: boolean) => void;
   setLandscape: (on: boolean) => void;
   setShowVegetation: (on: boolean) => void;
+  setUtileriaParrillero: (on: boolean) => void;
   seed: (frame: HouseFrame) => void;
   clear: (frame: HouseFrame) => void;
   setPlacing: (kind: TreeKind | null) => void;
@@ -63,27 +70,36 @@ export type EntornoState = {
   remove: (id: string) => void;
   removeAll: () => void;
   setNotice: (text: string | null) => void;
-  goTo: (id: PresetId) => void;
+  goTo: (id: VistaId) => void;
   reset: (frame: HouseFrame) => void;
   setEscenario: (id: EscenarioId) => void;
-  /** El visor avisa cuando el escenario fotográfico quedó listo o si no se pudo cargar (vuelve al cielo dinámico). */
+  /** El visor avisa cuando el entorno quedó listo o si no se pudo dibujar (queda el terreno liso). */
   escenarioReady: (id: EscenarioId) => void;
   escenarioFailed: (id: EscenarioId) => void;
   setEscenarioGiro: (deg: number) => void;
+  setPaseo: (on: boolean) => void;
 };
 
 const EXPOSURE_MIN = 0.6, EXPOSURE_MAX = 1.6;
 const initial = {
-  hour: HOUR_DAY, animate: true, houseLights: true, exposure: 1, clouds: true, animateSky: true, landscape: true, showVegetation: true,
+  hour: HOUR_DAY,
+  animate: true,
+  houseLights: true,
+  exposure: 1,
+  clouds: true,
+  animateSky: true,
+  landscape: true,
+  showVegetation: true,
+  utileriaParrillero: false,
   trees: [] as Tree[], seeded: false, selectedTree: null as string | null, placing: null as TreeKind | null, movingTree: null as string | null,
-  notice: null as string | null, preset: { n: 0, id: null as PresetId | null },
-  escenario: "dinamico" as EscenarioId, escenarioLoading: false, escenarioGiro: ESCENARIO_GIRO_INICIAL,
-  vegetacionAntesDeFoto: null as boolean | null,
+  notice: null as string | null,
+  preset: { n: 0, id: null as VistaId | null },
+  escenario: ESCENARIO_INICIAL as EscenarioId,
+  escenarioVisto: ESCENARIO_INICIAL as EscenarioId,
+  escenarioLoading: false,
+  escenarioGiro: 0 as Giro,
+  paseo: false,
 };
-
-/** Al volver al cielo dinámico, la vegetación vuelve a como estaba antes de la foto. */
-const restoreVegetation = (st: Pick<EntornoState, "vegetacionAntesDeFoto">) =>
-  st.vegetacionAntesDeFoto === null ? {} : { showVegetation: st.vegetacionAntesDeFoto, vegetacionAntesDeFoto: null };
 
 export const useEntorno = create<EntornoState>()((set, get) => ({
   ...initial,
@@ -95,12 +111,34 @@ export const useEntorno = create<EntornoState>()((set, get) => ({
   setClouds: (clouds) => set({ clouds }),
   setAnimateSky: (animateSky) => set({ animateSky }),
   setLandscape: (landscape) =>
-    set({ landscape, notice: landscape ? "Paisaje: relieve, bosque y pastos alrededor del lote." : "Paisaje oculto: queda el terreno liso." }),
-  // Si la persona elige ver u ocultar la vegetación, eso manda también al volver al cielo dinámico.
-  setShowVegetation: (showVegetation) => set({ showVegetation, vegetacionAntesDeFoto: null, ...(showVegetation ? {} : { placing: null, selectedTree: null, movingTree: null }) }),
+    set((s) => ({
+      landscape,
+      notice: landscape
+        ? `Entorno ${escenarioDe(s.escenario).name}: ${escenarioDe(s.escenario).hint.toLowerCase()}.`
+        : "Terreno liso: solo el lote, sin paisaje alrededor.",
+    })),
+  setShowVegetation: (showVegetation) =>
+    set({
+      showVegetation,
+      ...(showVegetation ? {} : { placing: null, selectedTree: null, movingTree: null }),
+    }),
+  setUtileriaParrillero: (utileriaParrillero) =>
+    set({
+      utileriaParrillero,
+      notice: utileriaParrillero
+        ? "Parrilla, brasero y leña a modo ilustrativo: no están incluidos en el precio."
+        : null,
+    }),
   seed: (frame) => { if (!get().seeded) set({ trees: defaultTrees(frame), seeded: true }); },
   clear: (frame) => { const next = keepClear(get().trees, frame); if (next !== get().trees) set({ trees: next }); },
-  setPlacing: (placing) => set({ placing, selectedTree: null, movingTree: null, notice: placing ? `Tocá el terreno para plantar: ${treeInfo(placing).name}.` : null, ...(placing ? { showVegetation: true, vegetacionAntesDeFoto: null } : {}) }),
+  setPlacing: (placing) =>
+    set({
+      placing,
+      selectedTree: null,
+      movingTree: null,
+      notice: placing ? `Tocá el terreno para plantar: ${treeInfo(placing).name}.` : null,
+      ...(placing ? { showVegetation: true, paseo: false } : {}),
+    }),
   plant: (at, frame) => {
     const { placing, trees } = get();
     if (!placing) return { ok: false, reason: "fuera-del-terreno" };
@@ -119,40 +157,48 @@ export const useEntorno = create<EntornoState>()((set, get) => ({
   remove: (id) => set((s) => ({ trees: removeTree(s.trees, id), selectedTree: s.selectedTree === id ? null : s.selectedTree, movingTree: null, notice: "Árbol quitado." })),
   removeAll: () => set({ trees: [], selectedTree: null, movingTree: null, placing: null, notice: "Quitaste toda la vegetación." }),
   setNotice: (notice) => set({ notice }),
-  goTo: (id) => set((s) => ({ preset: { n: s.preset.n + 1, id } })),
+  // Pedir una vista de cámara termina el paseo.
+  goTo: (id) => set((s) => ({ preset: { n: s.preset.n + 1, id }, paseo: false })),
   reset: (frame) => set({ ...initial, trees: defaultTrees(frame), seeded: true, preset: { n: get().preset.n, id: null } }),
   setEscenario: (id) => {
-    const st = get();
-    if (id === st.escenario) return;
-    const foto = escenarioFoto(id);
-    if (foto) {
-      // Del cielo dinámico a una foto: los árboles dibujados se ocultan (la foto tiene su propia vegetación).
-      const fromDynamic = st.escenario === "dinamico";
-      set({
-        escenario: id,
-        escenarioLoading: true,
-        notice: `Cargando el escenario ${foto.name}: foto de 360° con su luz real…`,
-        ...(fromDynamic ? { vegetacionAntesDeFoto: st.showVegetation, showVegetation: false, placing: null, selectedTree: null, movingTree: null } : {}),
-      });
+    const st = get(),
+      { name, hint } = escenarioDe(id);
+    if (id === st.escenario) {
+      // Elegir un entorno con el terreno liso a la vista lo vuelve a mostrar.
+      if (!st.landscape) st.setLandscape(true);
       return;
     }
-    set({ escenario: "dinamico", escenarioLoading: false, notice: "Cielo dinámico: elegí la hora del día en Día y noche.", ...restoreVegetation(st) });
+    // Volver al que sigue a la vista (se había pedido otro que no terminó de prepararse) es inmediato.
+    const listo = id === st.escenarioVisto;
+    set({
+      escenario: id,
+      landscape: true,
+      escenarioLoading: !listo,
+      notice: listo ? `Entorno ${name}: ${hint.toLowerCase()}.` : `Preparando el entorno ${name}…`,
+    });
   },
   escenarioReady: (id) => {
-    const st = get(), foto = escenarioFoto(id);
-    if (!foto || st.escenario !== id) return;
-    const hidden = st.vegetacionAntesDeFoto === true && !st.showVegetation && st.trees.length > 0;
+    const { name, hint } = escenarioDe(id);
+    if (get().escenario !== id || get().escenarioVisto === id) return;
     set({
+      escenarioVisto: id,
       escenarioLoading: false,
-      notice: `Escenario ${foto.name}: la casa se ilumina con la luz y el sol de la foto.${hidden ? " Los árboles dibujados quedan ocultos; podés mostrarlos en Vegetación." : ""}`,
+      notice: `Entorno ${name}: ${hint.toLowerCase()}.`,
     });
   },
   escenarioFailed: (id) => {
-    const st = get();
-    if (st.escenario !== id) return;
-    set({ escenario: "dinamico", escenarioLoading: false, notice: "No se pudo cargar el escenario fotográfico. Volvimos al cielo dinámico.", ...restoreVegetation(st) });
+    if (get().escenario !== id) return;
+    set({
+      escenarioVisto: id,
+      escenarioLoading: false,
+      landscape: false,
+      paseo: false,
+      notice: `No se pudo dibujar el entorno ${escenarioDe(id).name} en este dispositivo. Queda el terreno liso.`,
+    });
   },
-  setEscenarioGiro: (deg) => set({ escenarioGiro: Number.isFinite(deg) ? ((Math.round(deg) % 360) + 360) % 360 : ESCENARIO_GIRO_INICIAL }),
+  setEscenarioGiro: (deg) => set({ escenarioGiro: normalizarGiro(deg) }),
+  setPaseo: (paseo) =>
+    set({ paseo, ...(paseo ? { placing: null, selectedTree: null, movingTree: null } : {}) }),
 }));
 
 /**

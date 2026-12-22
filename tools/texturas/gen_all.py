@@ -26,7 +26,9 @@ def save(kind, t):
 # Materiales que salen de fotos escaneadas (escaneadas.py): sin argumentos no se regeneran acá, para no pisarlos con la
 # versión procedural (que se puede pedir igual nombrándolos).
 ESCANEADAS = {"pasto", "arena", "hormigon", "revoque", "revoqueFino", "osb", "ladrilloComun", "sidingModerno",
-              "pisoPino", "machimbre", "lambriz", "chapones"}
+              "pisoPino", "machimbre", "lambriz", "chapones", "ceramico", "porcelanato", "ceramicoAntideslizante",
+              "ceramicoBano", "drywall", "membrana", "mesada", "sidingRustico", "sidingAllwood", "maderaEstructural",
+              "chaponPino", "chaponEucalipto", "maderaPilote", "ladrilloHueco", "chapa"}
 
 if __name__ == "__main__":
     kinds = sys.argv[1:] or [k for k in BUILD if k not in ESCANEADAS]

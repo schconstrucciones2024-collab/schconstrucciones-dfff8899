@@ -13,6 +13,7 @@ import { DesignerIntro } from "./DesignerIntro";
 import { SystemSelector } from "./SystemSelector";
 import { SavedDesigns } from "./SavedDesigns";
 import { Summary } from "./Summary";
+import { VisorAlternativo } from "./VisorAlternativo";
 import "./configurator.css";
 const Viewer3D = lazy(() => import("./Viewer3D"));
 const PlanStudio = lazy(() => import("./PlanStudio"));
@@ -142,23 +143,20 @@ export default function Configurator() {
         <SystemSelector />
         <EditorToolbar />
         {!failed && <EntornoToolbar onStep={changeStep} />}
-        {failed && !(s.view === 'planta' && (s.tool === 'contour' || s.tool === 'wall')) ? (
-          <div className="border-y border-border py-10">
-            <p className="text-sm text-foreground/75">
-              No pudimos iniciar el visor 3D.
-            </p>
-            <Button variant="outline" className="mt-4 mr-2 min-h-11" onClick={() => { setFailed(false); setViewerAttempt(v => v + 1); }}>
-              <RotateCcw size={16} />Reintentar 3D
-            </Button>
-            <Button asChild variant="outline" className="mt-4 min-h-11">
-              <a href="#cotizar">
-                Usar cotizador clásico <ArrowRight size={16} />
-              </a>
-            </Button>
-          </div>
-        ) : (
           <div className="grid min-w-0 gap-0 border-y border-border lg:grid-cols-[minmax(0,1fr)_380px]">
-            {s.view === 'planta' && (s.tool === 'contour' || s.tool === 'wall') ? <div className="config-viewer"><PlanEditor key={s.tool} resetKey={0} /></div> : <ViewerBoundary key={viewerAttempt} onFail={() => setFailed(true)}>
+            {s.view === "planta" && (s.tool === "contour" || s.tool === "wall") ? (
+              <div className="config-viewer">
+                <PlanEditor key={s.tool} resetKey={0} />
+              </div>
+            ) : failed ? (
+              <VisorAlternativo
+                onRetry={() => {
+                  setFailed(false);
+                  setViewerAttempt((v) => v + 1);
+                }}
+              />
+            ) : (
+              <ViewerBoundary key={viewerAttempt} onFail={() => setFailed(true)}>
               <Suspense
                 fallback={
                   <div
@@ -171,7 +169,8 @@ export default function Configurator() {
               >
                 <Viewer3D onFail={() => setFailed(true)} />
               </Suspense>
-            </ViewerBoundary>}
+              </ViewerBoundary>
+            )}
             <div className="config-panel min-w-0 border-border bg-background px-4 py-5 sm:px-6 lg:border-l">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] uppercase text-primary">
@@ -233,7 +232,6 @@ export default function Configurator() {
               {step !== STEPS.length - 1 && <Summary />}
             </div>
           </div>
-        )}
         </>
         )}
         </div>

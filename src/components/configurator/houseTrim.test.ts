@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { PLAN_CATALOG } from "@/config/layoutProposals";
-import { distance, GEOMETRY, inside, offsetContour, project } from "@/config/geometry";
+import {
+  distance,
+  GEOMETRY,
+  inside,
+  offsetContour,
+  presetPolygon,
+  project,
+  signedArea,
+} from "@/config/geometry";
 import { exteriorThickness } from "@/config/systems";
 import { OPENINGS_CATALOG } from "@/config/openingsCatalog";
 import {
@@ -9,8 +17,8 @@ import {
   initialConfig,
   resolveWall,
 } from "@/store/useConfigurator";
-import { buildRoofTrim, ROOF_TRIM } from "./roofGeometry";
-import { exteriorTrim, interiorSide, wallLocalRing, WALL_TRIM } from "./wallSolid";
+import { buildRoofTrim, ROOF_TRIM, woodframeRoof } from "./roofGeometry";
+import { exteriorTrim, interiorSide, roofOverWall, wallLocalRing, WALL_TRIM } from "./wallSolid";
 import { baseboards } from "./baseboards";
 import { BATH_MAX_AREA, isBathName, roomRegions } from "./bathTiling";
 
@@ -27,25 +35,26 @@ describe("remates del techo de chapa", () => {
       for (const roofType of ROOFS) {
         const c = { ...buildLayoutProposal(initialConfig("woodframe"), plan), roofType },
           outline = offsetContour(c.contour, c.overhang),
-          pos = buildRoofTrim(c).fascia.getAttribute("position");
+          fascia = buildRoofTrim(c).fascia,
+          pos = fascia.getAttribute("position"),
+          normal = fascia.getAttribute("normal");
         expect(pos.count, `${plan.id} ${roofType}`).toBeGreaterThan(0);
         for (let i = 0; i < pos.count; i++)
           expect(
             near({ x: pos.getX(i), z: pos.getZ(i) }, outline),
             `${plan.id} ${roofType}`,
-          ).toBeLessThan(ROOF_TRIM.fasciaThickness + 1e-4);
-        // el borde completo: el largo de cenefa (cara exterior) es el perímetro del techo
+            // en las esquinas entrantes el inglete llega a la diagonal del espesor
+          ).toBeLessThan(ROOF_TRIM.fasciaThickness * Math.SQRT2 + 1e-4);
+        // el borde completo: el canto de abajo, del lado de afuera, mide lo mismo que el perímetro del techo
         let length = 0;
-        for (let i = 0; i + 5 < pos.count; i += 24)
-          length +=
-            distance(
-              { x: pos.getX(i), z: pos.getZ(i) },
-              { x: pos.getX(i + 1), z: pos.getZ(i + 1) },
-            ) ||
-            distance(
-              { x: pos.getX(i), z: pos.getZ(i) },
-              { x: pos.getX(i + 2), z: pos.getZ(i + 2) },
-            );
+        for (let i = 0; i < pos.count; i += 3) {
+          if (normal.getY(i) > -0.5) continue;
+          const tri = [0, 1, 2].map((k) => ({ x: pos.getX(i + k), z: pos.getZ(i + k) }));
+          tri.forEach((a, k) => {
+            const b = tri[(k + 1) % 3]!;
+            if (near(a, outline) < 1e-4 && near(b, outline) < 1e-4) length += distance(a, b);
+          });
+        }
         const perimeter = outline.reduce(
           (s, a, i) => s + distance(a, outline[(i + 1) % outline.length]!),
           0,
@@ -104,6 +113,76 @@ describe("remates del siding", () => {
       );
       expect(skirt[0]!.pos[1] + skirt[0]!.size[1] / 2).toBeCloseTo(0, 6);
     }
+  });
+});
+
+describe("esquineros y techo", () => {
+  it("en la última planta llegan hasta la chapa, sin pasarla ni quedarse cortos, en todas las plantas y techos", () => {
+    for (const form of ["rectangular", "L", "U", "T", "escalonada"] as const)
+      for (const roofType of ROOFS)
+        for (const roofDirection of ["x", "z"] as const)
+          for (const [roofPitch, overhang] of [
+            [6, 0],
+            [25, 0.3],
+            [40, 0.8],
+          ] as const) {
+            const contour = presetPolygon(form, 72),
+              c = {
+                ...initialConfig("woodframe"),
+                contour,
+                walls: [[]],
+                openings: [],
+                roofType,
+                roofDirection,
+                roofPitch,
+                overhang,
+              },
+              roof = woodframeRoof(c),
+              walls = designWalls(c, 0).filter((w) => w.id.startsWith("edge-")),
+              name = `${form} ${roofType} ${roofDirection} ${roofPitch}°`;
+            let posts = 0;
+            for (const w of walls) {
+              const seg = resolveWall(c, w.id, 0)!,
+                roofAt = roofOverWall(seg, roof.heightAt),
+                args = [
+                  wallLocalRing(seg, designWalls(c, 0)),
+                  interiorSide(seg, contour),
+                  distance(seg.a, seg.b),
+                  3.2,
+                  true,
+                  GEOMETRY.slabThickness,
+                ] as const,
+                flat = exteriorTrim(...args).trim,
+                { trim } = exteriorTrim(...args, roofAt);
+              trim.forEach((b, i) => {
+                if (b.size[1] < 1) return; // la tabla de abajo
+                posts++;
+                const top = b.pos[1] + b.size[1] / 2 - 3.2,
+                  under = [-1, 1].flatMap((sx) =>
+                    [-1, 1].map((sz) =>
+                      roofAt(b.pos[0] + (sx * b.size[0]) / 2, b.pos[2] + (sz * b.size[2]) / 2),
+                    ),
+                  );
+                expect(top, name).toBeCloseTo(Math.min(...under) - WALL_TRIM.underRoof, 6);
+                // nunca baja respecto del muro más que lo que baja la chapa
+                expect(b.pos[1] - b.size[1] / 2, name).toBeCloseTo(
+                  flat[i]!.pos[1] - flat[i]!.size[1] / 2,
+                  6,
+                );
+              });
+            }
+            // un esquinero por cara en cada esquina saliente y un listón en cada entrante
+            const concave = contour.filter((p, i) => {
+              const [a, b] = [
+                contour[(i + contour.length - 1) % contour.length]!,
+                contour[(i + 1) % contour.length]!,
+              ];
+              return (
+                ((p.x - a.x) * (b.z - p.z) - (p.z - a.z) * (b.x - p.x)) * signedArea(contour) < 0
+              );
+            }).length;
+            expect(posts, name).toBe((contour.length - concave) * 2 + concave);
+          }
   });
 });
 

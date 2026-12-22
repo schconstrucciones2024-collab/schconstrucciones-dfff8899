@@ -57,6 +57,8 @@ export const OPENING_PARTS = {
   sashFace: 0.035,
   sashDepth: 0.022,
   meet: 0.03,
+  /** Cuánto entra el perfil de la hoja en el marco fijo (el canal por donde corre): a filo, la unión deja puntos de luz. */
+  sashBite: 0.006,
   /** Separación de los dos rieles (centro a centro / 2). */
   rail: 0.012,
   /** Espesor del vidrio y cuánto entra en el perfil. */
@@ -77,6 +79,8 @@ export const OPENING_PARTS = {
   /** Hoja de puerta: espesor, luz a los costados y arriba, y altura libre bajo la hoja. */
   leaf: 0.04,
   leafGap: 0.003,
+  /** Hondura de la junta entre la hoja y el marco: más adentro cierra el tope, y no se ve a través. */
+  leafGroove: 0.004,
   leafFloor: 0.015,
   /** Umbral de las puertas exteriores. */
   threshold: 0.012,
@@ -178,12 +182,17 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
     ];
     for (const s of sashes) {
       const z0 = s.z - P.sashDepth / 2,
-        z1 = s.z + P.sashDepth / 2;
+        z1 = s.z + P.sashDepth / 2,
+        // Contra el marco entra en el canal; el montante del centro no toca el marco.
+        xa = s.x0 === ix0 ? s.x0 - P.sashBite : s.x0,
+        xb = s.x1 === ix1 ? s.x1 + P.sashBite : s.x1,
+        ya = iy0 - P.sashBite,
+        yb = iy1 + P.sashBite;
       parts.sash.push(
-        box(s.x0, s.x0 + S, iy0, iy1, z0, z1),
-        box(s.x1 - S, s.x1, iy0, iy1, z0, z1),
-        box(s.x0 + S, s.x1 - S, iy0, iy0 + S, z0, z1),
-        box(s.x0 + S, s.x1 - S, iy1 - S, iy1, z0, z1),
+        box(xa, s.x0 + S, ya, yb, z0, z1),
+        box(s.x1 - S, xb, ya, yb, z0, z1),
+        box(s.x0 + S, s.x1 - S, ya, iy0 + S, z0, z1),
+        box(s.x0 + S, s.x1 - S, iy1 - S, yb, z0, z1),
       );
       parts.glass.push(
         box(
@@ -212,6 +221,15 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
       lx1 = cx1 - g,
       ly1 = cy1 - g;
     parts.leaf.push(box(lx0, lx1, P.leafFloor, ly1, back, front));
+    if (!masonry) {
+      const j0 = back + P.leafGroove,
+        j1 = front - P.leafGroove;
+      parts.doorFrame.push(
+        box(cx0, lx0, P.leafFloor, ly1, j0, j1),
+        box(lx1, cx1, P.leafFloor, ly1, j0, j1),
+        box(cx0, cx1, ly1, cy1, j0, j1),
+      );
+    }
     const hx = lx1 - 0.065,
       y = P.handleY;
     for (const [face, dir] of [
@@ -279,9 +297,9 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
     }
   }
 
-  // Construcción tradicional: alféizar de hormigón bajo las ventanas, como antes.
+  // Construcción tradicional: alféizar de hormigón del marco hacia afuera, apoyado en el borde del vano (queda 8 mm más alto).
   if (masonry && !floorLevel)
-    parts.stone.push(box(-W / 2 - 0.08, W / 2 + 0.08, sill - 0.05, sill, h - 0.14, h + 0.03));
+    parts.stone.push(box(-W / 2 - 0.08, W / 2 + 0.08, sill - 0.05, sill + 0.008, front, h + 0.03));
 
   return parts;
 }

@@ -41,6 +41,8 @@ export function ParrilleroPanel({
   idPrefix,
   notices = [],
   onExpandDeck,
+  onView,
+  utileria,
   embedded = false,
 }: {
   parrillero: ParrilleroConfig;
@@ -52,6 +54,10 @@ export function ParrilleroPanel({
   notices?: ParrilleroNotice[];
   /** Diseñador: agranda el deck lo justo para que rodee al parrillero. Si no hay deck o no hace falta, no se pasa. */
   onExpandDeck?: () => void;
+  /** Diseñador: lleva la cámara del 3D hasta el parrillero. */
+  onView?: () => void;
+  /** Diseñador: parrilla, brasero y leña ilustrativos en el 3D (no son parte de lo cotizado). */
+  utileria?: { on: boolean; onChange: (on: boolean) => void };
   /** Dentro de «Extras y opcionales»: sin título ni margen propios (los pone la sección). */
   embedded?: boolean;
 }) {
@@ -83,6 +89,29 @@ export function ParrilleroPanel({
 
           {parrillero.enabled && (
             <div className="space-y-4 border border-border bg-card p-4">
+              {onView && (
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-auto min-h-11 w-full whitespace-normal rounded-none"
+                    data-testid="parrillero-ver"
+                    onClick={onView}
+                  >
+                    {T.verDeCerca}
+                  </Button>
+                  <p className="mt-2 text-xs text-foreground/60">{T.verDeCercaAyuda}</p>
+                </div>
+              )}
+              {utileria && (
+                <ToggleRow
+                  id={`${idPrefix}-utileria`}
+                  label={T.utileria}
+                  description={T.utileriaAyuda}
+                  checked={utileria.on}
+                  onChange={utileria.onChange}
+                />
+              )}
               <SideSelector idPrefix={idPrefix} value={parrillero.side} onChange={(side) => onChange({ side })} />
               <ToggleRow
                 id={`${idPrefix}-mesada`}

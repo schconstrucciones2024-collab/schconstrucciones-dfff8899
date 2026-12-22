@@ -1,13 +1,22 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { DECK_3D_COLORES, DECK_LOOK, type DeckConfig, type DeckSheet } from "@/config/deck";
+import {
+  DECK_3D,
+  DECK_3D_COLORES,
+  DECK_LOOK,
+  type DeckConfig,
+  type DeckSheet,
+} from "@/config/deck";
 import { deckLayout, type DeckBox } from "@/config/deckLayout";
 import type { DeckPlacement } from "@/config/deckGeometry";
 import type { DeckObstacle } from "@/config/deckCutout";
 import { boxesGeometry, sheetGeometry } from "./deckMeshes";
-import { pbrProps } from "./pbr";
+import { MADERA_CURADA } from "./BasePilotes";
+import { azar, maderasGeometry, rollizosGeometry } from "./maderaMeshes";
+import { pbrKey, pbrProps } from "./pbr";
+import { useMaterial } from "./useMaterial";
 
-/** Cajas unidas en una sola malla: madera con su veta (`map`), o liso (tornillos, herrajes). */
+/** Cajas unidas en una sola malla: madera (`map` es `tablaPino`: cada pieza con su tabla y su tono), o liso (tornillos, herrajes). */
 function Boxes({
   boxes,
   map,
@@ -24,19 +33,63 @@ function Boxes({
   metalness?: number;
   shadows?: boolean;
 }) {
-  const geometry = useMemo(() => boxesGeometry(boxes), [boxes]);
+  const wood = !!map,
+    geometry = useMemo(() => (wood ? maderasGeometry(boxes) : boxesGeometry(boxes)), [boxes, wood]);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   if (!geometry) return null;
   return (
     <mesh geometry={geometry} castShadow={shadows} receiveShadow>
       <meshStandardMaterial
-        {...(map ? pbrProps(map) : {})}
-        {...(map ? { map } : {})}
+        key={pbrKey(map)}
+        {...(map ? { ...pbrProps(map), map, vertexColors: true } : {})}
         {...(color ? { color } : {})}
         roughness={roughness ?? (map ? 1 : 0.8)}
         metalness={metalness}
       />
     </mesh>
+  );
+}
+
+/** Pilotes del deck: rollizos como los de la casa, más finos. En un deck bajo es una solera corrida (una caja). */
+function Piles({ boxes, woodMap }: { boxes: DeckBox[]; woodMap: THREE.Texture }) {
+  const map = useMaterial("rollizo"),
+    soleras = useMemo(() => boxes.filter((b) => b.size[0] !== b.size[2]), [boxes]),
+    geometry = useMemo(() => {
+      const low = window.matchMedia("(max-width:767px)").matches,
+        radio = DECK_3D.pilote / 2;
+      return rollizosGeometry(
+        boxes
+          .filter((b) => b.size[0] === b.size[2])
+          .map((b) => ({
+            x: b.pos[0],
+            z: b.pos[2],
+            top: b.pos[1] + b.size[1] / 2,
+            bottom: -0.25,
+            radio,
+            radioBase: radio * 1.1,
+            azar: azar(b.pos[0], b.pos[2]),
+          })),
+        low ? 12 : 20,
+      );
+    }, [boxes]);
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+  return (
+    <>
+      {geometry && (
+        <mesh geometry={geometry} castShadow receiveShadow>
+          <meshStandardMaterial
+            key={pbrKey(map)}
+            {...pbrProps(map)}
+            map={map}
+            vertexColors
+            roughness={1}
+          />
+        </mesh>
+      )}
+      {soleras.length > 0 && (
+        <Boxes boxes={soleras} map={woodMap} color={MADERA_CURADA} roughness={1} />
+      )}
+    </>
   );
 }
 
@@ -116,11 +169,16 @@ export function DeckModel({
     >
       <Boxes boxes={layout.boards} map={woodMap} color={wood} roughness={rough} />
       <Boxes boxes={layout.frame} map={woodMap} color={wood} roughness={rough} />
-      <Boxes boxes={layout.piles} map={woodMap} color={DECK_3D_COLORES.pilote} roughness={1} />
+      <Piles boxes={layout.piles} woodMap={woodMap} />
       <Boxes boxes={layout.steps} map={woodMap} color={wood} roughness={rough} />
       <Boxes boxes={layout.rails} map={woodMap} color={wood} roughness={rough} />
       <Boxes boxes={layout.fascia} map={woodMap} color={wood} roughness={rough} />
-      <Boxes boxes={layout.screws} color={DECK_3D_COLORES.tornillo} roughness={0.6} shadows={false} />
+      <Boxes
+        boxes={layout.screws}
+        color={DECK_3D_COLORES.tornillo}
+        roughness={0.6}
+        shadows={false}
+      />
       {roof && (
         <>
           <Boxes boxes={roof.posts} map={woodMap} color={wood} roughness={rough} />

@@ -1,161 +1,173 @@
-/**
- * Escenarios del visor "Diseñá tu casa".
- *
- * - "dinamico": el cielo dibujado por el visor, con hora del día, nubes y modo noche (src/lib/skyModel.ts).
- * - Escenarios fotográficos: una foto esférica de 360° en alto rango (HDRI) que ilumina la casa con la luz real del lugar,
- *   se refleja en vidrios y chapas y se proyecta como suelo y horizonte alrededor del terreno. El sol de cada foto se
- *   reemplaza por una luz que proyecta sombras en la misma dirección.
- *
- * Las fotos son de Poly Haven (polyhaven.com), con licencia CC0 (dominio público). Se procesan con
- * `tools/escenarios/procesar.py`, que también calcula los valores de abajo (sol, escalas y color del suelo).
- * No son fotos de Uruguay ni de obras de SCH: son ambientes de referencia, y el visor lo aclara.
- */
-export type EscenarioId = "dinamico" | "pradera" | "costa" | "monte";
+import type { BiomaId } from "@/lib/landscape";
+import { lerpHex } from "@/lib/skyModel";
 
-export type EscenarioFoto = {
-  id: Exclude<EscenarioId, "dinamico">;
+/**
+ * Entornos del visor "Diseñá tu casa": lo que rodea al lote. Los cuatro son paisajes 3D que se pueden recorrer, con el cielo,
+ * el sol y la noche del visor (src/lib/skyModel.ts). El relieve y el reparto de la vegetación están en `src/lib/landscape.ts`
+ * (el claro) y `src/lib/biomas.ts` (pradera, costa y monte); acá, sus nombres, suelos, colores y límites de cámara.
+ *
+ * Son ilustrativos: no representan un terreno, una playa ni una obra reales, y el visor lo aclara.
+ */
+export type EscenarioId = BiomaId;
+
+/** Suelo de un color distinto según lo que eligió la persona para su lote. */
+type SegunLote = { pasto: string; arena: string };
+/** Tinte (multiplica la textura) y cuánto varía como pasto de campo: 0 = nada, 1 = manchones secos y verdes. */
+export type Tinte = { rgb: readonly [number, number, number]; verde: number };
+
+export type Escenario = {
+  id: EscenarioId;
   name: string;
   hint: string;
-  /** Luz del entorno (1024 × 512, sin el sol), en alto rango comprimido. */
-  light: string;
-  lightScale: number;
-  /** Fondo 360° (4096 × 2048 en escritorio, 2048 × 1024 en celulares), en alto rango comprimido. */
-  background: string;
-  backgroundSmall: string;
-  backgroundScale: number;
-  /**
-   * Exposición del visor para este escenario (la persona la puede ajustar con el control de Exposición). Toda la luz del
-   * escenario viene normalizada (`procesar.py`) para que la postproducción solo haga brillar el sol y sus reflejos.
-   */
-  exposure: number;
-  /** Dirección hacia el sol (unitaria), su color lineal y su intensidad (en las mismas unidades que la luz del entorno). */
-  sunDir: [number, number, number];
-  sunColor: [number, number, number];
-  sunIntensity: number;
-  /**
-   * Suelo que se ve en la foto y su color medio (albedo lineal), medido en el suelo cercano de la foto (entre 3,4° y 7,1°
-   * por debajo del horizonte). El terreno texturado del visor se tiñe con ese color para fundirse con el fondo.
-   */
-  ground: "pasto" | "arena";
-  groundAlbedo: [number, number, number];
-  credit: { author: string; title: string; url: string };
+  /** Explicación para el panel del entorno. */
+  texto: string;
+  /** Suelo del lugar: "lote" repite el que eligió la persona; si no, el suyo rodea al del lote. */
+  suelo: "lote" | "pasto" | "arena";
+  /** Hojarasca bajo los árboles ("lote": según el suelo del lote). */
+  hojarasca: "lote" | "suelo-bosque" | "suelo-arena";
+  tinteHojarasca: readonly [number, number, number];
+  /** Cuánto oscurecen el suelo las copas de los árboles (0–1): más, cuanto más cerrado el monte. */
+  sombraCopas: number;
+  /** Tinte del suelo del lugar y del pastizal alto. */
+  tinteLugar: Tinte;
+  pastizal: { pasto: readonly [number, number, number]; arena: readonly [number, number, number] };
+  /** Pasto alto: de campo, con espigas, o de médano ("lote": según el suelo del lote). */
+  pastos: "lote" | "campo" | "medano";
+  tintePastos: readonly [number, number, number];
+  /** Color del monte lejano, visto desde arriba. */
+  monteLejano: SegunLote;
+  /** Densidad de la bruma de día (FogExp2): la casa se ve nítida y lo lejano se funde con el cielo. */
+  bruma: number;
+  /** Hasta dónde se aleja la cámara de la casa y hasta dónde se puede caminar desde el centro del lote (m). */
+  camara: { lejos: number; paseo: number };
+  /** Altura de los árboles sobre el horizonte vistos desde la casa (tangente del ángulo): lo que reflejan los vidrios. */
+  copas: number;
+  mar: boolean;
 };
 
-export const ESCENARIOS_FOTO: EscenarioFoto[] = [
+export const ESCENARIOS: Escenario[] = [
+  {
+    id: "claro",
+    name: "Claro",
+    hint: "Un claro entre lomas, con pinos y eucaliptos",
+    texto:
+      "Un claro con lomas suaves y un bosque de pinos y eucaliptos, con butiás, arbustos y pastos.",
+    suelo: "lote",
+    hojarasca: "lote",
+    tinteHojarasca: [1, 1, 1],
+    sombraCopas: 0.42,
+    tinteLugar: { rgb: [1, 1, 1], verde: 0 },
+    pastizal: { pasto: [1.1, 1.04, 0.82], arena: [1.02, 1, 0.94] },
+    pastos: "lote",
+    tintePastos: [0.84, 0.9, 0.82],
+    monteLejano: { pasto: "#2f3b26", arena: "#3a4129" },
+    bruma: 0.0036,
+    camara: { lejos: 78, paseo: 90 },
+    copas: 0.24,
+    mar: false,
+  },
   {
     id: "pradera",
     name: "Pradera",
-    hint: "Campo abierto con pasto y monte nativo, día de sol",
-    light: "/escenarios/pradera/luz.jpg",
-    lightScale: 0.140787,
-    background: "/escenarios/pradera/fondo-4k.jpg",
-    backgroundSmall: "/escenarios/pradera/fondo-2k.jpg",
-    backgroundScale: 0.090744,
-    exposure: 2.3637,
-    sunDir: [-0.0574, 0.4523, 0.89],
-    sunColor: [1.0, 0.8851, 0.7465],
-    sunIntensity: 3.5485,
-    ground: "pasto",
-    groundAlbedo: [0.0598, 0.0671, 0.0258],
-    credit: {
-      author: "Sergej Majboroda",
-      title: "Meadow 2",
-      url: "https://polyhaven.com/a/meadow_2",
-    },
+    hint: "Campo abierto, con cuchillas y montes de abrigo a lo lejos",
+    texto:
+      "Campo abierto con cuchillas largas, pasto alto, butiás sueltos y montes de abrigo a lo lejos.",
+    suelo: "pasto",
+    hojarasca: "suelo-bosque",
+    tinteHojarasca: [0.8, 0.8, 0.7],
+    sombraCopas: 0.5,
+    tinteLugar: { rgb: [1.2, 1.1, 0.88], verde: 1 },
+    pastizal: { pasto: [2.05, 1.6, 0.98], arena: [2.05, 1.6, 0.98] },
+    pastos: "campo",
+    tintePastos: [1, 1, 1],
+    monteLejano: { pasto: "#39452a", arena: "#39452a" },
+    bruma: 0.0021,
+    camara: { lejos: 96, paseo: 95 },
+    copas: 0.045,
+    mar: false,
   },
   {
     id: "costa",
     name: "Costa",
-    hint: "Playa de arena frente al mar, con pinos y cielo despejado",
-    light: "/escenarios/costa/luz.jpg",
-    lightScale: 0.374031,
-    background: "/escenarios/costa/fondo-4k.jpg",
-    backgroundSmall: "/escenarios/costa/fondo-2k.jpg",
-    backgroundScale: 0.372679,
-    exposure: 0.8589,
-    sunDir: [-0.0583, 0.4248, 0.9034],
-    sunColor: [0.9605, 1.0, 0.8318],
-    sunIntensity: 3.4271,
-    ground: "arena",
-    groundAlbedo: [0.5725, 0.4031, 0.3028],
-    credit: {
-      author: "Andreas Mischok",
-      title: "Spiaggia di Mondello",
-      url: "https://polyhaven.com/a/spiaggia_di_mondello",
-    },
+    hint: "Médanos, playa y mar, con un pinar detrás",
+    texto: "Médanos con pasto, una playa que baja al mar y un pinar tierra adentro.",
+    suelo: "arena",
+    hojarasca: "suelo-arena",
+    tinteHojarasca: [1, 1, 1],
+    sombraCopas: 0.42,
+    tinteLugar: { rgb: [0.74, 0.67, 0.56], verde: 0 },
+    pastizal: { pasto: [1.04, 1.02, 0.92], arena: [1.04, 1.02, 0.92] },
+    pastos: "medano",
+    tintePastos: [1, 1, 1],
+    monteLejano: { pasto: "#3a4129", arena: "#3a4129" },
+    bruma: 0.0017,
+    camara: { lejos: 90, paseo: 95 },
+    copas: 0.2,
+    mar: true,
   },
   {
     id: "monte",
     name: "Monte",
-    hint: "Claro entre árboles altos, con sol filtrado",
-    light: "/escenarios/monte/luz.jpg",
-    lightScale: 0.185321,
-    background: "/escenarios/monte/fondo-4k.jpg",
-    backgroundSmall: "/escenarios/monte/fondo-2k.jpg",
-    backgroundScale: 0.028429,
-    exposure: 2.2209,
-    sunDir: [-0.06, 0.3628, 0.93],
-    sunColor: [1.0, 0.9055, 0.7214],
-    sunIntensity: 3.6793,
-    ground: "pasto",
-    groundAlbedo: [0.0504, 0.0627, 0.0227],
-    credit: {
-      author: "Greg Zaal",
-      title: "J&E Gray 02",
-      url: "https://polyhaven.com/a/je_gray_02",
-    },
+    hint: "Un claro chico dentro de un monte cerrado",
+    texto:
+      "Un claro chico rodeado de árboles nativos de copa redonda, con eucaliptos y pinos más adentro, arbustos y helechos.",
+    suelo: "pasto",
+    hojarasca: "suelo-bosque",
+    tinteHojarasca: [0.7, 0.72, 0.6],
+    sombraCopas: 0.62,
+    tinteLugar: { rgb: [0.92, 0.94, 0.88], verde: 0.7 },
+    pastizal: { pasto: [1, 1, 1], arena: [1, 1, 1] },
+    pastos: "campo",
+    tintePastos: [0.7, 0.86, 0.74],
+    monteLejano: { pasto: "#2a3622", arena: "#2a3622" },
+    bruma: 0.0052,
+    camara: { lejos: 46, paseo: 70 },
+    copas: 0.42,
+    mar: false,
   },
 ];
 
+export const ESCENARIO_INICIAL: EscenarioId = "claro";
+export const ESCENARIO_IDS: EscenarioId[] = ESCENARIOS.map((e) => e.id);
+export const escenarioDe = (id: EscenarioId): Escenario =>
+  ESCENARIOS.find((e) => e.id === id) ?? (ESCENARIOS[0] as Escenario);
+
+const COLOR_SUELO = { arena: "#cabfa5", pasto: "#4c5e2b" } as const;
+/** Parte de la luz que rebota en el suelo y viene del lugar, no del lote. */
+const REBOTE_LUGAR = 0.25;
 /**
- * Terreno en los escenarios fotográficos: hasta `inner` metros del centro de la casa se ve el suelo texturado (con sombras);
- * entre `inner` y `outer` se funde de a poco con la foto del fondo, y desde `outer` se ve solo la foto.
+ * Color de la luz que el suelo le devuelve a la casa desde abajo (aleros, cielorrasos, parte baja de los muros). Manda el suelo del
+ * lote, que es el que está cerca; el del lugar apenas lo entona: un lote de arena en medio de la pradera no tiñe los aleros de verde.
  */
-export const PHOTO_GROUND = { inner: 30, outer: 120 } as const;
-
-/** Giro inicial de los escenarios fotográficos (grados): el sol entra de costado y la sombra de la casa se ve desde la cámara inicial. */
-export const ESCENARIO_GIRO_INICIAL = 0;
-
-/** Dirección hacia el sol con el escenario girado `deg` grados alrededor del eje vertical (el mismo giro que el fondo y la luz). */
-export function rotateSun(dir: [number, number, number], deg: number): [number, number, number] {
-  const a = (deg * Math.PI) / 180,
-    c = Math.cos(a),
-    s = Math.sin(a);
-  return [c * dir[0] + s * dir[2], dir[1], -s * dir[0] + c * dir[2]];
-}
-
-export const ESCENARIO_IDS: EscenarioId[] = ["dinamico", ...ESCENARIOS_FOTO.map((e) => e.id)];
-
-export const escenarioFoto = (id: EscenarioId): EscenarioFoto | null =>
-  ESCENARIOS_FOTO.find((e) => e.id === id) ?? null;
-
-/**
- * Decodifica un valor de 8 bits de las imágenes de escenario a radiancia lineal (la inversa de `procesar.py`):
- * t = v^2,2 ; x = t / (1 − t) ; L = x · escala. El tope de t evita dividir por cero en los blancos saturados.
- */
-export function decodeRadiance(byte: number, scale: number): number {
-  const t = Math.min(Math.pow(Math.max(0, byte) / 255, 2.2), 0.995);
-  return (t / (1 - t)) * scale;
-}
-
-/** Codificación de `procesar.py` (para las pruebas): radiancia → 8 bits. */
-export function encodeRadiance(radiance: number, scale: number): number {
-  const x = Math.max(0, radiance / scale);
-  return Math.round(Math.pow(Math.min(x / (1 + x), 0.995), 1 / 2.2) * 255);
+export function colorDelRebote(lote: "arena" | "cesped", suelo: Escenario["suelo"]): string {
+  const cerca = COLOR_SUELO[lote === "arena" ? "arena" : "pasto"];
+  return suelo === "lote" ? cerca : lerpHex(cerca, COLOR_SUELO[suelo], REBOTE_LUGAR);
 }
 
 /**
- * Tinte del terreno texturado para que se funda con el suelo de la foto: cociente, canal por canal, entre el color medio
- * (albedo lineal) del suelo de la foto en el anillo de fundido y el de la textura. Acotado para no deformar la textura
- * si alguna de las dos mediciones fallara.
+ * Giro del entorno alrededor de la casa, en cuartos de vuelta (grados): el lote es cuadrado, así que con cualquiera de los
+ * cuatro sigue plano donde están la casa y los árboles. El sol no gira: sigue la hora del día.
  */
-export function groundTint(
-  photo: [number, number, number],
-  texture: [number, number, number],
-): [number, number, number] {
-  return photo.map((p, i) => Math.min(4, Math.max(0.25, p / Math.max(1e-4, texture[i]!)))) as [
-    number,
-    number,
-    number,
-  ];
+export type Giro = 0 | 90 | 180 | 270;
+export const GIROS: { id: Giro; mar: string }[] = [
+  { id: 0, mar: "Al fondo" },
+  { id: 270, mar: "A la derecha" },
+  { id: 180, mar: "Al frente" },
+  { id: 90, mar: "A la izquierda" },
+];
+/** Lleva cualquier ángulo al cuarto de vuelta más cercano. */
+export const normalizarGiro = (deg: number): Giro =>
+  Number.isFinite(deg) ? (((((Math.round(deg / 90) * 90) % 360) + 360) % 360) as Giro) : 0;
+
+/** Coseno y seno exactos de un cuarto de vuelta. */
+const vuelta = (giro: Giro): readonly [number, number] =>
+  giro === 0 ? [1, 0] : giro === 90 ? [0, 1] : giro === 180 ? [-1, 0] : [0, -1];
+/** Pasa un punto del mundo (la casa, la cámara) a las coordenadas del paisaje girado, y al revés. */
+export function alPaisaje(x: number, z: number, giro: Giro): { x: number; z: number } {
+  const [c, s] = vuelta(giro);
+  return { x: x * c - z * s, z: x * s + z * c };
+}
+export function alMundo(x: number, z: number, giro: Giro): { x: number; z: number } {
+  const [c, s] = vuelta(giro);
+  return { x: x * c + z * s, z: -x * s + z * c };
 }

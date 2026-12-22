@@ -2,12 +2,28 @@ import { describe, expect, it } from "vitest";
 import polygonClipping from "polygon-clipping";
 import { BoxGeometry, DoubleSide, FrontSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from "three";
 import type * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { readFileSync } from "node:fs";
 import { PLAN_CATALOG } from "@/config/layoutProposals";
 import { exteriorSegments, isOrthogonal, miterPolygon, polygonArea, type Point } from "@/config/geometry";
 import { OPENINGS_CATALOG } from "@/config/openingsCatalog";
 import { buildLayoutProposal, designWalls, initialConfig, resolveWall, FLOOR_STEP } from "@/store/useConfigurator";
-import { applyInteriorBias, buildContinuousSolid, buildSlabSolid, buildWallSolid, exteriorSolidHeight, floorsToDraw, innerFaceSpan, interiorSide, INTERIOR_DEPTH_BIAS, JOINT_OVERLAP, wallFrame, wallLocalRing, wallMaterialSide } from "./wallSolid";
+import {
+  applyInteriorBias,
+  buildContinuousSolid,
+  buildSlabSolid,
+  buildWallSolid,
+  exteriorSolidHeight,
+  floorsToDraw,
+  innerFaceSpan,
+  interiorSide,
+  INTERIOR_DEPTH_BIAS,
+  JOINT_OVERLAP,
+  wallFrame,
+  wallLining,
+  wallLocalRing,
+  wallMaterialSide,
+} from "./wallSolid";
 
 const rect = (w: number, d: number): Point[] => [
   { x: 0, z: 0 },
@@ -246,6 +262,61 @@ describe("cuerpo del muro sin cortes: no quedan caras internas que asomen como u
     expect(bad.slice(0, 12)).toEqual([]);
   });
 
+  it("la cara interior de los muros exteriores sale como una pieza aparte que cierra el muro sin rendijas, en todas las distribuciones", () => {
+    const bad: string[] = [];
+    for (const plan of PLAN_CATALOG.filter((p) => p.version === 2)) {
+      const c = buildLayoutProposal(initialConfig(plan.system ?? "woodframe"), plan);
+      for (let floor = 0; floor < c.floors; floor++) {
+        const all = designWalls(c, floor);
+        for (const w of all.filter((v) => v.id.startsWith("edge-"))) {
+          const r = wallLocalRing(w, all),
+            side = interiorSide(w, c.contour),
+            h = exteriorSolidHeight(w.height, floor, c.floors, FLOOR_STEP),
+            cutsHere = c.openings
+              .filter((o) => o.floor === floor && resolveWall(c, o.wall, floor)?.id === w.id)
+              .map((o) => ({ type: o.type, offset: o.offset })),
+            shell = buildWallSolid(r, cutsHere, h, { lining: side })!,
+            lining = wallLining(shell),
+            name = `${plan.id} planta ${floor} ${w.id}`;
+          if (!lining) {
+            bad.push(`${name}: sin revestimiento interior aparte`);
+            continue;
+          }
+          const s = edgeStats(mergeGeometries([shell, lining])!);
+          if (s.repeated || s.unmatched)
+            bad.push(`${name}: queda abierto (${s.repeated} repetidas, ${s.unmatched} sin vecina)`);
+          const n = lining.getAttribute("normal"),
+            p = lining.getAttribute("position"),
+            uv = lining.getAttribute("uv"),
+            face = innerFaceSpan(r, side);
+          let lo = Infinity,
+            hi = -Infinity;
+          for (let i = 0; i < p.count; i++) {
+            lo = Math.min(lo, p.getX(i));
+            hi = Math.max(hi, p.getX(i));
+            if (n.getZ(i) !== side || Math.abs(p.getZ(i) - (side * w.thickness) / 2) > 1e-5)
+              bad.push(`${name}: el revestimiento no está en la cara que mira a la casa`);
+            // de frente, la textura se lee de izquierda a derecha y en metros
+            if (
+              Math.abs(uv.getX(i) - side * p.getX(i)) > 1e-5 ||
+              Math.abs(uv.getY(i) - p.getY(i)) > 1e-5
+            )
+              bad.push(`${name}: textura espejada o estirada`);
+          }
+          if (Math.abs(lo - face.lo) > 1e-5 || Math.abs(hi - face.hi) > 1e-5)
+            bad.push(`${name}: no cubre toda la cara interior`);
+        }
+      }
+    }
+    expect(bad.slice(0, 12)).toEqual([]);
+  });
+
+  it("sin pedirla, el muro no la separa, y el armado de respaldo no la tiene", () => {
+    expect(wallLining(buildWallSolid(ring, cuts, 2.65))).toBeNull();
+    expect(wallLining(buildSlabSolid(ring, cuts, 2.65))).toBeNull();
+    expect(wallLining(null)).toBeNull();
+  });
+
   it("todos los muros se cortan a las mismas alturas (las de todas las aberturas): en las esquinas los vértices de un muro y del vecino coinciden", () => {
     const levelsOf = (g: THREE.BufferGeometry) => {
       const p = g.getAttribute("position"),
@@ -304,6 +375,15 @@ describe("rayas finas a través de la pared exterior cuando la cámara se alinea
     expect(house).toMatch(/side=\{wallMaterialSide\(solidGeometry\)\}/);
     expect(house).toMatch(/\{\.\.\.\(interior \? INTERIOR_DEPTH_BIAS : \{\}\)\}/);
   });
+
+  it("la cara interior de los muros exteriores lleva el mismo desplazamiento que lo que apoya en ella: la cerámica y los zócalos no se pierden de lejos", () => {
+    const house = readFileSync(`${process.cwd()}/src/components/configurator/House.tsx`, "utf8"),
+      lining = house.match(/<mesh geometry=\{lining\}[\s\S]*?<\/mesh>/)?.[0] ?? "",
+      tiles = house.match(/<mesh geometry=\{wallGeometry\}[\s\S]*?<\/mesh>/)?.[0] ?? "";
+    expect(lining).toContain("{...INTERIOR_DEPTH_BIAS}");
+    expect(tiles).toContain("{...INTERIOR_DEPTH_BIAS}");
+  });
+
   describe("lo mismo para todo lo que hay adentro (escaleras, piso, muebles): applyInteriorBias", () => {
     const box = (material: THREE.Material | THREE.Material[]) => new Mesh(new BoxGeometry(1, 1, 1), material);
 

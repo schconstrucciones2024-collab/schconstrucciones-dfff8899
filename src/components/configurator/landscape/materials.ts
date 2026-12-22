@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { DESPEJE } from "@/lib/despeje";
 import {
   foliageUrl,
   pbrUrl,
@@ -13,9 +14,10 @@ import {
  *
  * - Follaje: luz "envolvente" y un poco de luz que atraviesa las hojas a contraluz, normales de copa en las dos caras
  *   (sin invertirlas atrás) y el recorte de las hojas compensado a la distancia (si no, las copas lejanas se vacían).
- * - Árboles: cerca de la cámara se desvanecen con un tramado fino, para que un tronco o una rama no tapen la vista.
- * - Terreno: pasto (o arena) y hojarasca del bosque que se funden según la sombra de las copas, sin que se note la
- *   repetición de la textura, y a lo lejos el tono del monte.
+ * - Árboles: los que quedan pegados a la cámara o justo delante de la casa se desvanecen con un tramado fino, para que un
+ *   tronco o una rama no tapen el modelo.
+ * - Terreno: el suelo del lote alrededor de la casa, el propio del lugar más allá y la hojarasca bajo los árboles, fundidos
+ *   entre sí y sin que se note la repetición de la textura; a lo lejos, el tono del monte; en la costa, la arena mojada.
  */
 
 /* ------------------------------------------------------------------------------------------------ texturas */
@@ -75,36 +77,87 @@ float landscapeBayer( vec2 p ) {
   return ( m[i] + 0.5 ) / 16.0;
 }`;
 
-/** Desvanecido tramado de lo que queda a menos de `uFadeNear` metros de la cámara. */
+const num = (v: number) => v.toFixed(3);
+/** La misma cuenta que `quedaALaVista`: `casa` es su centro en el espacio de la cámara y su radio. */
+const DESPEJE_GLSL = /* glsl */ `
+uniform vec4 uDespeje;
+float quedaALaVista( vec3 p, vec4 casa ) {
+  float lejos = length( casa.xyz ), hacia = dot( p, casa.xyz / lejos );
+  float costado = sqrt( max( 0.0, dot( p, p ) - hacia * hacia ) );
+  float fuera = smoothstep( ${num(DESPEJE.borde[0])}, ${num(DESPEJE.borde[1])}, costado / ( casa.w * max( hacia, 0.0 ) / lejos + ${num(DESPEJE.aire)} ) );
+  float delante = 1.0 - smoothstep( lejos - casa.w * ${num(DESPEJE.hasta[0])}, lejos - casa.w * ${num(DESPEJE.hasta[1])}, hacia );
+  return mix( 1.0, fuera, delante );
+}`;
+/**
+ * Desvanecido tramado de lo que queda a menos de `uFadeNear` metros de la cámara y de lo que se interpone entre la cámara y la
+ * casa (`uDespeje`, con radio 0 = no despejar). En el bosque, que se dibuja en instancias, se abre un hueco píxel por píxel; los
+ * árboles que plantó la persona se desvanecen enteros (`vPlanta`), para que no queden puntas de ramas flotando.
+ */
 const FADE = /* glsl */ `
 #include <clipping_planes_fragment>
-if ( uFadeNear > 0.0 ) {
-  float camDist = length( vViewPosition );
-  if ( camDist < uFadeNear && smoothstep( uFadeNear * 0.35, uFadeNear, camDist ) < landscapeBayer( gl_FragCoord.xy ) ) discard;
+{
+  float queda = 1.0;
+  if ( uFadeNear > 0.0 ) queda = smoothstep( uFadeNear * 0.35, uFadeNear, length( vViewPosition ) );
+  if ( vPlanta >= 0.0 ) queda = min( queda, vPlanta );
+  else if ( uDespeje.w > 0.0 ) queda = min( queda, quedaALaVista( - vViewPosition, uDespeje ) );
+  if ( queda < landscapeBayer( gl_FragCoord.xy ) ) discard;
 }`;
+/** La misma cuenta que `quedaDePlanta`. `uAlto`: alto de la especie (0 = no hace falta despejarla). */
+const FADE_PLANTA = /* glsl */ `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  vPlanta = - 1.0;
+#else
+  vPlanta = 1.0;
+  if ( uDespeje.w > 0.0 && uPlantados > 0.5 && uAlto > 0.0 ) {
+    vec3 pie = modelViewMatrix[ 3 ].xyz, eje = modelViewMatrix[ 1 ].xyz * uAlto, hacia = normalize( uDespeje.xyz );
+    vec3 a = pie - dot( pie, hacia ) * hacia, b = eje - dot( eje, hacia ) * hacia;
+    vPlanta = quedaALaVista( pie + eje * clamp( - dot( a, b ) / max( dot( b, b ), 0.0001 ), 0.0, 1.0 ), uDespeje );
+  }
+#endif`;
 
 export type FadeUniform = { value: number };
+/**
+ * Lo que comparten todos los materiales de la vegetación para no tapar la vista (ver `FADE`). `plantados`: 0 mientras la persona
+ * planta o mueve árboles, para verlos enteros.
+ */
+export type Despeje = {
+  cerca: FadeUniform;
+  casa: { value: THREE.Vector4 };
+  plantados: FadeUniform;
+};
 
-function patchFade(shader: THREE.WebGLProgramParametersWithUniforms, fadeNear: FadeUniform) {
-  shader.uniforms.uFadeNear = fadeNear;
-  shader.fragmentShader = `uniform float uFadeNear;\n${BAYER}\n${shader.fragmentShader}`.replace(
-    "#include <clipping_planes_fragment>",
-    FADE,
-  );
+function patchFade(
+  shader: THREE.WebGLProgramParametersWithUniforms,
+  despeje: Despeje,
+  alto: number,
+) {
+  shader.uniforms.uFadeNear = despeje.cerca;
+  shader.uniforms.uDespeje = despeje.casa;
+  shader.uniforms.uPlantados = despeje.plantados;
+  shader.uniforms.uAlto = { value: alto };
+  shader.vertexShader =
+    `uniform float uPlantados;\nuniform float uAlto;\nvarying float vPlanta;\n${DESPEJE_GLSL}\n${shader.vertexShader}`.replace(
+      "#include <begin_vertex>",
+      FADE_PLANTA,
+    );
+  shader.fragmentShader =
+    `uniform float uFadeNear;\nvarying float vPlanta;\n${DESPEJE_GLSL}\n${BAYER}\n${shader.fragmentShader}`.replace(
+      "#include <clipping_planes_fragment>",
+      FADE,
+    );
 }
 
-/**
- * Follaje: tarjetas con hojas recortadas (atlas con transparencia). `fadeNear`: compartido por todos los materiales del
- * paisaje (0 = sin desvanecer, por ejemplo en las capturas).
- */
+/** Follaje: tarjetas con hojas recortadas (atlas con transparencia). `despeje`: compartido por toda la vegetación. */
 export function createFoliageMaterial(
   map: THREE.Texture,
-  fadeNear: FadeUniform,
+  despeje: Despeje,
   o: {
     wrap?: number;
     translucency?: number;
     roughness?: number;
     color?: THREE.ColorRepresentation;
+    /** Alto de la especie, si la persona la puede plantar delante de la casa (m). */
+    alto?: number;
   } = {},
 ) {
   const material = new THREE.MeshStandardMaterial({
@@ -123,7 +176,7 @@ export function createFoliageMaterial(
   const wrap = o.wrap ?? 0.5,
     trans = o.translucency ?? 0.32;
   material.onBeforeCompile = (shader) => {
-    patchFade(shader, fadeNear);
+    patchFade(shader, despeje, o.alto ?? 0);
     shader.uniforms.uMapSize = { value: mapSize };
     shader.fragmentShader = `uniform vec2 uMapSize;\n${shader.fragmentShader}`
       // las normales de copa valen para las dos caras de la tarjeta
@@ -143,6 +196,14 @@ export function createFoliageMaterial(
           diffuseColor.a = textureLod( map, vMapUv, cutLod ).a * opacity * ( 1.0 + 0.12 * cutLod );
         #endif
         #include <alphatest_fragment>`,
+      )
+      // De frente al sol, el brillo de cada tarjeta entera blanquea la copa: en un árbol real lo reparten miles de hojas. Y las
+      // hojas del otro lado, que se ven por los claros de la copa, no reflejan el cielo (quedaban azules).
+      .replace(
+        "#include <lights_fragment_end>",
+        /* glsl */ `#include <lights_fragment_end>
+        reflectedLight.directSpecular *= 0.3;
+        reflectedLight.indirectSpecular *= smoothstep( - 0.1, 0.5, dot( geometryNormal, geometryViewDir ) );`,
       )
       // Luz envolvente y algo de luz que atraviesa las hojas cuando el sol queda detrás. Solo en la parte difusa: el brillo
       // especular sigue con la luz de siempre (si se le suma luz por detrás, se dispara y deja manchas blancas).
@@ -172,9 +233,14 @@ export function createFoliageDepthMaterial(map: THREE.Texture) {
 }
 
 /** Corteza escaneada (color, relieve, rugosidad y oclusión) con el desvanecido cercano. */
-export function createBarkMaterial(set: PBRSet, fadeNear: FadeUniform) {
+export function createBarkMaterial(
+  set: PBRSet,
+  despeje: Despeje,
+  { color = "#ffffff", alto = 0 }: { color?: THREE.ColorRepresentation; alto?: number } = {},
+) {
   const material = new THREE.MeshStandardMaterial({
     map: set.map,
+    color,
     normalMap: set.normalMap,
     roughnessMap: set.orm,
     aoMap: set.orm,
@@ -183,26 +249,48 @@ export function createBarkMaterial(set: PBRSet, fadeNear: FadeUniform) {
     vertexColors: true,
     normalScale: new THREE.Vector2(1.2, 1.2),
   });
-  material.onBeforeCompile = (shader) => patchFade(shader, fadeNear);
+  material.onBeforeCompile = (shader) => patchFade(shader, despeje, alto);
   material.customProgramCacheKey = () => "corteza";
+  // La oclusión ambiental dibuja los objetos con un material propio, sin este desvanecido: una rama que ya no se ve dejaba su
+  // mancha oscura sobre la pared. Mientras se despeja la casa, los troncos quedan afuera de esa pasada (ver `renderPipeline`).
+  Object.defineProperty(material.userData, "noAO", {
+    enumerable: true,
+    get: () => despeje.casa.value.w > 0,
+  });
   return material;
 }
 
 /* ------------------------------------------------------------------------------------------------ terreno */
 
 const TERRAIN_NOISE = /* glsl */ `
-varying vec3 vTerrainWorld;
+varying vec3 vSuelo;
+varying vec2 vCampo;
 uniform sampler2D uSoilMap;
 uniform sampler2D uSoilNormal;
 uniform sampler2D uSoilOrm;
 uniform sampler2D uMasks;
 uniform float uSoilTile;
 uniform float uMaskExtent;
-uniform float uForestOuter;
+uniform float uFarStart;
 uniform vec3 uFarColor;
 uniform vec3 uMeadowTint;
-uniform vec3 uBaseTint;
-uniform float uGrassVariation;
+uniform vec4 uBaseTint;
+uniform vec3 uSoilTint;
+uniform float uSombra;
+#ifdef OTRO_SUELO
+uniform sampler2D uLugarMap;
+uniform sampler2D uLugarNormal;
+uniform sampler2D uLugarOrm;
+uniform vec4 uLugarTint;
+uniform vec3 uCasa;
+#endif
+#ifdef CON_MAR
+uniform float uMar;
+#endif
+float bordeSombra( vec4 p ) {
+  vec2 q = abs( p.xy / p.w - 0.5 );
+  return 1.0 - smoothstep( 0.4, 0.495, max( q.x, q.y ) );
+}
 float terrainHash( vec2 p ) {
   vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
   p3 += dot( p3, p3.yzx + 33.33 );
@@ -216,61 +304,124 @@ float terrainNoise( vec2 p ) {
 float terrainFbm( vec2 p ) {
   return terrainNoise( p ) * 0.55 + terrainNoise( p * 2.07 + 5.3 ) * 0.3 + terrainNoise( p * 4.11 - 2.1 ) * 0.15;
 }
-const mat2 terrainRot = mat2( 0.8, -0.6, 0.6, 0.8 );`;
+const mat2 terrainRot = mat2( 0.8, -0.6, 0.6, 0.8 );
+// Lectura sin repetición a la vista: cada zona mira la muestra desde otro punto y se funde con la de al lado (en equipos
+// modestos, la repetición común). Las derivadas son las de la UV continua, para que no se note el salto.
+#ifdef SUELO_SIMPLE
+  #define LEER( t, uv ) texture2D( t, uv )
+  #define PREPARAR
+#else
+  vec2 leeA, leeB, leeX, leeY;
+  float leeK;
+  void prepararLectura( vec2 uv ) {
+    float n = terrainNoise( uv * 0.21 + 3.7 ) * 9.0, i = floor( n );
+    leeA = sin( vec2( 3.0, 7.0 ) * i );
+    leeB = sin( vec2( 3.0, 7.0 ) * ( i + 1.0 ) );
+    leeK = smoothstep( 0.3, 0.7, n - i );
+    leeX = dFdx( uv );
+    leeY = dFdy( uv );
+  }
+  vec4 leerSuelto( sampler2D t, vec2 uv ) {
+    return mix( textureGrad( t, uv + leeA, leeX, leeY ), textureGrad( t, uv + leeB, leeX, leeY ), leeK );
+  }
+  #define LEER( t, uv ) leerSuelto( t, uv )
+  #define PREPARAR prepararLectura( vMapUv );
+#endif
+// Pasto de campo y no de cancha (tinte.a = 1): algo menos saturado, con manchones secos y otros más verdes y oscuros.
+vec3 entonarSuelo( vec3 c, vec4 tinte, float mancha ) {
+  c *= tinte.rgb;
+  c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 1.0 - 0.24 * tinte.a );
+  c = mix( c, c * vec3( 1.34, 1.13, 0.6 ), smoothstep( 0.5, 0.8, mancha ) * 0.8 * tinte.a );
+  return mix( c, c * vec3( 0.8, 0.9, 0.74 ), ( 1.0 - smoothstep( 0.16, 0.42, mancha ) ) * 0.6 * tinte.a );
+}`;
 
 const TERRAIN_MAP = /* glsl */ `
-vec2 wxz = vTerrainWorld.xz;
-vec4 masks = texture2D( uMasks, wxz / ( 2.0 * uMaskExtent ) + 0.5 );
+vec2 wxz = vSuelo.xz;
+vec2 maskUv = wxz / ( 2.0 * uMaskExtent ) + 0.5;
+// más allá de los mapas del suelo mandan los datos de cada vértice (vCampo: monte y pastizal lejanos)
+float afuera = smoothstep( 0.82, 0.98, 2.0 * max( abs( maskUv.x - 0.5 ), abs( maskUv.y - 0.5 ) ) );
+vec4 masks = texture2D( uMasks, maskUv );
+masks.rg *= 1.0 - afuera;
+masks.b = mix( masks.b, vCampo.y, afuera );
 float n1 = terrainFbm( wxz * 0.09 );
 float n2 = terrainFbm( wxz * 0.021 + 7.0 );
 float litter = smoothstep( 0.22, 0.78, masks.g + ( n1 - 0.5 ) * 0.55 );
-float farK = smoothstep( uForestOuter - 45.0, uForestOuter + 45.0, length( wxz ) );
+float farK = smoothstep( uFarStart - 45.0, uFarStart + 45.0, length( wxz ) ) * vCampo.x;
 vec2 soilUv = wxz / uSoilTile;
 vec3 terrainCol = vec3( 1.0 );
+float lugar = 0.0;
+#ifdef OTRO_SUELO
+  // el suelo elegido queda alrededor de la casa, con un borde irregular; más allá, el del lugar
+  lugar = smoothstep( uCasa.z + 3.0, uCasa.z + 9.0, length( wxz - uCasa.xy ) + ( n1 - 0.5 ) * 11.0 );
+  // el borde no es un degradé: el pasto avanza sobre la arena en manchas y briznas
+  lugar += ( ( terrainNoise( wxz * 1.7 ) - 0.5 ) * 1.1 + ( terrainNoise( wxz * 7.3 ) - 0.5 ) * 0.8 ) * 4.0 * lugar * ( 1.0 - lugar );
+  lugar = smoothstep( 0.24, 0.76, lugar );
+#endif
 #ifdef USE_MAP
-  vec3 baseCol = texture2D( map, vMapUv ).rgb;
-  // segunda lectura girada y a otra escala: se rompe la repetición de la textura
-  baseCol = mix( baseCol, texture2D( map, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 ) * uBaseTint;
-  // pasto de campo y no de cancha: algo menos saturado, con manchones más secos (amarillentos) y otros más verdes y oscuros
-  float luma = dot( baseCol, vec3( 0.2126, 0.7152, 0.0722 ) );
-  baseCol = mix( vec3( luma ), baseCol, 1.0 - 0.24 * uGrassVariation );
-  float patchN = terrainFbm( wxz * 0.11 + 11.0 ) + ( n2 - 0.5 ) * 0.4;
-  baseCol = mix( baseCol, baseCol * vec3( 1.34, 1.13, 0.6 ), smoothstep( 0.5, 0.8, patchN ) * 0.8 * uGrassVariation );
-  baseCol = mix( baseCol, baseCol * vec3( 0.8, 0.9, 0.74 ), ( 1.0 - smoothstep( 0.16, 0.42, patchN ) ) * 0.6 * uGrassVariation );
+  PREPARAR
+  float mancha = terrainFbm( wxz * 0.11 + 11.0 ) + ( n2 - 0.5 ) * 0.4;
+  // segunda lectura girada y a otra escala: suma variación amplia
+  vec3 baseCol = mix( LEER( map, vMapUv ).rgb, texture2D( map, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 );
+  baseCol = entonarSuelo( baseCol, uBaseTint, mancha );
+  #ifdef OTRO_SUELO
+    vec3 lugarCol = mix( LEER( uLugarMap, vMapUv ).rgb, texture2D( uLugarMap, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 );
+    baseCol = mix( baseCol, entonarSuelo( lugarCol, uLugarTint, mancha ), lugar );
+  #endif
   vec3 soilCol = texture2D( uSoilMap, soilUv ).rgb;
   soilCol = mix( soilCol, texture2D( uSoilMap, terrainRot * soilUv * 0.41 + 0.17 ).rgb, 0.25 + 0.3 * n1 );
-  terrainCol = mix( baseCol, soilCol, litter );
+  terrainCol = mix( baseCol, soilCol * uSoilTint, litter );
 #endif
-// pastizal alto (más seco) entre el lote y el bosque, variación amplia de tono y sombra de las copas
+// pastizal alto (más seco), variación amplia de tono y sombra de las copas
 terrainCol *= mix( vec3( 1.0 ), uMeadowTint, masks.b * ( 0.45 + 0.4 * n1 ) );
 terrainCol *= 0.8 + 0.25 * n2;
-terrainCol *= 1.0 - 0.42 * masks.r;
+terrainCol *= 1.0 - uSombra * masks.r;
+float mojado = 0.0;
+#ifdef CON_MAR
+  // arena mojada donde llegan las olas y, debajo del agua, el fondo
+  mojado = 1.0 - smoothstep( uMar + 0.16, uMar + 0.62 + ( n1 - 0.5 ) * 0.5, vSuelo.y );
+  terrainCol *= mix( vec3( 1.0 ), vec3( 0.5, 0.47, 0.44 ), mojado );
+#endif
 // a lo lejos: el monte visto desde arriba
 vec3 canopy = uFarColor * ( 0.62 + 0.7 * terrainFbm( wxz * 0.14 ) ) * ( 0.8 + 0.4 * n2 );
 terrainCol = mix( terrainCol, canopy, farK );
 diffuseColor.rgb *= terrainCol;`;
 
+type SueloMapas = {
+  map: THREE.Texture;
+  normalMap?: THREE.Texture;
+  roughnessMap?: THREE.Texture;
+  aoMap?: THREE.Texture;
+};
+/** Tinte de un suelo: color y cuánto varía como pasto de campo (0 = nada, 1 = manchones secos y verdes). */
+export type TinteSuelo = { color: THREE.Color; verde: number };
+
 /**
- * Terreno: `base` es el pasto o la arena del lote (los mismos mapas del suelo de siempre, con su repetición en metros) y
- * `soil`, la hojarasca del bosque. `masks`: sombra de las copas (R), hojarasca (G) y pastizal (B) sobre ±`maskExtent` m.
+ * Terreno: `base` es el pasto o la arena del lote (los mismos mapas del suelo de siempre, con su repetición en metros),
+ * `lugar`, el suelo propio del entorno cuando es otro (rodea al del lote) y `soil`, la hojarasca bajo los árboles.
+ * `masks`: sombra de las copas (R), hojarasca (G) y pastizal (B) sobre ±`maskExtent` m.
  */
 export function createTerrainMaterial(
-  base: {
-    map: THREE.Texture;
-    normalMap?: THREE.Texture;
-    roughnessMap?: THREE.Texture;
-    aoMap?: THREE.Texture;
-  },
+  base: SueloMapas,
+  lugar: SueloMapas | null,
   soil: PBRSet | null,
   masks: THREE.Texture,
   o: {
     soilTile: number;
     maskExtent: number;
-    forestOuter: number;
+    farStart: number;
     farColor: THREE.Color;
     meadowTint: THREE.Color;
-    baseTint: THREE.Color;
-    grassVariation: number;
+    baseTint: TinteSuelo;
+    lugarTint: TinteSuelo;
+    /** Color de la hojarasca y cuánto oscurecen el suelo las copas (0–1). */
+    soilTint: THREE.Color;
+    sombra: number;
+    /** Centro (x, z) y radio de la casa en el paisaje: hasta ahí, y unos metros más, llega el suelo del lote. */
+    casa: THREE.Vector3;
+    /** Nivel del mar, si lo hay. */
+    mar: number | null;
+    /** Equipos modestos: menos lecturas de textura. */
+    simple: boolean;
   },
 ) {
   const material = new THREE.MeshStandardMaterial({
@@ -286,26 +437,44 @@ export function createTerrainMaterial(
     normalMap: base.normalMap ?? base.map,
     orm: base.roughnessMap ?? base.map,
   };
-  const uniforms = {
+  const tinte = (t: TinteSuelo) => new THREE.Vector4(t.color.r, t.color.g, t.color.b, t.verde);
+  const uniforms: Record<string, THREE.IUniform> = {
     uSoilMap: { value: neutral.map },
     uSoilNormal: { value: neutral.normalMap },
     uSoilOrm: { value: neutral.orm },
     uMasks: { value: masks },
     uSoilTile: { value: o.soilTile },
     uMaskExtent: { value: o.maskExtent },
-    uForestOuter: { value: o.forestOuter },
+    uFarStart: { value: o.farStart },
     uFarColor: { value: o.farColor },
     uMeadowTint: { value: o.meadowTint },
-    uBaseTint: { value: o.baseTint },
-    uGrassVariation: { value: o.grassVariation },
+    uBaseTint: { value: tinte(o.baseTint) },
+    uSoilTint: { value: o.soilTint },
+    uSombra: { value: o.sombra },
   };
+  const defines: Record<string, string> = {};
+  if (o.simple) defines.SUELO_SIMPLE = "";
+  if (lugar) {
+    defines.OTRO_SUELO = "";
+    uniforms.uLugarMap = { value: lugar.map };
+    uniforms.uLugarNormal = { value: lugar.normalMap ?? lugar.map };
+    uniforms.uLugarOrm = { value: lugar.roughnessMap ?? lugar.map };
+    uniforms.uLugarTint = { value: tinte(o.lugarTint) };
+    uniforms.uCasa = { value: o.casa };
+  }
+  if (o.mar !== null) {
+    defines.CON_MAR = "";
+    uniforms.uMar = { value: o.mar };
+  }
+  material.defines = { ...material.defines, ...defines };
   material.userData.terrainUniforms = uniforms;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = `varying vec3 vTerrainWorld;\n${shader.vertexShader}`.replace(
-      "#include <begin_vertex>",
-      "#include <begin_vertex>\nvTerrainWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;",
-    );
+    shader.vertexShader =
+      `attribute vec2 campo;\nvarying vec3 vSuelo;\nvarying vec2 vCampo;\n${shader.vertexShader}`.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvSuelo = transformed;\nvCampo = campo;",
+      );
     shader.fragmentShader = `${TERRAIN_NOISE}\n${shader.fragmentShader}`
       .replace("#include <map_fragment>", TERRAIN_MAP)
       .replace(
@@ -313,21 +482,37 @@ export function createTerrainMaterial(
         /* glsl */ `
         float roughnessFactor = roughness;
         #ifdef USE_ROUGHNESSMAP
-          roughnessFactor *= mix( texture2D( roughnessMap, vRoughnessMapUv ).g, texture2D( uSoilOrm, soilUv ).g, litter );
-        #endif`,
+          float baseRough = LEER( roughnessMap, vRoughnessMapUv ).g;
+          #ifdef OTRO_SUELO
+            baseRough = mix( baseRough, LEER( uLugarOrm, vRoughnessMapUv ).g, lugar );
+          #endif
+          roughnessFactor *= mix( baseRough, texture2D( uSoilOrm, soilUv ).g, litter );
+        #endif
+        roughnessFactor = mix( roughnessFactor, 0.24, mojado );`,
       )
       .replace(
         "#include <normal_fragment_maps>",
         /* glsl */ `
         #ifdef USE_NORMALMAP_TANGENTSPACE
-          vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+          vec3 mapN = LEER( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+          #ifdef OTRO_SUELO
+            mapN = mix( mapN, LEER( uLugarNormal, vNormalMapUv ).xyz * 2.0 - 1.0, lugar );
+          #endif
           vec3 soilN = texture2D( uSoilNormal, soilUv ).xyz * 2.0 - 1.0;
           mapN = mix( mapN, soilN, litter );
-          mapN.xy *= normalScale * ( 1.0 - farK );
+          mapN.xy *= normalScale * ( 1.0 - farK ) * ( 1.0 - 0.8 * mojado );
           normal = normalize( tbn * mapN );
         #endif`,
       )
-      // oclusión: la del pasto o la arena y la de la hojarasca, mezcladas igual que el color
+      // El mapa de sombras del sol solo cubre los alrededores de la casa: hacia su borde la sombra se va, en vez de cortarse.
+      .replace(
+        "#include <lights_fragment_begin>",
+        THREE.ShaderChunk.lights_fragment_begin.replace(
+          "directionalLightShadow.shadowIntensity,",
+          "directionalLightShadow.shadowIntensity * bordeSombra( vDirectionalShadowCoord[ i ] ),",
+        ),
+      )
+      // oclusión: la del suelo y la de la hojarasca, mezcladas igual que el color
       .replace(
         "#include <aomap_fragment>",
         THREE.ShaderChunk.aomap_fragment.replace(
@@ -336,7 +521,7 @@ export function createTerrainMaterial(
         ),
       );
   };
-  material.customProgramCacheKey = () => "terreno";
+  material.customProgramCacheKey = () => `terreno ${Object.keys(defines).join(" ")}`;
   return material;
 }
 

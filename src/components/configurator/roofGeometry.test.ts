@@ -19,11 +19,11 @@ describe("techo de chapa y frontones de las casas livianas", () => {
             pos = g.getAttribute("position");
           expect(pos.count, `${plan.id} ${roofType}/${roofDirection}`).toBeGreaterThan(0);
           expect(pos.count % 3).toBe(0);
-          for (let i = 0; i < pos.count; i++) {
-            expect(Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i))).toBe(true);
-            // el alero baja un poco por debajo del borde del muro, pero nunca medio metro
-            expect(pos.getY(i)).toBeGreaterThan(-0.5);
-          }
+          let lowest = Infinity;
+          for (let i = 0; i < pos.count; i++) lowest = Math.min(lowest, pos.getY(i));
+          expect((pos.array as Float32Array).every(Number.isFinite)).toBe(true);
+          // el alero baja un poco por debajo del borde del muro, pero nunca medio metro
+          expect(lowest).toBeGreaterThan(-0.5);
         }
   });
 
@@ -139,10 +139,25 @@ describe("techo de chapa y frontones de las casas livianas", () => {
       const half = exteriorThickness(c.finish) / 2,
         { g } = buildRoofGeometry(c),
         pos = g.getAttribute("position"),
+        xyz = pos.array,
+        // Con los nervios la chapa tiene miles de triángulos finos: primero se descartan los que no pasan por el punto.
         height = (p: Point) => {
           for (let i = 0; i + 2 < pos.count; i += 3) {
-            const ax = pos.getX(i), az = pos.getZ(i), bx = pos.getX(i + 1), bz = pos.getZ(i + 1), cx = pos.getX(i + 2), cz = pos.getZ(i + 2),
-              d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+            const k = i * 3,
+              ax = xyz[k]!,
+              az = xyz[k + 2]!,
+              bx = xyz[k + 3]!,
+              bz = xyz[k + 5]!,
+              cx = xyz[k + 6]!,
+              cz = xyz[k + 8]!;
+            if (
+              (p.x < ax && p.x < bx && p.x < cx) ||
+              (p.x > ax && p.x > bx && p.x > cx) ||
+              (p.z < az && p.z < bz && p.z < cz) ||
+              (p.z > az && p.z > bz && p.z > cz)
+            )
+              continue;
+            const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
             if (Math.abs(d) < 1e-12) continue;
             const l1 = ((bz - cz) * (p.x - cx) + (cx - bx) * (p.z - cz)) / d,
               l2 = ((cz - az) * (p.x - cx) + (ax - cx) * (p.z - cz)) / d,

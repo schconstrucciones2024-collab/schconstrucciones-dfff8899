@@ -256,6 +256,8 @@ export function deckLayout(
   if (hayEscalones) {
     const alzada = topY / nEsc,
       huella = DECK_3D.escalonHuella;
+    // La alzada de arriba cierra el frente del deck: sin ella, sobre el primer escalón se ven las puntas de los tirantes.
+    steps.push({ size: [ancho2, alzada, 0.02], pos: [xEsc, topY - alzada / 2, D + 0.01] });
     for (let k = 1; k < nEsc; k++) {
       const alto = topY - k * alzada,
         zc = D + (k - 0.5) * huella;
