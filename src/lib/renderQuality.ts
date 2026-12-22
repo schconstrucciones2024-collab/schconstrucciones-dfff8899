@@ -51,7 +51,7 @@ export const PROFILES: Record<QualityId, RenderProfile> = {
   economico: {
     id: "economico",
     label: "Económico",
-    hint: "Render simple y liviano, sin sombras en celulares. Probá Alto o Ultra para verlas.",
+    hint: "Render simple y liviano, con las sombras del sol. Alto y Ultra suman sombras suaves en esquinas y reflejos del cielo.",
     post: false, msaa: 0, fxaa: false, ao: null, bloom: false, shadowMap: 2048, dprMax: 1.5, reflections: false, reflectionRes: 256,
   },
   alto: {
@@ -124,7 +124,7 @@ export type EffectiveFx = {
   fxaa: boolean;
   msaa: 0 | 4;
   reflections: boolean;
-  /** Sombras del sol: en Económico se apagan en equipos limitados; en Alto y Ultra siempre se ven. */
+  /** Sombras del sol. Se rehacen solo cuando algo cambia (ver `sombras.ts`), así que también van en Económico, con un mapa más chico. */
   shadows: { enabled: boolean; size: 1024 | 2048 | 4096 };
   /** Cambia solo cuando hay que rearmar la cadena de postproducción (no con los ajustes que varían por cuadro). */
   key: string;
@@ -140,8 +140,11 @@ export function effectiveFx(quality: QualityId, toggles: FxToggles, failed: bool
   const msaa = post && limits.msaa ? profile.msaa : 0;
   // Si el equipo no admite MSAA, el suavizado de bordes lo hace FXAA.
   const fxaa = post && (profile.fxaa || (profile.msaa > 0 && msaa === 0));
-  const shadowSize = Math.min(profile.shadowMap, limits.maxShadowMap) as 1024 | 2048 | 4096;
-  const shadows = { enabled: profile.id !== "economico" || !limits.limited, size: shadowSize };
+  const shadowSize =
+    profile.id === "economico" && limits.limited
+      ? 1024
+      : (Math.min(profile.shadowMap, limits.maxShadowMap) as 1024 | 2048 | 4096);
+  const shadows = { enabled: true, size: shadowSize };
   const reflections = profile.reflections && toggles.reflections;
   const key = post ? `post|${ao ? `ao${ao.samples}-${ao.denoiseSamples}-${ao.radius}` : "noao"}|${bloom ? "bl" : "nobl"}|${cine ? "ci" : "noci"}|m${msaa}|${fxaa ? "fx" : "nofx"}` : "plain";
   return { quality: profile.id, profile, post, ao, bloom, cine, fxaa, msaa, reflections, shadows, key };

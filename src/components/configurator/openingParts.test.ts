@@ -95,16 +95,42 @@ describe("piezas de puertas y ventanas", () => {
     }
   });
 
+  it("cada hoja entra en el canal del marco fijo, sin pasarse, para que la unión no deje ver la luz de atrás", () => {
+    for (const { type, s, parts } of cases) {
+      if (parts.sash.length === 0) continue;
+      const marco = [0, 1].map((k) => [
+          Math.min(...parts.frame.map((b) => lo(b, k as 0 | 1))),
+          Math.max(...parts.frame.map((b) => hi(b, k as 0 | 1))),
+        ]),
+        hojas = [0, 1].map((k) => [
+          Math.min(...parts.sash.map((b) => lo(b, k as 0 | 1))),
+          Math.max(...parts.sash.map((b) => hi(b, k as 0 | 1))),
+        ]),
+        riel = Math.min(...parts.frame.map((b) => b.size[1]));
+      for (const k of [0, 1]) {
+        const abajo = k === 1 ? riel : P.frameFace;
+        expect(hojas[k]![0]! - marco[k]![0]!, label(type, s)).toBeCloseTo(abajo - P.sashBite, 6);
+        expect(marco[k]![1]! - hojas[k]![1]!, label(type, s)).toBeCloseTo(
+          P.frameFace - P.sashBite,
+          6,
+        );
+      }
+    }
+  });
+
   it("ninguna pieza se mete dentro de otra de distinto material (solo se tocan), salvo el vidrio dentro de su perfil", () => {
     const groups = ["frame", "sash", "trim", "lining", "doorFrame", "leaf", "stone"] as const;
     for (const { type, s, parts } of cases)
       for (let i = 0; i < groups.length; i++)
-        for (let j = i + 1; j < groups.length; j++)
+        for (let j = i + 1; j < groups.length; j++) {
+          // El marco fijo y las hojas son del mismo aluminio: la hoja entra en su canal (ver la prueba anterior).
+          if (groups[i] === "frame" && groups[j] === "sash") continue;
           for (const a of parts[groups[i]!])
             for (const b of parts[groups[j]!])
               expect(overlap(a, b), `${label(type, s)}: ${groups[i]} y ${groups[j]}`).toBeLessThan(
                 1e-9,
               );
+        }
   });
 
   it("del lado de la calle van el contramarco y el alféizar; en un tabique, nada de eso", () => {
@@ -139,5 +165,10 @@ describe("piezas de puertas y ventanas", () => {
     const parts = openingParts("ventana", SETTINGS[3]!);
     expect(parts.stone).toHaveLength(1);
     expect(parts.lining).toHaveLength(0);
+    // Se apoya en el borde del vano, apenas más alto que él: a la misma altura, las dos caras titilarían.
+    const vano = OPENINGS_CATALOG.ventana.sill,
+      piedra = parts.stone[0]!;
+    expect(lo(piedra, 1)).toBeLessThan(vano);
+    expect(hi(piedra, 1)).toBeGreaterThan(vano + 0.002);
   });
 });

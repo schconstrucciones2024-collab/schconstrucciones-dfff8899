@@ -2,7 +2,8 @@ import * as THREE from "three";
 import polygonClipping from "polygon-clipping";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OPENINGS_CATALOG, type OpeningType } from "@/config/openingsCatalog";
-import { inside, miterPolygon, type Point, type Segment } from "@/config/geometry";
+import { distance, inside, miterPolygon, type Point, type Segment } from "@/config/geometry";
+import { ROOF_SEAT } from "@/config/roofShape";
 
 /**
  * Geometría del muro del visor 3D, separada del componente para poder probarla. Todo se mide en el sistema local del muro:
@@ -143,10 +144,19 @@ const CATALOG_LEVELS = Object.values(OPENINGS_CATALOG).flatMap((o) => [Math.max(
  * Sin cara inferior (queda siempre apoyada sobre la losa o sobre el muro de abajo). La cara superior es opcional: en las plantas de
  * abajo la tapa el muro de arriba y no se dibuja, para que no haya otra raya en la unión entre plantas.
  *
+ * Con `lining` (±1), la cara larga de ese lado sale como una pieza aparte (ver `wallLining`): comparte todos los vértices con el
+ * resto, así que las dos juntas siguen siendo una superficie cerrada, sin rendijas en los vanos ni en las esquinas.
+ *
  * Devuelve `null` si la planta no es la de un muro común (dos caras largas paralelas) o si hay aberturas que se pisan o se salen
  * del tramo recto; en ese caso se usa el armado por tramos.
  */
-export function buildContinuousSolid(ring: Point[], cuts: WallCut[], height: number, withTop: boolean): THREE.BufferGeometry | null {
+export function buildContinuousSolid(
+  ring: Point[],
+  cuts: WallCut[],
+  height: number,
+  withTop: boolean,
+  lining?: 1 | -1,
+): THREE.BufferGeometry | null {
   const pts = ring.filter((p, i) => {
     const prev = ring[(i + ring.length - 1) % ring.length]!;
     return Math.hypot(p.x - prev.x, p.z - prev.z) > 1e-9;
@@ -185,7 +195,10 @@ export function buildContinuousSolid(ring: Point[], cuts: WallCut[], height: num
     if (next && next.x0 < o.x1 + EPS) return null;
   }
 
-  const sink = triangleSink();
+  const sink = triangleSink(),
+    liningSink = lining ? triangleSink() : null,
+    // De frente, el revestimiento interior se lee de izquierda a derecha de los dos lados del muro.
+    uvLining = (v: V3): [number, number] => [(lining ?? 1) * v[0], v[1]];
   const uvXY = (v: V3): [number, number] => [v[0], v[1]],
     uvZY = (v: V3): [number, number] => [v[2], v[1]],
     uvXZ = (v: V3): [number, number] => [v[0], v[2]];
@@ -201,6 +214,7 @@ export function buildContinuousSolid(ring: Point[], cuts: WallCut[], height: num
   for (const e of longs) {
     const z = e.p.z,
       outward = (ccw ? -1 : 1) * Math.sign(e.q.x - e.p.x),
+      apart = liningSink && outward === lining ? liningSink : null,
       fLo = Math.min(e.p.x, e.q.x),
       fHi = Math.max(e.p.x, e.q.x),
       xs = uniqueSorted([fLo, fHi, ...ops.flatMap((o) => [o.x0, o.x1])], (v) => v > fLo - EPS && v < fHi + EPS).map((v) => Math.min(Math.max(v, fLo), fHi));
@@ -209,7 +223,14 @@ export function buildContinuousSolid(ring: Point[], cuts: WallCut[], height: num
       for (let j = 0; j + 1 < levels.length; j++) {
         const x0 = xs[i]!, x1 = xs[i + 1]!, y0 = levels[j]!, y1 = levels[j + 1]!;
         if (inHole((x0 + x1) / 2, (y0 + y1) / 2)) continue;
-        sink.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], [0, 0, outward], uvXY);
+        (apart ?? sink).quad(
+          [x0, y0, z],
+          [x1, y0, z],
+          [x1, y1, z],
+          [x0, y1, z],
+          [0, 0, outward],
+          apart ? uvLining : uvXY,
+        );
       }
   }
 
@@ -256,7 +277,19 @@ export function buildContinuousSolid(ring: Point[], cuts: WallCut[], height: num
   const solid = sink.geometry();
   // Superficie cerrada con todas las caras hacia afuera: se puede dibujar solo la cara de afuera (ver `wallMaterialSide`).
   solid.userData["closed"] = true;
+  if (liningSink) solid.userData["lining"] = liningSink.geometry();
   return solid;
+}
+
+/**
+ * Cara interior de un muro armado con `lining`: la pieza que lleva el material de adentro. El muro no dibuja nada detrás, así que
+ * puede llevar el mismo desplazamiento de profundidad que el resto del interior (`INTERIOR_DEPTH_BIAS`). Sin eso, lo que apoya en
+ * ella con poco espesor (la cerámica del baño, los zócalos) quedaba tapado por la pared al mirarlo de lejos o de costado.
+ */
+export function wallLining(
+  solid: THREE.BufferGeometry | null | undefined,
+): THREE.BufferGeometry | null {
+  return (solid?.userData["lining"] as THREE.BufferGeometry | undefined) ?? null;
 }
 
 /**
@@ -356,6 +389,8 @@ export function buildSlabSolid(ring: Point[], cuts: WallCut[], height: number): 
 export type SolidOptions = {
   /** Si se dibuja la cara superior del muro (por defecto sí). En una planta con otra encima no hace falta: la tapa el muro de arriba. */
   top?: boolean;
+  /** Lado (±z local) que se arma como una pieza aparte, para revestirlo con otro material (ver `wallLining`). */
+  lining?: 1 | -1;
 };
 
 /**
@@ -363,7 +398,10 @@ export type SolidOptions = {
  * y hacia arriba). Ver `buildContinuousSolid`.
  */
 export function buildWallSolid(ring: Point[], cuts: WallCut[], height: number, options: SolidOptions = {}): THREE.BufferGeometry | null {
-  return buildContinuousSolid(ring, cuts, height, options.top !== false) ?? buildSlabSolid(ring, cuts, height);
+  return (
+    buildContinuousSolid(ring, cuts, height, options.top !== false, options.lining) ??
+    buildSlabSolid(ring, cuts, height)
+  );
 }
 
 /** Cuánto se prolonga hacia arriba el muro de una planta con otra encima: se solapa unos milímetros con el de arriba y no queda rendija. */
@@ -391,9 +429,13 @@ export function floorsToDraw(cut: boolean, activeFloor: number, floors: number):
 export const WALL_TRIM = {
   cornerWidth: 0.09,
   thickness: 0.022,
+  /** Lado del listón que cierra las esquinas entrantes. */
+  innerCorner: 0.035,
   /** La faja baja hasta un poco por debajo de la estructura del piso. */
   skirtBelow: 0.02,
   bottomBoard: 0.09,
+  /** Los esquineros llegan casi hasta la chapa: la punta queda escondida detrás de la cenefa y el cielorraso del alero. */
+  underRoof: 0.008,
 } as const;
 
 type TrimBox = { size: [number, number, number]; pos: [number, number, number] };
@@ -402,13 +444,33 @@ const trimBox = (x0: number, x1: number, y0: number, y1: number, z0: number, z1:
   pos: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
 });
 
+/** Altura de la chapa sobre el borde superior del muro `seg`, en las coordenadas locales de ese muro (ver `exteriorTrim`). */
+export function roofOverWall(seg: { a: Point; b: Point }, heightAt: (p: Point) => number) {
+  const len = distance(seg.a, seg.b) || 1,
+    [cx, cz] = [(seg.a.x + seg.b.x) / 2, (seg.a.z + seg.b.z) / 2],
+    [dx, dz] = [(seg.b.x - seg.a.x) / len, (seg.b.z - seg.a.z) / len];
+  return (x: number, z: number) =>
+    heightAt({ x: cx + x * dx - z * dz, z: cz + x * dz + z * dx }) - ROOF_SEAT;
+}
+
 /**
  * Remates de la cara exterior de un muro de woodframe, en coordenadas locales del muro (`ring` = planta con ingletes,
  * `side` = lado que mira a la casa). En la planta baja, el revestimiento sigue hacia abajo hasta tapar el borde de la
  * estructura del piso (`skirt`, con el mismo siding) y termina en una tabla de remate. En cada esquina saliente va un
- * esquinero; el del extremo `hi` pasa por delante del otro para cerrar la esquina.
+ * esquinero (el del extremo `hi` pasa por delante del otro para cerrar la esquina) y en cada entrante, un listón.
+ *
+ * `roofAt` da la altura de la chapa sobre el borde superior del muro en un punto (x, z) del muro. En la última planta los
+ * esquineros la siguen: donde el muro continúa hasta el techo, el esquinero también, sea cual sea la forma del techo.
  */
-export function exteriorTrim(ring: Point[], side: 1 | -1, length: number, faceHeight: number, groundFloor: boolean, floorDepth: number) {
+export function exteriorTrim(
+  ring: Point[],
+  side: 1 | -1,
+  length: number,
+  faceHeight: number,
+  groundFloor: boolean,
+  floorDepth: number,
+  roofAt?: (x: number, z: number) => number,
+) {
   const e = -side,
     h = Math.max(...ring.map((p) => Math.abs(p.z))),
     face = ring.filter((p) => Math.abs(p.z - e * h) < 1e-6).map((p) => p.x),
@@ -420,15 +482,25 @@ export function exteriorTrim(ring: Point[], side: 1 | -1, length: number, faceHe
     hi = Math.max(...face),
     convexLo = lo < -length / 2 - 1e-6,
     convexHi = hi > length / 2 + 1e-6,
+    concaveHi = hi < length / 2 - 1e-6,
     out0 = e * h,
     out1 = e * (h + T.thickness),
     bottom = -(floorDepth + T.skirtBelow),
-    from = groundFloor ? bottom + T.bottomBoard : 0;
+    from = groundFloor ? bottom + T.bottomBoard : 0,
+    // Hasta dónde llega una pieza que va de x0 a x1 y sale hasta z1: apenas por debajo de la chapa en su punto más bajo.
+    top = (x0: number, x1: number, z1: number) =>
+      roofAt
+        ? faceHeight +
+          Math.min(roofAt(x0, out0), roofAt(x1, out0), roofAt(x0, z1), roofAt(x1, z1)) -
+          T.underRoof
+        : faceHeight,
+    post = (x0: number, x1: number, z1: number) => trimBox(x0, x1, from, top(x0, x1, z1), out0, z1);
   if (groundFloor) {
     skirt.push(trimBox(lo, hi, bottom, 0, 0, out0));
     trim.push(trimBox(lo, hi + (convexHi ? T.thickness : 0), bottom, bottom + T.bottomBoard, out0, out1));
   }
-  if (convexLo) trim.push(trimBox(lo, lo + T.cornerWidth, from, faceHeight, out0, out1));
-  if (convexHi) trim.push(trimBox(hi - T.cornerWidth, hi + T.thickness, from, faceHeight, out0, out1));
+  if (convexLo) trim.push(post(lo, lo + T.cornerWidth, out1));
+  if (convexHi) trim.push(post(hi - T.cornerWidth, hi + T.thickness, out1));
+  if (concaveHi) trim.push(post(hi - T.innerCorner, hi, e * (h + T.innerCorner)));
   return { skirt, trim };
 }

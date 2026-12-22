@@ -49,8 +49,7 @@ describe("envolvente tradicional sobre los contornos de las distribuciones", () 
           for (const p of parts) {
             const pos = p.geometry.getAttribute("position");
             expect(pos.count).toBeGreaterThan(0);
-            for (let i = 0; i < pos.array.length; i++)
-              expect(Number.isFinite(pos.array[i])).toBe(true);
+            expect((pos.array as Float32Array).every(Number.isFinite)).toBe(true);
           }
           const cover = parts.find((p) => p.id === "chapa" || p.id === "losa");
           cover?.geometry.computeBoundingBox();

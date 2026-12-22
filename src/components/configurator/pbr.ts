@@ -1,28 +1,78 @@
 import * as THREE from 'three';
-import { drawMaterial, materialTextureUrl, MATERIAL_TILE_M, type MaterialKind } from '@/config/materials';
+import {
+  drawMaterial,
+  materialTextureUrl,
+  MATERIAL_BOARDS,
+  MATERIAL_TILE_M,
+  type MaterialKind,
+  type MaterialSet,
+} from "@/config/materials";
 
-type PanelPatch = { onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => void; customProgramCacheKey: () => string };
-type Bundle = { normalMap: THREE.Texture; roughnessMap: THREE.Texture; aoMap: THREE.Texture } & Partial<PanelPatch>;
+export type PanelPatch = {
+  onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => void;
+  customProgramCacheKey: () => string;
+};
+type Bundle = {
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
+  aoMap: THREE.Texture;
+} & PanelPatch;
 const bundles = new WeakMap<THREE.Texture, Bundle>();
-const tileRepeat = (kind: MaterialKind) => 1 / (MATERIAL_TILE_M[kind] ?? 1);
+const tileRepeat = (kind: MaterialSet) => 1 / (MATERIAL_TILE_M[kind] ?? 1);
 
 /**
- * Materiales hechos de placas enteras (columnas × filas de placas en cada muestra). El fenólico de la Rústica (`chapones`)
- * trae dos placas de 1,22 × 2,44 m distintas: el visor elige para cada placa de la pared una de las dos, espejada o dada
- * vuelta, con un tono apenas distinto, así la pared no muestra la misma secuencia repetida.
+ * Reparto de una muestra sobre superficies grandes, para que la repetición no se note. En vez de repetir la imagen tal cual, el
+ * visor decide qué parte de la muestra se ve en cada lugar:
+ *  - `placas` (fenólico, baldosas): cada placa de la pared o del piso toma una de las `cols` × `rows` de la muestra, espejada o dada
+ *    vuelta, cortando justo en las juntas;
+ *  - `tablas` (pisos, machimbre, siding): cada una de las `n` tablas toma otra tabla de la muestra, corrida a lo largo;
+ *  - `suelto` (revoques, hormigón, membrana, arena, pasto): sin juntas; cada zona lee la muestra desde otro punto y se funde con
+ *    la de al lado. Lleva el doble de lecturas de textura, así que los celulares usan la repetición común.
+ * `tono`: cuánto cambia el brillo de una pieza (o de una zona) a otra; `calor`, cuánto se va hacia el rosado o el pardo.
  */
-const PANELED: Partial<Record<MaterialKind, { cols: number; rows: number }>> = { chapones: { cols: 2, rows: 1 } };
+type Reparto = (
+  | { tipo: "placas"; cols: number; rows: number }
+  | { tipo: "tablas"; n: number; vertical?: boolean }
+  | { tipo: "suelto" }
+) & { tono: number; calor?: number };
+const tablas = (kind: MaterialKind, tono: number): Reparto => {
+  const b = MATERIAL_BOARDS[kind];
+  return { tipo: "tablas", n: b?.boards ?? 1, ...(b?.vertical ? { vertical: true } : {}), tono };
+};
+const REPARTO: Partial<Record<MaterialSet, Reparto>> = {
+  chapones: { tipo: "placas", cols: 2, rows: 1, tono: 0.045, calor: 1 },
+  ceramico: { tipo: "placas", cols: 2, rows: 2, tono: 0.02 },
+  porcelanato: { tipo: "placas", cols: 2, rows: 2, tono: 0.008 },
+  ceramicoAntideslizante: { tipo: "placas", cols: 2, rows: 2, tono: 0.025 },
+  ceramicoBano: { tipo: "placas", cols: 1, rows: 2, tono: 0.006 },
+  pisoPino: tablas("pisoPino", 0.05),
+  machimbre: tablas("machimbre", 0.05),
+  lambriz: tablas("lambriz", 0.05),
+  sidingModerno: tablas("sidingModerno", 0.012),
+  sidingRustico: tablas("sidingRustico", 0.05),
+  sidingAllwood: tablas("sidingAllwood", 0.05),
+  revoque: { tipo: "suelto", tono: 0.035 },
+  revoqueFino: { tipo: "suelto", tono: 0.015 },
+  hormigon: { tipo: "suelto", tono: 0.045 },
+  membrana: { tipo: "suelto", tono: 0.03 },
+  arena: { tipo: "suelto", tono: 0.05 },
+  pasto: { tipo: "suelto", tono: 0.08 },
+};
 
-const PANEL_GLSL = (cols: number, rows: number) => /* glsl */ `
+const HASH_GLSL = /* glsl */ `
 vec3 panelHash( vec2 p ) {
   vec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) );
   q += dot( q, q.yxz + 33.33 );
   return fract( ( q.xxy + q.yxx ) * q.zyx );
-}
-// Placa de la pared en la que cae \`uv\` (en muestras): qué placa de la muestra la representa, si va espejada (x) o dada
-// vuelta (y) y su tono (-1 a 1). Devuelve la UV dentro de la muestra; las derivadas se toman de la UV continua.
-vec2 panelUv( vec2 uv, out vec2 flip, out float tone ) {
-  vec2 cells = vec2( ${cols.toFixed(1)}, ${rows.toFixed(1)} );
+}`;
+
+/** GLSL de `placas` y `tablas`: UV dentro de la muestra para la pieza en la que cae `uv`, si va espejada (x, y) y su tono (−1 a 1). */
+const piezasGLSL = (r: Exclude<Reparto, { tipo: "suelto" }>) => /* glsl */ `${HASH_GLSL}
+// Las derivadas se toman de la UV continua: al saltar de una pieza a otra no cambia el nivel de detalle.
+vec2 panelUv( vec2 uv, out vec2 flip, out float tone ) {${
+  r.tipo === "placas"
+    ? `
+  vec2 cells = vec2( ${r.cols.toFixed(1)}, ${r.rows.toFixed(1)} );
   vec2 cell = floor( uv * cells );
   vec3 h = panelHash( cell + 17.0 );
   vec3 k = panelHash( cell + 91.0 );
@@ -31,48 +81,104 @@ vec2 panelUv( vec2 uv, out vec2 flip, out float tone ) {
   if ( flip.x < 0.0 ) local.x = 1.0 - local.x;
   if ( flip.y < 0.0 ) local.y = 1.0 - local.y;
   tone = h.x * 2.0 - 1.0;
-  return ( min( floor( k.xy * cells ), cells - 1.0 ) + local ) / cells;
+  return ( min( floor( k.xy * cells ), cells - 1.0 ) + local ) / cells;`
+    : `
+  float n = ${r.n.toFixed(1)};
+  vec2 q = uv${r.vertical ? ".yx" : ""};
+  float fila = floor( q.y * n );
+  vec3 h = panelHash( vec2( fila, 17.0 ) );
+  vec3 k = panelHash( vec2( fila, 91.0 ) );
+  float lado = h.z < 0.5 ? 1.0 : - 1.0;
+  q = vec2( q.x * lado + h.y * 7.0, ( min( floor( h.x * n ), n - 1.0 ) + fract( q.y * n ) ) / n );
+  flip = vec2( lado, 1.0 )${r.vertical ? ".yx" : ""};
+  tone = k.x * 2.0 - 1.0;
+  return q${r.vertical ? ".yx" : ""};`
+}
 }
 `;
 
-function panelPatch(kind: MaterialKind): Partial<PanelPatch> {
-  const grid = PANELED[kind];
-  if (!grid) return {};
-  const key = `placas-${grid.cols}x${grid.rows}`;
+/** GLSL de `suelto`: dos lecturas de la muestra, corridas según un ruido suave, que se funden de una zona a la otra. */
+const SUELTO_GLSL = /* glsl */ `${HASH_GLSL}
+float sueltoRuido( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( panelHash( i ).x, panelHash( i + vec2( 1.0, 0.0 ) ).x, f.x ), mix( panelHash( i + vec2( 0.0, 1.0 ) ).x, panelHash( i + vec2( 1.0, 1.0 ) ).x, f.x ), f.y );
+}
+vec4 sueltoTex( sampler2D t, vec2 uv ) {
+  float zona = sueltoRuido( uv * 0.83 + 5.0 ) * 7.0, i = floor( zona );
+  vec2 dx = dFdx( uv ), dy = dFdy( uv );
+  return mix( textureGrad( t, uv + panelHash( vec2( i, 3.0 ) ).xy, dx, dy ), textureGrad( t, uv + panelHash( vec2( i + 1.0, 3.0 ) ).xy, dx, dy ), smoothstep( 0.3, 0.7, zona - i ) );
+}
+`;
+
+/** Cómo lee three.js cada mapa: el fragmento de código (`ShaderChunk`) y la línea que se reemplaza. */
+const LECTURAS = {
+  map_fragment: "vec4 sampledDiffuseColor = texture2D( map, vMapUv );",
+  normal_fragment_maps: "vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;",
+  roughnessmap_fragment: "vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );",
+  aomap_fragment:
+    "float ambientOcclusion = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;",
+} as const;
+type Fragmento = keyof typeof LECTURAS;
+const FRAGMENTOS = Object.keys(LECTURAS) as Fragmento[];
+
+/** Las mismas lecturas, pero con el reparto de la muestra. */
+function lecturas(r: Reparto): Record<Fragmento, string> {
+  const tono = r.tono.toFixed(4),
+    calor = r.calor ?? 0;
+  if (r.tipo === "suelto")
+    return {
+      map_fragment: `vec4 sampledDiffuseColor = sueltoTex( map, vMapUv );
+          // manchones amplios y suaves, como los de una superficie real
+          sampledDiffuseColor.rgb *= 1.0 + ${tono} * ( sueltoRuido( vMapUv * 0.43 ) + sueltoRuido( vMapUv * 1.13 + 9.0 ) - 1.0 );`,
+      normal_fragment_maps: "vec3 mapN = sueltoTex( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;",
+      roughnessmap_fragment: "vec4 texelRoughness = sueltoTex( roughnessMap, vRoughnessMapUv );",
+      aomap_fragment:
+        "float ambientOcclusion = ( sueltoTex( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;",
+    };
+  const leer = (mapa: string, uv: string, s: string) =>
+    `textureGrad( ${mapa}, panelUv( ${uv}, panelFlip${s}, panelTone${s} ), dFdx( ${uv} ), dFdy( ${uv} ) )`;
+  return {
+    map_fragment: `vec2 panelFlip; float panelTone;
+          vec4 sampledDiffuseColor = ${leer("map", "vMapUv", "")};
+          // cada pieza con su tono: algunas más rosadas y claras, otras más pardas
+          sampledDiffuseColor.rgb *= ( 1.0 + ${tono} * panelTone ) * vec3( 1.0 + ${(0.02 * calor).toFixed(4)} * panelTone, 1.0, 1.0 - ${(0.025 * calor).toFixed(4)} * panelTone );`,
+    normal_fragment_maps: `vec2 panelFlipN; float panelToneN;
+          vec3 mapN = ${leer("normalMap", "vNormalMapUv", "N")}.xyz * 2.0 - 1.0;
+          mapN.xy *= panelFlipN;`,
+    roughnessmap_fragment: `vec2 panelFlipR; float panelToneR;
+          vec4 texelRoughness = ${leer("roughnessMap", "vRoughnessMapUv", "R")};`,
+    aomap_fragment: `vec2 panelFlipA; float panelToneA;
+          float ambientOcclusion = ( ${leer("aoMap", "vAoMapUv", "A")}.r - 1.0 ) * aoMapIntensity + 1.0;`,
+  };
+}
+
+/** Sin reparto: las funciones van igual, porque react-three-fiber deja en 0 una propiedad que desaparece y three.js las llama. */
+const LISO: PanelPatch = { onBeforeCompile: () => {}, customProgramCacheKey: () => "liso" };
+
+function panelPatch(kind: MaterialSet, low = false): PanelPatch {
+  const r = REPARTO[kind];
+  if (!r || (low && r.tipo === "suelto")) return LISO;
+  const key = `reparto-${Object.values(r).join("-")}`;
   return {
     customProgramCacheKey: () => key,
     onBeforeCompile: (shader) => {
-      shader.fragmentShader = `${PANEL_GLSL(grid.cols, grid.rows)}\n${shader.fragmentShader}`
-        .replace(
-          "vec4 sampledDiffuseColor = texture2D( map, vMapUv );",
-          `vec2 panelFlip; float panelTone;
-          vec4 sampledDiffuseColor = textureGrad( map, panelUv( vMapUv, panelFlip, panelTone ), dFdx( vMapUv ), dFdy( vMapUv ) );
-          // cada placa con su tono: algunas más rosadas y claras, otras más pardas
-          sampledDiffuseColor.rgb *= ( 1.0 + 0.045 * panelTone ) * vec3( 1.0 + 0.02 * panelTone, 1.0, 1.0 - 0.025 * panelTone );`,
-        )
-        .replace(
-          "vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;",
-          `vec2 panelFlipN; float panelToneN;
-          vec3 mapN = textureGrad( normalMap, panelUv( vNormalMapUv, panelFlipN, panelToneN ), dFdx( vNormalMapUv ), dFdy( vNormalMapUv ) ).xyz * 2.0 - 1.0;
-          mapN.xy *= panelFlipN;`,
-        )
-        .replace(
-          "vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );",
-          `vec2 panelFlipR; float panelToneR;
-          vec4 texelRoughness = textureGrad( roughnessMap, panelUv( vRoughnessMapUv, panelFlipR, panelToneR ), dFdx( vRoughnessMapUv ), dFdy( vRoughnessMapUv ) );`,
-        )
-        .replace(
-          "float ambientOcclusion = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;",
-          `vec2 panelFlipA; float panelToneA;
-          float ambientOcclusion = ( textureGrad( aoMap, panelUv( vAoMapUv, panelFlipA, panelToneA ), dFdx( vAoMapUv ), dFdy( vAoMapUv ) ).r - 1.0 ) * aoMapIntensity + 1.0;`,
-        );
+      const nuevas = lecturas(r);
+      // El código llega con los fragmentos todavía sin expandir (`#include <…>`): cada uno se reemplaza ya modificado.
+      shader.fragmentShader = FRAGMENTOS.reduce(
+        (codigo, f) =>
+          codigo.replace(`#include <${f}>`, () =>
+            THREE.ShaderChunk[f].replace(LECTURAS[f], () => nuevas[f]),
+          ),
+        `${r.tipo === "suelto" ? SUELTO_GLSL : piezasGLSL(r)}\n${shader.fragmentShader}`,
+      );
     },
   };
 }
 
-/** Clave para el material de React: cambia si el mapa es de placas, así nunca se reutiliza un material con el sombreado de otro. */
+/** Clave para el material de React: cambia con el reparto del mapa, así nunca se reutiliza un material con el sombreado de otro. */
 export function pbrKey(map?: THREE.Texture): string {
-  return map && bundles.get(map)?.customProgramCacheKey ? "placas" : "liso";
+  return (map && bundles.get(map)?.customProgramCacheKey()) || LISO.customProgramCacheKey();
 }
 
 /**
@@ -117,7 +223,7 @@ export type PBRHandle = {
  * aunque lo usen varias piezas de la casa, y se comparte entre ellas. El mapa ORM sirve como oclusión (R) y rugosidad (G).
  * `low` usa las versiones de 512 px y menos anisotropía (celulares).
  */
-export function loadPBR(kind: MaterialKind, low: boolean): PBRHandle {
+export function loadPBR(kind: MaterialSet, low: boolean): PBRHandle {
   const key = `${kind}:${low ? 'low' : 'high'}`;
   let entry = cache.get(key);
   if (!entry) {
@@ -146,7 +252,7 @@ export function loadPBR(kind: MaterialKind, low: boolean): PBRHandle {
       map.colorSpace = THREE.SRGBColorSpace;
       normalMap.colorSpace = THREE.NoColorSpace;
       orm.colorSpace = THREE.NoColorSpace;
-      bundles.set(map, { normalMap, roughnessMap: orm, aoMap: orm, ...panelPatch(kind) });
+        bundles.set(map, { normalMap, roughnessMap: orm, aoMap: orm, ...panelPatch(kind, low) });
       return map;
     }).catch((error: unknown) => {
       if (cache.get(key) === fresh) cache.delete(key);

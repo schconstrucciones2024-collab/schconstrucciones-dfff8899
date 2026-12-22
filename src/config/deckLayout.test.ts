@@ -418,3 +418,40 @@ describe("deck 3D: las dos líneas (misma estructura, distinta calidad)", () => 
     expect(crests[1]! - crests[0]!).toBeCloseTo(0.076, 6);
   });
 });
+
+describe("deck 3D: el parrillero le muerde una esquina", () => {
+  // Huella pegada al lateral izquierdo, más honda que el deck: se come 90 cm del frente.
+  const obstacle = {
+      footprint: { x0: -5, x1: -2.1, z0: -0.2, z1: 3.4 },
+      chimney: { x0: -4, x1: -3, z0: 0, z1: 1 },
+      chimneyTop: 3.6,
+      hood: { x0: -4.6, x1: -2.6, z0: 0, z1: 1 },
+      hoodTop: 2.5,
+    },
+    deck = { ...base, width: 6, depth: 3, steps: true, line: "premium" as const },
+    /** Tramos (en x) que cubren las tablas finas del frente: el zócalo y las alzadas. */
+    frente = (L: ReturnType<typeof deckLayout>) =>
+      [...L.fascia, ...L.steps]
+        .filter((b) => b.size[2] < 0.03 && Math.abs(b.pos[2] - 3.01) < 1e-3)
+        .map((b) => extent(b).x)
+        .sort((a, b) => a[0] - b[0]);
+
+  it("el zócalo del frente se corta contra la mampostería y sigue entero hasta la otra punta, sin dejar tirantes a la vista", () => {
+    const tramos = frente(deckLayout(deck, 0.79, 1.2, obstacle));
+    expect(tramos[0]![0]).toBeCloseTo(-2.1 + 0.03, 6);
+    expect(tramos[tramos.length - 1]![1]).toBeCloseTo(3.02, 2);
+    for (let i = 1; i < tramos.length; i++)
+      expect(tramos[i]![0] - tramos[i - 1]![1]).toBeLessThan(0.01);
+  });
+
+  it("detrás de los escalones, la primera alzada cierra el frente en las dos líneas", () => {
+    for (const line of ["esencial", "premium"] as const) {
+      const L = deckLayout({ ...deck, line }, 0.79, 0),
+        arriba = L.steps.find((b) => Math.abs(extent(b).y[1] - 0.79) < 1e-6);
+      expect(arriba, line).toBeDefined();
+      // apoya justo sobre la cara de arriba del primer escalón
+      const pisada = Math.max(...L.steps.filter((b) => b !== arriba).map((b) => extent(b).y[1]));
+      expect(extent(arriba!).y[0]).toBeCloseTo(pisada, 6);
+    }
+  });
+});

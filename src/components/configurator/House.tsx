@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState, useRef, type ReactNode } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BATHROOM_MATERIALS, drawMaterial, FINISH_MATERIALS, type MaterialKind } from "@/config/materials";
 import { OPENINGS_CATALOG } from "@/config/openingsCatalog";
 import { Html } from "@react-three/drei";
 import { pbrProps, pbrKey, disposePBR, repeatPBR } from "./pbr";
 import { useMaterial } from "./useMaterial";
-import { lookProps, usePaintLooks, type SurfaceLooks } from "./paintLooks3d";
+import { exteriorProps, lookProps, usePaintLooks, type SurfaceLooks } from "./paintLooks3d";
 import { SceneEditor, useObjectDrag } from "./SceneEditor";
 import { useEntorno } from "@/store/useEntorno";
 import { SafeBoundary } from "./Entorno";
@@ -15,8 +14,6 @@ import { Terrain } from "./landscape/Landscape";
 import { Button } from '@/components/ui/button';
 import {
   GEOMETRY,
-  bounds,
-  inside,
   detectRooms,
   stairGeometry,
   unionHoles,
@@ -35,18 +32,40 @@ import {
 } from "@/config/geometry";
 import { PLATEA_HEIGHT, exteriorThickness, systemOf } from "@/config/systems";
 import { TraditionalEnvelope } from "./TraditionalEnvelope";
-import { buildRoofGeometry, buildRoofTrim } from "./roofGeometry";
-import { applyInteriorBias, buildWallSolid, exteriorTrim, INTERIOR_DEPTH_BIAS, wallMaterialSide, exteriorSolidHeight, floorsToDraw, innerFaceSpan, interiorSide, JOINT_OVERLAP, wallLocalRing } from "./wallSolid";
+import { buildRoofGeometry, buildRoofTrim, woodframeRoof } from "./roofGeometry";
+import type { RoofShape } from "@/config/roofShape";
+import {
+  applyInteriorBias,
+  buildWallSolid,
+  exteriorTrim,
+  INTERIOR_DEPTH_BIAS,
+  wallMaterialSide,
+  exteriorSolidHeight,
+  floorsToDraw,
+  innerFaceSpan,
+  interiorSide,
+  JOINT_OVERLAP,
+  roofOverWall,
+  wallLining,
+  wallLocalRing,
+} from "./wallSolid";
+import { PILOTES } from "@/config/pilotes";
+import { BasePilotes } from "./BasePilotes";
+import { SIN_LAMPARA, pbrSinLampara } from "./lampara";
+import { ArtefactoModelo, BarandaModelo, EscaleraModelo, MesadaModelo } from "./Muebles";
+import { mesadaAlReves } from "./mueblesGeometria";
+import { pastoGeometry } from "./pastoGeometria";
 import { DeckModel } from "./Deck";
 import { OpeningModel, Part } from "./OpeningModel";
-import { TRIM_COLOR, woodTrimColor } from "./trimLooks";
+import { RoofSheet } from "./RoofSheet";
+import { TRIM_COLOR, ZINGUERIA_LOOK, woodTrimColor } from "./trimLooks";
 import { baseboardGeometry, baseboards } from "./baseboards";
 import { ParrilleroModel } from "./ParrilleroModel";
 import { useParrilleroInfo } from "./useParrilleroInfo";
 import { PARRILLERO_PASO_GIRO } from "@/config/parrillero";
 import { parrilleroRects, toFrame, toWorld } from "@/config/parrilleroGeometry";
 import { DECK_WALL, deckPlacement, deckTopY, resolveDeck } from "@/config/deckGeometry";
-import { bathFloorGeometry, bathSurfaces, bathWallGeometry, TILE_LIFT, type BathSurfaces } from "./bathTiling";
+import { bathFloorGeometry, bathSurfaces, bathWallGeometry, type BathSurfaces } from "./bathTiling";
 import {
   floorBase,
   foundationHeight,
@@ -56,7 +75,6 @@ import {
   FLOOR_STEP,
   WALL_HEIGHT,
   TOP_WALL_HEIGHT,
-  houseDimensions,
   snapOffset,
   validateOpening,
   useConfigurator,
@@ -77,75 +95,6 @@ export type ScenePalette = {
   invalid: string;
 };
 type Vec3 = [number, number, number];
-/**
- * Siding sin pintar: un gris claro apenas cálido. Multiplica la textura (en lineal); sin esto, al sol y con el cielo azul
- * se veía casi blanco y azulado.
- */
-const SIDING_LOOK = { roughness: 1, color: new THREE.Color().setRGB(0.9, 0.89, 0.87, THREE.LinearSRGBColorSpace) };
-/** Chapa galvanizada: metal con un brillo moderado (la rugosidad fina viene del mapa de cada chapa). */
-const CHAPA_LOOK = { metalness: 0.5, roughness: 1.3, color: "#d6d4d0" } as const;
-/** Cumbrera: chapa lisa del mismo tono que el faldón. */
-const RIDGE_LOOK = { metalness: 0.7, roughness: 0.45, color: "#8f9497" } as const;
-function Box({
-  size,
-  position,
-  map,
-  color,
-  rotation = [0, 0, 0],
-}: {
-  size: Vec3;
-  position: Vec3;
-  map?: THREE.Texture;
-  color?: string;
-  rotation?: Vec3;
-}) {
-  const geometry=useMemo(()=>{const g=new THREE.BoxGeometry(...size),p=g.getAttribute('position'),n=g.getAttribute('normal'),uv=g.getAttribute('uv');for(let i=0;i<uv.count;i++){if(Math.abs(n.getY(i))>0.5)uv.setXY(i,p.getX(i),p.getZ(i));else if(Math.abs(n.getX(i))>0.5)uv.setXY(i,p.getZ(i),p.getY(i));else uv.setXY(i,p.getX(i),p.getY(i));}return g;},[size[0],size[1],size[2]]);
-  useEffect(()=>()=>geometry.dispose(),[geometry]);
-  return (
-    <mesh geometry={geometry} position={position} rotation={rotation} castShadow receiveShadow>
-      <meshStandardMaterial
-        {...pbrProps(map)}
-        {...(map ? { map } : {})}
-        {...(color ? { color } : {})}
-        roughness={map ? 1 : 0.8}
-      />
-    </mesh>
-  );
-}
-function MergedBoxes({
-  boxes,
-  map,
-  color,
-}: {
-  boxes: { size: Vec3; pos: Vec3 }[];
-  map?: THREE.Texture;
-  color?: string;
-}) {
-  const geometry = useMemo(() => {
-    const geos = boxes.map((b) => {
-      const g = new THREE.BoxGeometry(...b.size);
-      g.translate(...b.pos);
-      const p=g.getAttribute('position'),n=g.getAttribute('normal'),uv=g.getAttribute('uv');
-      for(let i=0;i<uv.count;i++)uv.setXY(i,Math.abs(n.getY(i))>0.5?p.getX(i):Math.abs(n.getX(i))>0.5?p.getZ(i):p.getX(i),Math.abs(n.getY(i))>0.5?p.getZ(i):p.getY(i));
-      return g;
-    });
-    const merged = geos.length ? mergeGeometries(geos) : null;
-    geos.forEach((g) => g.dispose());
-    return merged;
-  }, [boxes]);
-  useEffect(() => () => geometry?.dispose(), [geometry]);
-  if (!geometry) return null;
-  return (
-    <mesh geometry={geometry} castShadow receiveShadow>
-      <meshStandardMaterial
-        {...pbrProps(map)}
-        {...(map ? { map } : {})}
-        {...(color ? { color } : {})}
-        roughness={map ? 1 : 0.8}
-      />
-    </mesh>
-  );
-}
 /** Color medio de cada suelo (el de las texturas): sirve de suelo de respaldo hasta el horizonte. */
 export const GROUND_BASE_COLOR = { arena: "#c9bd9f", pasto: "#415a22" } as const;
 export function Ground() {
@@ -157,83 +106,82 @@ export function Ground() {
   useEffect(() => () => disposePBR(groundMap), [groundMap]);
   // El suelo SIEMPRE es opaco: antes, con "Ver bajo la casa" activado se volvía casi transparente (18 %) y la casa quedaba flotando en
   // el cielo, también desde arriba y en el resto de las vistas.
+  const liso = (
+    <FlatGround
+      map={groundMap}
+      color={ground === "arena" ? GROUND_BASE_COLOR.arena : GROUND_BASE_COLOR.pasto}
+    />
+  );
   return (
     <group>
-      {/* Suelo de respaldo, liso y mucho más grande: llega hasta el horizonte (la niebla lo funde con el cielo) y asegura que haya suelo
-          aunque la textura tarde en cargar o falle. Queda 2 cm más abajo para no pelear con el suelo texturado. */}
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.02} receiveShadow>
-        <planeGeometry args={[400, 400]} />
-        <meshStandardMaterial color={ground === "arena" ? GROUND_BASE_COLOR.arena : GROUND_BASE_COLOR.pasto} roughness={1} />
-      </mesh>
-      {/* Con el paisaje, el suelo es el terreno con relieve (plano en todo el lote, lomas y bosque alrededor); si falla o se
-          apaga, el suelo texturado de 80 m de siempre. */}
+      {/* Con el entorno, el suelo es el terreno con relieve (plano en todo el lote); si falla o se apaga, el terreno liso. */}
       {landscape ? (
-        <SafeBoundary label="El terreno" fallback={<FlatGround map={groundMap} />}>
+        <SafeBoundary label="El terreno" fallback={liso}>
           <Terrain ground={ground === "arena" ? "arena" : "pasto"} baseMap={map} />
         </SafeBoundary>
       ) : (
-        <FlatGround map={groundMap} />
+        liso
       )}
       <GroundGrass sand={ground === "arena"} />
     </group>
   );
 }
-/** Suelo texturado de 80 m (sin relieve). */
-function FlatGround({ map }: { map: THREE.Texture }) {
+/** Terreno liso: suelo texturado de 80 m y, 2 cm más abajo, uno de respaldo hasta el horizonte, donde la niebla lo funde con el cielo. */
+function FlatGround({ map, color }: { map: THREE.Texture; color: string }) {
   return (
-    <mesh rotation-x={-Math.PI / 2} position-y={0} receiveShadow>
-      <planeGeometry args={[80, 80]} />
-      <meshStandardMaterial map={map} {...pbrProps(map)} roughness={1} />
-    </mesh>
+    <>
+      <mesh rotation-x={-Math.PI / 2} position-y={-0.02} receiveShadow>
+        <planeGeometry args={[400, 400]} />
+        <meshStandardMaterial color={color} roughness={1} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={0} receiveShadow>
+        <planeGeometry args={[80, 80]} />
+        <meshStandardMaterial key={pbrKey(map)} map={map} {...pbrProps(map)} roughness={1} />
+      </mesh>
+    </>
   );
 }
-/** Pasto (o pasto de duna) suelto alrededor de la casa. `color`: color medio lineal para igualarlo al suelo de un escenario fotográfico. */
-export function GroundGrass({sand,color}:{sand:boolean;color?:readonly [number,number,number]}){
-  const c=useConfigurator(s=>s.config);
-  const geometry=useMemo(()=>{
-    const b=bounds(c.contour),pts:number[]=[],uv:number[]=[],colors:number[]=[];
-    let seed=42;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-    const count=window.matchMedia('(max-width:767px)').matches?800:2800;
-    for(let i=0;i<count;i++){
-      const x=b.minX-3+rand()*(b.width+6),z=b.minZ-3+rand()*(b.depth+6);
-      if(inside({x,z},c.contour)||sand&&rand()>0.06)continue;
-      const angle=rand()*Math.PI,w=0.014,h=(sand?0.16:0.045)+rand()*(sand?0.2:0.075),dx=Math.cos(angle)*w,dz=Math.sin(angle)*w;
-      pts.push(x-dx,0.005,z-dz,x+dx,0.005,z+dz,x+dx*3,h,z+dz*3);uv.push(0,0,1,0,0.5,1);
-      const tone=0.7+rand()*0.6,root=color?color.map(v=>v*0.55):sand?[0.1,0.09,0.03]:[0.018,0.05,0.01],tip=color?color.map(v=>v*1.45):sand?[0.3,0.26,0.09]:[0.09,0.2,0.03];
-      colors.push(root[0]*tone,root[1]*tone,root[2]*tone,root[0]*tone,root[1]*tone,root[2]*tone,tip[0]*tone,tip[1]*tone,tip[2]*tone);
-    }
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
-  },[c.contour,sand,color]);
-  useEffect(()=>()=>geometry.dispose(),[geometry]);
-  return <group position={[c.position.x,0,c.position.z]} rotation-y={-c.rotation}><mesh geometry={geometry}><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.9}/></mesh></group>;
+/** Pasto (o matas de duna) suelto alrededor de la casa. */
+function GroundGrass({ sand }: { sand: boolean }) {
+  const c = useConfigurator((s) => s.config);
+  const geometry = useMemo(
+    () => pastoGeometry(c.contour, sand, window.matchMedia("(max-width:767px)").matches),
+    [c.contour, sand],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <group position={[c.position.x, 0, c.position.z]} rotation-y={-c.rotation}>
+      <mesh geometry={geometry} receiveShadow userData={NO_AO}>
+        <meshStandardMaterial vertexColors roughness={0.9} />
+      </mesh>
+    </group>
+  );
 }
+/** Las hojas sueltas no entran en la oclusión ambiental: es un detalle más fino que su resolución. */
+const NO_AO = { noAO: true };
 const NO_HOLES: Point[][] = [];
 function Foundation({ c }: { c: HouseConfig }) {
-  const platea = c.foundation === "platea";
-  const map = useMaterial(c.foundation === "madera" ? "maderaPilote" : "hormigon");
-  const { width, depth } = houseDimensions(c);
-  const height = foundationHeight(c);
+  if (c.foundation === "platea") return <Platea c={c} />;
+  return (
+    <BasePilotes
+      contour={c.contour}
+      top={foundationHeight(c)}
+      foundation={c.foundation}
+      woodframe={systemOf(c.finish) !== "tradicional"}
+    />
+  );
+}
+function Platea({ c }: { c: HouseConfig }) {
+  const map = useMaterial("hormigon");
   // La platea sobresale de la cara exterior del muro unos centímetros, como el cimiento perimetral.
   const plinth = useMemo(() => offsetContour(c.contour, exteriorThickness(c.finish) / 2 + 0.08), [c.contour, c.finish]);
-  const boxes = useMemo(() => {
-    if (platea) return [];
-    const nx = Math.max(2, Math.ceil(width / 2.4) + 1),
-      nz = Math.max(2, Math.ceil(depth / 2.4) + 1);
-    return Array.from({ length: nx * nz }, (_, i) => ({
-      size: [0.24, height, 0.24] as Vec3,
-      pos: [
-        bounds(c.contour).minX + 0.3 + ((i % nx) * (width - 0.6)) / (nx - 1),
-        height / 2,
-        bounds(c.contour).minZ + 0.3 + (Math.floor(i / nx) * (depth - 0.6)) / (nz - 1),
-      ] as Vec3,
-    }));
-  }, [platea, width, depth, height]);
-  if (platea)
-    return <FloorSlab contour={plinth} holes={NO_HOLES} map={map} y={PLATEA_HEIGHT} thickness={PLATEA_HEIGHT} />;
   return (
-    <MergedBoxes
-      boxes={boxes.filter((b) => inside({ x: b.pos[0], z: b.pos[2] }, c.contour))}
+    <FloorSlab
+      contour={plinth}
+      holes={NO_HOLES}
       map={map}
+      y={PLATEA_HEIGHT}
+      thickness={PLATEA_HEIGHT}
     />
   );
 }
@@ -263,6 +211,7 @@ function Wall({
   setDragging,
   inert = false,
   isTop = true,
+  roof = null,
 }: {
   c: HouseConfig;
   wall: WallId;
@@ -271,6 +220,8 @@ function Wall({
   inert?: boolean;
   /** Es la última planta que se dibuja: solo ahí se ve la cara superior del muro (en las de abajo la tapa el muro de arriba). */
   isTop?: boolean;
+  /** Techo que apoya sobre este muro (última planta, con el techo a la vista): los esquineros suben hasta él. */
+  roof?: RoofShape | null;
   interiorMap: THREE.Texture;
   sidingMap: THREE.Texture;
   /** Machimbre de las puertas de madera. */
@@ -330,20 +281,63 @@ function Wall({
   const side=useMemo(()=>wallData&&!interior?interiorSide(wallData,c.contour):1,[wallData?.a.x,wallData?.a.z,wallData?.b.x,wallData?.b.z,c.contour]);
   // Woodframe: el siding baja hasta tapar el borde del piso y lleva esquineros y tabla de remate (la tradicional tiene su zócalo).
   const woodframe = systemOf(c.finish) !== "tradicional";
-  const trims = useMemo(
-    () => (!interior && woodframe && ring.length ? exteriorTrim(ring, side, length, faceHeight, floor === 0, GEOMETRY.slabThickness) : null),
-    [interior, woodframe, ring, side, length, faceHeight, floor],
-  );
-  const sidingLook = looks.exterior ? lookProps(looks.exterior) : SIDING_LOOK;
+  const trims = useMemo(() => {
+    if (interior || !woodframe || !ring.length || !wallData) return null;
+    return exteriorTrim(
+      ring,
+      side,
+      length,
+      faceHeight,
+      floor === 0,
+      GEOMETRY.slabThickness,
+      roof ? roofOverWall(wallData, roof.heightAt) : undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `wallData` se busca en cada render: cuentan sus puntas
+  }, [
+    interior,
+    woodframe,
+    ring,
+    side,
+    length,
+    faceHeight,
+    floor,
+    roof,
+    wallData?.a.x,
+    wallData?.a.z,
+    wallData?.b.x,
+    wallData?.b.z,
+  ]);
+  const sidingLook = exteriorProps(looks.exterior);
   const solidGeometry=useMemo(()=>{
     if(!wallData||!ring.length)return null;
-    return buildWallSolid(ring,openings.map(o=>({type:o.type,offset:o.offset})),solidHeight,{top:interior||isTop});
-  },[ring,solidHeight,interior,isTop,openings.map(o=>`${o.id}-${o.type}-${o.offset}`).join('|')]);
-  useEffect(()=>()=>solidGeometry?.dispose(),[solidGeometry]);
-  // Revestimiento interior: cubre exactamente la cara interior del muro (en una esquina entrante la cara sobrepasa el eje del
-  // muro; si no se cubre queda una franja del revestimiento exterior a la vista). `side` = lado del muro que mira a la casa.
+    return buildWallSolid(
+      ring,
+      openings.map((o) => ({ type: o.type, offset: o.offset })),
+      solidHeight,
+      { top: interior || isTop, ...(interior ? {} : { lining: side }) },
+    );
+  }, [
+    ring,
+    solidHeight,
+    interior,
+    isTop,
+    side,
+    openings.map((o) => `${o.id}-${o.type}-${o.offset}`).join("|"),
+  ]);
+  // La cara interior de un muro exterior es una pieza aparte del mismo armado; con el armado de respaldo se cubre con `shape`.
+  const lining = wallLining(solidGeometry);
+  useEffect(
+    () => () => {
+      solidGeometry?.dispose();
+      wallLining(solidGeometry)?.dispose();
+    },
+    [solidGeometry],
+  );
+  // Revestimiento interior del armado de respaldo: cubre exactamente la cara interior del muro (en una esquina entrante la cara
+  // sobrepasa el eje del muro; si no se cubre queda una franja del revestimiento exterior a la vista). `side` = lado que mira a la casa.
   const span = useMemo(() => (ring.length ? innerFaceSpan(ring, side) : { lo: -length / 2, hi: length / 2 }), [ring, side, length]);
   const shape = useMemo(() => {
+    if (interior || lining) return null;
     const s = new THREE.Shape(),
       lo = side * span.lo,
       hi = side * span.hi;
@@ -365,7 +359,14 @@ function Wall({
       s.holes.push(hole);
     }
     return s;
-  }, [span, side, faceHeight, openings.map((o) => `${o.id}-${o.type}-${o.offset}`).join("|")]);
+  }, [
+    interior,
+    lining,
+    span,
+    side,
+    faceHeight,
+    openings.map((o) => `${o.id}-${o.type}-${o.offset}`).join("|"),
+  ]);
   const candidate = (e: ThreeEvent<PointerEvent | MouseEvent>): Opening | null => {
     const old = c.openings.find((o) => o.id === dragging),
       type = placing ?? old?.type;
@@ -412,12 +413,27 @@ function Wall({
             <meshStandardMaterial key={pbrKey(sidingMap)} {...pbrProps(sidingMap)} map={sidingMap} {...sidingLook} />
           </Part>
           <Part boxes={trims.trim}>
-            <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} />
+            <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} {...SIN_LAMPARA} />
           </Part>
         </>
       )}
-      {!interior && (
-        <mesh position-z={side * (thickness / 2 + 0.002)} rotation-y={side === 1 ? 0 : Math.PI}>
+      {lining && (
+        <mesh geometry={lining} {...(inert ? {} : drag.handlers)} castShadow receiveShadow>
+          <meshStandardMaterial
+            key={pbrKey(interiorMap)}
+            {...pbrProps(interiorMap)}
+            map={interiorMap}
+            {...INTERIOR_DEPTH_BIAS}
+            {...lookProps(looks.interior)}
+          />
+        </mesh>
+      )}
+      {shape && (
+        <mesh
+          position-z={side * (thickness / 2 + 0.002)}
+          rotation-y={side === 1 ? 0 : Math.PI}
+          receiveShadow
+        >
           <shapeGeometry args={[shape]} />
           <meshStandardMaterial key={pbrKey(interiorMap)} {...pbrProps(interiorMap)} map={interiorMap} side={THREE.FrontSide} {...lookProps(looks.interior)} />
         </mesh>
@@ -451,6 +467,19 @@ function Wall({
       )}
       {ghost && <OpeningModel opening={ghost} {...openingProps} ghost invalid={!!invalid} />}
     </group>
+  );
+}
+/** Losa de hormigón bajo el piso de una casa tradicional sobre pilotes. */
+function SlabUnderFloor({ contour }: { contour: Point[] }) {
+  const map = useMaterial("hormigon");
+  return (
+    <FloorSlab
+      contour={contour}
+      holes={NO_HOLES}
+      map={map}
+      y={-0.02}
+      thickness={GEOMETRY.slabThickness - 0.02}
+    />
   );
 }
 function FloorSlab({
@@ -522,13 +551,25 @@ function BathTileMeshes({ surfaces, floorKind, wallKind }: { surfaces: BathSurfa
   return (
     <group>
       {floorGeometry && (
-        <mesh geometry={floorGeometry} position-y={TILE_LIFT} receiveShadow>
-          <meshStandardMaterial {...pbrProps(floorMap)} map={floorMap} roughness={1} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+        <mesh geometry={floorGeometry} receiveShadow>
+          <meshStandardMaterial
+            key={pbrKey(floorMap)}
+            {...pbrProps(floorMap)}
+            map={floorMap}
+            roughness={1}
+            {...INTERIOR_DEPTH_BIAS}
+          />
         </mesh>
       )}
       {wallGeometry && (
         <mesh geometry={wallGeometry} receiveShadow>
-          <meshStandardMaterial {...pbrProps(wallMap)} map={wallMap} roughness={1} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
+          <meshStandardMaterial
+            key={pbrKey(wallMap)}
+            {...pbrProps(wallMap)}
+            map={wallMap}
+            roughness={1}
+            {...INTERIOR_DEPTH_BIAS}
+          />
         </mesh>
       )}
     </group>
@@ -536,7 +577,6 @@ function BathTileMeshes({ surfaces, floorKind, wallKind }: { surfaces: BathSurfa
 }
 function CounterModel({ counter: v, palette }: { counter: Counter; palette: ScenePalette }) {
   const s = useConfigurator(),
-    map = useMaterial(v.material === "pino" ? "pisoPino" : "drywall"),
     drag = useObjectDrag(
       v.id,
       v.x,
@@ -547,62 +587,15 @@ function CounterModel({ counter: v, palette }: { counter: Counter; palette: Scen
     ),
     p = drag.preview ?? v,
     selected = s.selectedId === v.id;
-  const [rotPreview, setRotPreview] = useState<number | null>(null);
+  const [rotPreview, setRotPreview] = useState<number | null>(null),
+    rotation = rotPreview ?? v.rotation,
+    walls = useMemo(() => designWalls(s.config, v.floor), [s.config, v.floor]),
+    alReves = mesadaAlReves({ ...v, x: p.x, z: p.z, rotation }, walls);
   return (
-    <group position={[p.x, 0, p.z]} rotation-y={-(rotPreview ?? v.rotation)} {...drag.handlers}>
-      <Box
-        size={[v.length, v.height - 0.06, v.depth]}
-        position={[0, (v.height - 0.06) / 2, 0]}
-        map={map}
-      />
-      <Box
-        size={[v.length + 0.02, 0.06, v.depth + 0.02]}
-        position={[0, v.height - 0.03, 0]}
-        map={map}
-      />
-      {v.kind === "bano" && (
-        <group position={[0, v.height, 0]}>
-          <mesh position={[0, 0.06, 0]} castShadow>
-            <cylinderGeometry args={[Math.min(0.2, v.depth * 0.4), Math.min(0.16, v.depth * 0.32), 0.12, 24]} />
-            <meshStandardMaterial color={palette.light} roughness={0.25} />
-          </mesh>
-          <mesh position={[0, 0.2, -v.depth / 2 + 0.06]}>
-            <cylinderGeometry args={[0.015, 0.015, 0.28, 8]} />
-            <meshStandardMaterial color={palette.trim} metalness={0.8} roughness={0.3} />
-          </mesh>
-        </group>
-      )}
-      {v.kind === "cocina" && (
-        <group position={[Math.min(v.length * 0.25, v.length / 2 - 0.35), v.height, 0]}>
-          <mesh position={[0, -0.005, 0.03]}>
-            <boxGeometry args={[0.5, 0.012, Math.min(0.4, v.depth * 0.7)]} />
-            <meshStandardMaterial color={palette.trim} metalness={0.85} roughness={0.25} />
-          </mesh>
-          <mesh position={[0, 0.0, 0.03]}>
-            <boxGeometry args={[0.44, 0.014, Math.min(0.34, v.depth * 0.6)]} />
-            <meshStandardMaterial color={palette.light} metalness={0.6} roughness={0.35} />
-          </mesh>
-          <mesh position={[0, 0.15, -v.depth / 2 + 0.07]} castShadow>
-            <cylinderGeometry args={[0.018, 0.022, 0.3, 10]} />
-            <meshStandardMaterial color={palette.trim} metalness={0.9} roughness={0.2} />
-          </mesh>
-          <mesh position={[0, 0.3, -v.depth / 2 + 0.15]} rotation-x={Math.PI / 2}>
-            <cylinderGeometry args={[0.014, 0.014, 0.17, 10]} />
-            <meshStandardMaterial color={palette.trim} metalness={0.9} roughness={0.2} />
-          </mesh>
-          <mesh position={[0, 0.27, -v.depth / 2 + 0.23]}>
-            <cylinderGeometry args={[0.014, 0.014, 0.07, 10]} />
-            <meshStandardMaterial color={palette.trim} metalness={0.9} roughness={0.2} />
-          </mesh>
-        </group>
-      )}
-      {v.shape === "L" && (
-        <Box
-          size={[v.depth, v.height, v.length * 0.65]}
-          position={[-v.length / 2 + v.depth / 2, v.height / 2, v.length * 0.325 + v.depth / 2]}
-          map={map}
-        />
-      )}{" "}
+    <group position={[p.x, 0, p.z]} rotation-y={-rotation} {...drag.handlers}>
+      <group rotation-y={alReves ? Math.PI : 0}>
+        <MesadaModelo counter={v} />
+      </group>
       {selected && (
         <group>
         <mesh position={[0, v.height + 0.02, 0]}>
@@ -618,52 +611,14 @@ function CounterModel({ counter: v, palette }: { counter: Counter; palette: Scen
 }
 function FixtureModel({ fixture: v, palette }: { fixture: Fixture; palette: ScenePalette }) {
   const s = useConfigurator(),
-    map = useMaterial("pisoPino"),
     drag = useObjectDrag(v.id, v.x, v.z, floorBase(s.config) + v.floor * FLOOR_STEP, (p) => s.editFixture(v.id, p), v.locked),
     p = drag.preview ?? v,
     size = FIXTURE_SIZES[v.kind],
-    selected = s.selectedId === v.id,
-    ceramic = palette.light;
+    selected = s.selectedId === v.id;
   const [rotPreview, setRotPreview] = useState<number | null>(null);
   return (
     <group position={[p.x, 0, p.z]} rotation-y={-(rotPreview ?? v.rotation)} {...drag.handlers}>
-      {v.kind === "wc" && (
-        <>
-          <Box size={[0.38, 0.32, 0.18]} position={[0, 0.62, -0.26]} color={ceramic} />
-          <mesh position={[0, 0.2, 0.06]} castShadow>
-            <cylinderGeometry args={[0.18, 0.13, 0.4, 20]} />
-            <meshStandardMaterial color={ceramic} roughness={0.25} />
-          </mesh>
-          <Box size={[0.38, 0.03, 0.44]} position={[0, 0.415, 0.05]} color={ceramic} />
-        </>
-      )}
-      {v.kind === "ducha" && (
-        <>
-          <Box size={[0.9, 0.06, 0.9]} position={[0, 0.03, 0]} color={ceramic} />
-          <mesh position={[0.43, 1.05, 0]}>
-            <boxGeometry args={[0.02, 1.95, 0.9]} />
-            <meshStandardMaterial color={palette.glass} transparent opacity={0.35} roughness={0.05} />
-          </mesh>
-          <mesh position={[0, 1.05, 0.44]}>
-            <boxGeometry args={[0.5, 1.95, 0.02]} />
-            <meshStandardMaterial color={palette.glass} transparent opacity={0.35} roughness={0.05} />
-          </mesh>
-          <mesh position={[0, 2.05, -0.38]}>
-            <cylinderGeometry args={[0.1, 0.1, 0.02, 20]} />
-            <meshStandardMaterial color={palette.trim} metalness={0.8} roughness={0.3} />
-          </mesh>
-        </>
-      )}
-      {v.kind === "cama" && (
-        <>
-          <Box size={[1.5, 0.3, 2.0]} position={[0, 0.15, 0]} map={map} />
-          <Box size={[1.4, 0.22, 1.9]} position={[0, 0.41, 0.02]} color={palette.light} />
-          <Box size={[1.42, 0.06, 1.25]} position={[0, 0.54, 0.35]} color={palette.fabric} />
-          <Box size={[0.55, 0.12, 0.35]} position={[-0.35, 0.58, -0.7]} color={palette.light} />
-          <Box size={[0.55, 0.12, 0.35]} position={[0.35, 0.58, -0.7]} color={palette.light} />
-          <Box size={[1.5, 0.9, 0.06]} position={[0, 0.45, -0.98]} map={map} />
-        </>
-      )}
+      <ArtefactoModelo kind={v.kind} palette={palette} />
       {selected && (
         <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2}>
           <planeGeometry args={[size.width + 0.1, size.depth + 0.1]} />
@@ -732,58 +687,17 @@ function StairModel({
   const invalid=(drag.preview||rotPreview!==null)&&!s.exterior?validateStair({...s,rotation,...drag.preview},c.contour,c.walls[s.floor+1]??[],FLOOR_STEP):null;
   const pose=s.exterior?exteriorStairPose(s,c.contour,height):null;
   const exteriorStart=pose?{x:pose.x+(p.x-x),z:pose.z+(p.z-z)}:p;
-  const boxes = useMemo(
-    () =>
-      g.steps.map((t) => ({
-        size: [s.width, s.closed ? g.rise : 0.05, t.depth] as Vec3,
-        pos: [t.x, t.y - (s.closed ? g.rise : 0.05) / 2, t.z] as Vec3,
-      })),
-    [s.width, s.closed, g.count, g.rise, g.tread],
-  );
   return (
-    <group position={[exteriorStart.x, 0, exteriorStart.z]} rotation-y={pose?.rotation??-rotation} {...drag.handlers}>
+    // La escalinata entra en el vano de la puerta: va 3 mm sobre el umbral, porque a la misma altura las dos caras titilarían.
+    <group position={[exteriorStart.x, s.exterior ? 0.003 : 0, exteriorStart.z]} rotation-y={pose?.rotation??-rotation} {...drag.handlers}>
       {drag.preview&&<mesh position={[0,0.035,0]}><boxGeometry args={[s.width*2,0.04,g.first*g.tread+s.width]} /><meshBasicMaterial color={invalid?palette.invalid:palette.accent} transparent opacity={0.3}/></mesh>}
-      {g.steps.map((t, i) => (
-        <group key={i} position={[t.x, t.y, t.z]} rotation-y={-t.rotation}>
-          <Box
-            size={[t.width, s.closed ? g.rise : 0.05, t.depth]}
-            position={[0, -(s.closed ? g.rise : 0.05) / 2, 0]}
-            map={map}
-          />
-          {s.rail && (
-            <>
-              {[-1, 1].map((side) => (
-                <Box
-                  key={side}
-                  size={[0.035, 1, 0.035]}
-                  position={[(side * t.width) / 2, 0.5, 0]}
-                  map={map}
-                />
-              ))}
-            </>
-          )}
-        </group>
-      ))}
-      {s.type==='caracol'&&<Box size={[0.12,g.count*g.rise+1,0.12]} position={[0,(g.count*g.rise+1)/2,0]} map={map}/>}
-      {g.steps.slice(0,-1).map((t,i)=>{const next=g.steps[i+1];if(!next||Math.abs(t.rotation-next.rotation)>0.1)return null;const run=distance({x:t.x,z:t.z},{x:next.x,z:next.z}),rise=next.y-t.y;return <group key={`stringer-${i}`} position={[(t.x+next.x)/2,(t.y+next.y)/2,(t.z+next.z)/2]} rotation-y={-t.rotation}>{[-1,1].map(side=><group key={side} position-x={side*s.width/2}><Box size={[0.05,0.15,Math.hypot(run,rise)+0.08]} position={[0,-0.12,0]} rotation={[-Math.atan2(rise,run),0,0]} map={map}/>{s.rail&&<Box size={[0.05,0.05,Math.hypot(run,rise)+0.08]} position={[0,1,0]} rotation={[-Math.atan2(rise,run),0,0]} map={map}/>}</group>)}</group>;})}
-      {s.type === "caracol" && s.rail && g.steps.slice(0, -1).map((t, i) => {
-        const n = g.steps[i + 1];
-        if (!n) return null;
-        const a = { x: t.x * 2, z: t.z * 2 }, b = { x: n.x * 2, z: n.z * 2 }, run = distance(a, b), rise = n.y - t.y;
-        return <group key={`spiral-rail-${i}`} position={[(a.x + b.x) / 2, (t.y + n.y) / 2 + 1, (a.z + b.z) / 2]} rotation-y={Math.atan2(b.x - a.x, b.z - a.z)}><Box size={[0.05, 0.05, Math.hypot(run, rise) + 0.04]} position={[0, 0, 0]} rotation={[-Math.atan2(rise, run), 0, 0]} map={map} /></group>;
-      })}
-      {s.type !== "recta" && s.type !== "caracol" && (
-        <Box
-          size={[s.type === "U" ? s.width * 2 : s.width, 0.08, s.width]}
-          position={[
-            (s.reverse ? -1 : 1) * (s.type === "U" ? s.width / 2 : 0),
-            g.first * g.rise,
-            (s.reverse ? -1 : 1) * (g.first * g.tread + s.width / 2),
-          ]}
-          map={map}
-        />
-      )}
-
+      <EscaleraModelo
+        stair={s}
+        g={g}
+        piso={map}
+        madera={systemOf(c.finish) !== "tradicional"}
+        palette={palette}
+      />
       {store.selectedId === s.id && (
         <mesh position={[0, 0.02, 0]}>
           <sphereGeometry args={[0.12, 12, 8]} />
@@ -813,64 +727,63 @@ function StairRotateHandle({rotation,invalid,onPreview,onCommit,label="Rotar esc
  * Baranda del hueco de la escalera en la planta de arriba. Rodea todo el hueco menos el carril por donde se llega a la planta
  * (el último escalón): en una escalera en U el otro carril del mismo borde es el arranque, o sea un vacío, y también lleva baranda.
  */
-function HoleRail({ ring, map, stair }: { ring: Point[]; map: THREE.Texture; stair?:Stair | undefined }) {
+function HoleRail({
+  ring,
+  stair,
+  madera,
+  palette,
+}: {
+  ring: Point[];
+  stair?: Stair | undefined;
+  madera: boolean;
+  palette: ScenePalette;
+}) {
   const g=stair?stairGeometry(stair,FLOOR_STEP):null,last=g?.steps.at(-1);
   const local=last&&stair?{x:stair.x+last.x*Math.cos(stair.rotation)-last.z*Math.sin(stair.rotation),z:stair.z+last.x*Math.sin(stair.rotation)+last.z*Math.cos(stair.rotation)}:null;
   const arrival=local?ring.map((a,i)=>({i,d:distance(project(local,a,ring[(i+1)%ring.length]??a).point,local)})).sort((a,b)=>a.d-b.d)[0]?.i:-1;
   const lane=(stair?.width??0.9)/2;
-  return (
-    <group>
-      {ring.map((a, i) => {
-        const b = ring[(i+1)%ring.length];
-        if (!b) return null;
-        const len = distance(a, b);
-        // Tramos de este borde que llevan baranda (desde `a`, en metros).
-        let pieces: [number, number][] = [[0, len]];
-        if (i === arrival && local) {
-          const at = distance(a, project(local, a, b).point),
-            lo = Math.max(0, at - lane - 0.02),
-            hi = Math.min(len, at + lane + 0.02);
-          pieces = [];
-          if (lo > 0.1) pieces.push([0, lo]);
-          if (len - hi > 0.1) pieces.push([hi, len]);
-        }
-        const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
-        return pieces.map(([t0, t1]) => {
-          const mid = (t0 + t1) / 2, l = t1 - t0;
-          return (
-            <group
-              key={`${i}-${t0}`}
-              position={[a.x + ux * mid, 0, a.z + uz * mid]}
-              rotation-y={-Math.atan2(b.z - a.z, b.x - a.x)}
-            >
-              <Box size={[l, 0.06, 0.06]} position={[0, 1, 0]} map={map} />
-              {[-1, 1].map((side) => (
-                <Box
-                  key={side}
-                  size={[0.05, 1, 0.05]}
-                  position={[(side * l) / 2, 0.5, 0]}
-                  map={map}
-                />
-              ))}
-            </group>
-          );
-        });
-      })}
-    </group>
-  );
+  const tramos = ring.flatMap((a, i): [Point, Point][] => {
+    const b = ring[(i + 1) % ring.length];
+    if (!b) return [];
+    const len = distance(a, b);
+    // Partes de este borde que llevan baranda (desde `a`, en metros).
+    let pieces: [number, number][] = [[0, len]];
+    if (i === arrival && local) {
+      const at = distance(a, project(local, a, b).point),
+        lo = Math.max(0, at - lane - 0.02),
+        hi = Math.min(len, at + lane + 0.02);
+      pieces = [];
+      if (lo > 0.1) pieces.push([0, lo]);
+      if (len - hi > 0.1) pieces.push([hi, len]);
+    }
+    const at = (t: number): Point => ({
+      x: a.x + ((b.x - a.x) * t) / len,
+      z: a.z + ((b.z - a.z) * t) / len,
+    });
+    return pieces.map(([t0, t1]) => [at(t0), at(t1)]);
+  });
+  // La planta se vuelve a calcular en cada cuadro: las piezas solo se rearman si cambió algún tramo.
+  const clave = tramos
+    .flat()
+    .map((p) => `${p.x.toFixed(3)},${p.z.toFixed(3)}`)
+    .join(" ");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `clave` resume los tramos
+  const fijos = useMemo(() => tramos, [clave]);
+  return <BarandaModelo tramos={fijos} madera={madera} palette={palette} />;
 }
-function Roof({ c }: { c: HouseConfig }) {
-  // Todos los techos livianos son de chapa galvanizada trapezoidal; la Clásica de construcción tradicional lleva losa con membrana.
-  const losa = c.finish === "clasica";
-  const map = useMaterial(losa ? "membrana" : "chapaTrapezoidal"),
+/** Techo de chapa galvanizada trapezoidal de las casas livianas. */
+function Roof({ c, shape }: { c: HouseConfig; shape: RoofShape }) {
+  const map = useMaterial("chapaGalvanizada"),
     siding = useMaterial(FINISH_MATERIALS[c.finish].siding),
     looks = usePaintLooks(c.paint, c.finish);
-  const geo = useMemo(() => buildRoofGeometry(c), [c.contour, c.roofType, c.roofPitch, c.roofDirection, c.overhang, c.finish]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- solo depende de la forma del techo, como la chapa
-  const trim = useMemo(() => buildRoofTrim(c), [c.contour, c.roofType, c.roofPitch, c.roofDirection, c.overhang, c.finish]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` cambia justo cuando cambia lo que define al techo
+  const geo = useMemo(() => buildRoofGeometry(c, shape), [shape]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- igual que la chapa
+  const trim = useMemo(() => buildRoofTrim(c, shape), [shape]);
   useEffect(
     () => () => {
       geo.g.dispose();
+      geo.flat.dispose();
       geo.ends.dispose();
     },
     [geo],
@@ -880,26 +793,40 @@ function Roof({ c }: { c: HouseConfig }) {
       trim.fascia.dispose();
       trim.soffit.dispose();
       trim.ridge.dispose();
+      trim.flashing.dispose();
     },
     [trim],
   );
   return (
     <group position-y={floorBase(c) + (c.floors - 1) * FLOOR_STEP + TOP_WALL_HEIGHT}>
-      <mesh geometry={geo.g} castShadow receiveShadow>
-        <meshStandardMaterial {...pbrProps(map)} map={map} {...(losa ? { metalness: 0, roughness: 1 } : CHAPA_LOOK)} side={THREE.DoubleSide} />
-      </mesh>
+      <RoofSheet
+        sheet={geo.g}
+        flat={geo.flat}
+        map={map}
+        across={shape.direction === "x" ? "z" : "x"}
+      />
       <mesh geometry={geo.ends} receiveShadow>
-        <meshStandardMaterial {...pbrProps(siding)} map={siding} side={THREE.DoubleSide} {...(looks.exterior ? lookProps(looks.exterior) : SIDING_LOOK)} />
+        <meshStandardMaterial
+          key={pbrKey(siding)}
+          {...pbrSinLampara(siding)}
+          map={siding}
+          side={THREE.DoubleSide}
+          {...exteriorProps(looks.exterior)}
+        />
       </mesh>
-      {/* Cenefa y cielorraso del alero (madera pintada) y cumbrera de chapa lisa. */}
+      {/* Cenefa y cielorraso del alero (madera pintada); cumbrera y babetas de chapa lisa, que solo se ven de afuera: dibujar también
+          el revés dejaba, de lejos, rayitas oscuras en los cantos. */}
       <mesh geometry={trim.fascia} castShadow receiveShadow>
-        <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} />
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} {...SIN_LAMPARA} />
       </mesh>
       <mesh geometry={trim.soffit} receiveShadow>
-        <meshStandardMaterial color={TRIM_COLOR} roughness={0.7} />
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.7} {...SIN_LAMPARA} />
       </mesh>
       <mesh geometry={trim.ridge} castShadow receiveShadow>
-        <meshStandardMaterial {...RIDGE_LOOK} />
+        <meshStandardMaterial {...ZINGUERIA_LOOK} shadowSide={THREE.DoubleSide} {...SIN_LAMPARA} />
+      </mesh>
+      <mesh geometry={trim.flashing} castShadow receiveShadow>
+        <meshStandardMaterial {...ZINGUERIA_LOOK} shadowSide={THREE.DoubleSide} {...SIN_LAMPARA} />
       </mesh>
     </group>
   );
@@ -909,7 +836,7 @@ function Roof({ c }: { c: HouseConfig }) {
  * puerta (`floorBase`). Solo existe en la escena cuando está activado, así que no carga texturas de más.
  */
 function DeckScene({ c, cut }: { c: HouseConfig; cut: boolean }) {
-  const woodMap = useMaterial("pisoPino"),
+  const woodMap = useMaterial("tablaPino"),
     door = c.openings.find((o) => o.floor === 0 && o.wall === DECK_WALL && OPENINGS_CATALOG[o.type].door),
     doorOffset = door ? door.offset : null,
     thickness = exteriorThickness(c.finish),
@@ -942,6 +869,7 @@ function ParrilleroScene({ c }: { c: HouseConfig }) {
     { side, finish, sink } = c.parrillero,
     setParrillero = useConfigurator((st) => st.setParrillero),
     selected = useConfigurator((st) => st.selectedId === "parrillero"),
+    utileria = useEntorno((st) => st.utileriaParrillero),
     [rotPreview, setRotPreview] = useState<number | null>(null),
     // Dónde está (marco de la fachada) y dónde nace; la diferencia es lo que se guarda en el diseño (dx, dz).
     rects = useMemo(() => (frame ? parrilleroRects(side, frame.length, pose) : null), [frame, side, pose]),
@@ -973,6 +901,7 @@ function ParrilleroScene({ c }: { c: HouseConfig }) {
           invalid={!status.ok}
           selected={selected}
           lift={relation.lift}
+          utileria={utileria}
           handlers={drag.handlers}
         />
       </group>
@@ -999,7 +928,7 @@ function ParrilleroScene({ c }: { c: HouseConfig }) {
 function TradEnvelope({ c }: { c: HouseConfig }) {
   const concrete = useMaterial("hormigon"),
     plaster = useMaterial(FINISH_MATERIALS[c.finish].siding),
-    roof = useMaterial(c.finish === "clasica" ? "membrana" : "chapaTrapezoidal"),
+    roof = useMaterial(c.finish === "clasica" ? "membrana" : "chapaGalvanizada"),
     looks = usePaintLooks(c.paint, c.finish);
   return <TraditionalEnvelope c={c} maps={{ concrete, plaster, roof }} plasterLook={looks.exterior} />;
 }
@@ -1022,7 +951,7 @@ function Baseboards({ c, floor }: { c: HouseConfig; floor: number }) {
  * Lo que hay adentro de la casa (piso, cielorraso, escaleras, barandas, mesadas, artefactos) se dibuja con un pequeño desplazamiento
  * de profundidad. Sin él, mirado desde afuera con la cámara alineada con una cara fina o de canto (el escalón, el piso a la altura de
  * la cámara), el suavizado de bordes de algunas placas la deja asomar como una raya fina a través de la pared exterior
- * (ver `applyInteriorBias`). Las paredes exteriores, el techo y la cerámica de los baños no entran acá.
+ * (ver `applyInteriorBias`). Las paredes exteriores y el techo no entran acá.
  */
 function InteriorBias({ children }: { children: ReactNode }) {
   const ref = useRef<THREE.Group>(null);
@@ -1066,7 +995,14 @@ export function House({
     doorMap = useMaterial("machimbre"),
     cut = view === "interior" || view === "corte" || view === "planta",
     drawn = floorsToDraw(cut, activeFloor, c.floors),
-    topDrawn = drawn[drawn.length - 1]?.floor ?? 0;
+    topDrawn = drawn[drawn.length - 1]?.floor ?? 0,
+    woodframe = systemOf(c.finish) !== "tradicional",
+    // Una sola forma de techo para la chapa, sus remates y los esquineros de la última planta.
+    roof = useMemo(
+      () => (cut || !woodframe ? null : woodframeRoof(c)),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- solo lo que define la forma del techo
+      [cut, woodframe, c.contour, c.roofType, c.roofPitch, c.roofDirection, c.overhang, c.finish],
+    );
   return (
     <group position={[c.position.x, 0, c.position.z]} rotation-y={-c.rotation}>
       <Foundation c={c} />
@@ -1084,13 +1020,23 @@ export function House({
           <group key={floor} position-y={floorBase(c) + floor * FLOOR_STEP}>
             <Inert on={below}>
             <InteriorBias>
+                {/* Sobre pilotes se ve por debajo: tablas sobre tirantes (woodframe) o losa de hormigón (tradicional). */}
               <FloorSlab
                 contour={c.contour}
                 holes={incoming}
                 map={floorMap}
                 y={0}
-                thickness={GEOMETRY.slabThickness}
+                  thickness={
+                    floor > 0 || c.foundation === "platea"
+                      ? GEOMETRY.slabThickness
+                      : woodframe
+                        ? GEOMETRY.slabThickness - PILOTES.tirante.alto
+                        : 0.02
+                  }
               />
+                {floor === 0 && c.foundation !== "platea" && !woodframe && (
+                  <SlabUnderFloor contour={c.contour} />
+                )}
             </InteriorBias>
             <BathTiling c={c} floor={floor} />
             {designWalls(c, floor)
@@ -1110,6 +1056,7 @@ export function House({
                   setDragging={setDragging}
                   inert={below}
                   isTop={floor === topDrawn}
+                    roof={floor === c.floors - 1 ? roof : null}
                 />
               ))}
             <InteriorBias>
@@ -1132,7 +1079,9 @@ export function House({
             {incoming.map((r, i) => {
               const lower = sceneStairs.filter(s=>!s.exterior&&s.floor===floor-1)[i];
               const continues = lower?.type==='caracol'&&sceneStairs.some(s=>!s.exterior&&s.floor===floor&&s.type==='caracol'&&Math.abs(s.x-lower.x)<1e-3&&Math.abs(s.z-lower.z)<1e-3);
-              return continues ? null : <HoleRail key={i} ring={r} map={floorMap} stair={lower} />;
+                  return continues ? null : (
+                    <HoleRail key={i} ring={r} stair={lower} madera={woodframe} palette={palette} />
+                  );
             })}
             {!cut && (
               <FloorSlab
@@ -1172,7 +1121,8 @@ export function House({
         .map((s) => (
           <StairModel key={s.id} stair={s} c={c} map={floorMap} palette={palette} onPreview={previewStair} />
         ))}
-      {!cut && (systemOf(c.finish) === "tradicional" ? <TradEnvelope c={c} /> : <Roof c={c} />)}
+      {!cut && !woodframe && <TradEnvelope c={c} />}
+      {roof && <Roof c={c} shape={roof} />}
       <SceneEditor accent={palette.accent} trim={palette.trim} invalid={palette.invalid} />
     </group>
   );

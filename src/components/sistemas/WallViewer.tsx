@@ -4,7 +4,7 @@ import { Environment, Lightformer, OrbitControls, useCursor } from "@react-three
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import { WALL_MATERIAL_BASE, type SystemId, type WallMaterialKind } from "@/config/wallSystems";
-import { loadPBR, pbrProps } from "@/components/configurator/pbr";
+import { loadPBR, pbrKey, pbrProps } from "@/components/configurator/pbr";
 import { watchViewerContext } from "@/components/configurator/viewerLifecycle";
 import { solidFromSpec, type Solid, type SolidSpec, type Vec3 } from "@/lib/wallGeometry";
 import { buildWall, explodedBounds, type ModelLayer, type Part, type WallModel } from "@/lib/wallModel";
@@ -74,7 +74,16 @@ function WallMaterial({ kind, low, opacity, ns, emissive }: { kind: WallMaterial
   const common = { emissive: ACCENT, emissiveIntensity: emissive, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 } as const;
   if (kind === "acero") return <meshStandardMaterial color="#8c9198" metalness={0.9} roughness={0.34} {...common} />;
   if (!map) return <meshStandardMaterial key="color" color={rgb(WALL_MATERIAL_BASE[kind])} roughness={0.9} {...common} />;
-  return <meshStandardMaterial key="texture" map={map} {...pbrProps(map)} roughness={1} normalScale={[ns, ns]} {...common} />;
+  return (
+    <meshStandardMaterial
+      key={`textura-${pbrKey(map)}`}
+      map={map}
+      {...pbrProps(map)}
+      roughness={1}
+      normalScale={[ns, ns]}
+      {...common}
+    />
+  );
 }
 
 type MeshProps = {

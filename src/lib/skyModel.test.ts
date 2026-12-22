@@ -1,5 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { HOUR_DAY, HOUR_NIGHT, SKY_KEYS, formatHour, hexToRgb, isDay, lerpHex, moonDirection, rgbToHex, skyAt, sunDirection, transitionHour, wrapHour } from "./skyModel";
+import {
+  HOUR_DAY,
+  HOUR_NIGHT,
+  SKY_KEYS,
+  formatHour,
+  groundBounce,
+  hexToRgb,
+  isDay,
+  lerpHex,
+  lightBalance,
+  moonDirection,
+  rakingHour,
+  rgbToHex,
+  skyAt,
+  sunDirection,
+  transitionHour,
+  wrapHour,
+} from "./skyModel";
 
 describe("hora del día", () => {
   it("normaliza horas fuera de rango", () => {
@@ -91,5 +108,52 @@ describe("transición", () => {
   });
   it("con duración 0 es instantánea (movimiento reducido)", () => {
     expect(transitionHour(13, 23, 0, 0)).toBe(23);
+  });
+});
+
+describe("reparto de la luz", () => {
+  it("de día manda el sol; de noche queda la luz de la luna y casi nada de los reflejos", () => {
+    const dia = lightBalance(skyAt(13), true),
+      noche = lightBalance(skyAt(23), true);
+    expect(dia.sun).toBeGreaterThan(dia.ambient * 10);
+    expect(noche.sun).toBeLessThan(dia.sun / 5);
+    expect(noche.env).toBeLessThan(dia.env / 4);
+  });
+  it("cuando el sol se pone, su luz se apaga y no vuelve hasta el amanecer", () => {
+    for (const h of [19, 20, 21, 23, 1, 3, 5])
+      expect(lightBalance(skyAt(h), true).sun, `${h} h`).toBeLessThan(1);
+    for (const h of [9, 12, 15])
+      expect(lightBalance(skyAt(h), true).sun, `${h} h`).toBeGreaterThan(3);
+  });
+  it("con reflejos fijos (calidad Económica) el mediodía es igual y de noche bajan tanto como el cielo", () => {
+    expect(lightBalance(skyAt(13), false)).toEqual(lightBalance(skyAt(13), true));
+    const noche = skyAt(23);
+    expect(lightBalance(noche, false).env).toBeLessThan(lightBalance(noche, true).env * 0.1);
+    for (let h = 0; h < 24; h += 0.5)
+      expect(lightBalance(skyAt(h), false).env).toBeLessThanOrEqual(
+        lightBalance(skyAt(h), true).env + 1e-9,
+      );
+  });
+  it("el suelo devuelve luz de su color: la arena, más que el pasto, y casi nada de noche", () => {
+    const suma = (v: number[]) => v.reduce((a, b) => a + b, 0),
+      arena = groundBounce(skyAt(13), "#cabfa5"),
+      pasto = groundBounce(skyAt(13), "#4c5e2b");
+    expect(suma(arena)).toBeGreaterThan(suma(pasto) * 2);
+    expect(pasto[1]).toBeGreaterThan(pasto[2] * 2);
+    expect(suma(groundBounce(skyAt(23), "#cabfa5"))).toBeLessThan(suma(arena) / 10);
+  });
+  it("la hora del parrillero es de día y el sol le da de costado, mire hacia donde mire", () => {
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
+      const cara = { x: Math.cos(a), z: Math.sin(a) },
+        h = rakingHour(cara),
+        sol = sunDirection(h);
+      expect(h).toBeGreaterThanOrEqual(8.5);
+      expect(h).toBeLessThanOrEqual(17);
+      // Hacia el norte (z > 0), el este y el oeste el sol llega a la cara, sin dar de lleno.
+      if (cara.z > -0.3) {
+        expect(sol[0] * cara.x + sol[2] * cara.z).toBeGreaterThan(0.1);
+        expect(sol[0] * cara.x + sol[2] * cara.z).toBeLessThan(0.75);
+      }
+    }
   });
 });

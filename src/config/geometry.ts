@@ -581,8 +581,12 @@ export function offsetContour(contour:Point[],amount:number):Point[]{
     return {x:u.x+ax*t,z:u.z+az*t};
   });
 }
-/** Exact upper envelope of intersecting gable tents; seam heights are shared. */
-export function roofFaces(contour: Point[], direction: 'x'|'z', slope: number, overhang=0): RoofFace[] {
+/** Planos de cada «carpa» a dos aguas: una por cada rectángulo máximo que entra en la planta. El techo es la envolvente superior de todas. */
+export function roofTents(
+  contour: Point[],
+  direction: "x" | "z",
+  slope: number,
+): [RoofPlane, RoofPlane][] {
   const xs=[...new Set(contour.map(p=>p.x))].sort((a,b)=>a-b),zs=[...new Set(contour.map(p=>p.z))].sort((a,b)=>a-b);
   const rectangles: Point[][]=[];
   const polygon=[contour.map(p=>[p.x,p.z] as [number,number])];
@@ -592,10 +596,27 @@ export function roofFaces(contour: Point[], direction: 'x'|'z', slope: number, o
     if(!polygonClipping.difference([r.map(p=>[p.x,p.z] as [number,number])],polygon).length)rectangles.push(r);
   }
   const maximal=rectangles.filter(r=>!rectangles.some(q=>q!==r&&polygonArea(q)>polygonArea(r)+1e-7&&r.every(p=>inside(p,q))));
-  const tents=maximal.map(r=>{
-    const b=bounds(r),axis=direction;
-    return axis==='x'?[{x:slope,z:0,c:-b.minX*slope},{x:-slope,z:0,c:b.maxX*slope}]:[{x:0,z:slope,c:-b.minZ*slope},{x:0,z:-slope,c:b.maxZ*slope}];
+  return maximal.map((r): [RoofPlane, RoofPlane] => {
+    const b = bounds(r);
+    return direction === "x"
+      ? [
+          { x: slope, z: 0, c: -b.minX * slope },
+          { x: -slope, z: 0, c: b.maxX * slope },
+        ]
+      : [
+          { x: 0, z: slope, c: -b.minZ * slope },
+          { x: 0, z: -slope, c: b.maxZ * slope },
+        ];
   });
+}
+/** Exact upper envelope of intersecting gable tents; seam heights are shared. */
+export function roofFaces(
+  contour: Point[],
+  direction: "x" | "z",
+  slope: number,
+  overhang = 0,
+): RoofFace[] {
+  const tents = roofTents(contour, direction, slope);
   const planes=tents.flat(),lines:RoofPlane[]=[];
   for(let i=0;i<planes.length;i++)for(let j=i+1;j<planes.length;j++){const a=planes[i],b=planes[j];if(!a||!b)continue;const line={x:a.x-b.x,z:a.z-b.z,c:a.c-b.c};if(Math.hypot(line.x,line.z)>1e-8)lines.push(line);}
   // Convex clipping avoids topology instability at nearly coincident valley vertices.

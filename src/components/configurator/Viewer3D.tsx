@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, OrbitControls, OrthographicCamera } from "@react-three/drei";
+import { OrbitControls, OrthographicCamera } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import {
@@ -9,6 +9,7 @@ import {
   Undo2,
   Redo2,
   Eye,
+  Footprints,
   Layers3,
   ScanLine,
   Route,
@@ -18,6 +19,7 @@ import {
   Video,
   Square,
   Loader2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import logo from "@/assets/logo-sch-construcciones.png.asset.json";
@@ -33,17 +35,25 @@ import { Ground, House, type ScenePalette } from "./House";
 import { FINISH_MATERIALS, MATERIAL_NAMES } from "@/config/materials";
 import { FINISH_NAMES } from "@/config/pricing";
 import { Atmosphere, SafeBoundary, StaticLights, TreeInteraction, Trees } from "./Entorno";
-import { Forest } from "./landscape/Landscape";
-import { terrainHeight } from "@/lib/landscape";
+import {
+  Forest,
+  prepararEntorno,
+  useEscenarioVisto,
+  useLandscapeLevel,
+} from "./landscape/Landscape";
+import { Mar } from "./landscape/Mar";
+import { PalancaPaseo, Paseo, type Palanca } from "./Paseo";
 import { PostFX, type PostApi } from "./PostFX";
-import { SkyReflections } from "./Reflections";
-import { EscenarioFotoScene } from "./EscenarioFoto";
-import { escenarioFoto, type EscenarioFoto, type EscenarioId } from "@/config/escenarios";
+import { FixedReflections, SkyReflections } from "./Reflections";
+import { SombrasAlCambiar } from "./SombrasAlCambiar";
+import { alPaisaje, colorDelRebote, escenarioDe, type EscenarioId } from "@/config/escenarios";
 import { useEffectiveFx } from "./useEffectiveFx";
 import { useHouseVolume } from "./useHouseVolume";
+import { useParrilleroSpot } from "./useParrilleroSpot";
 import { useEntorno } from "@/store/useEntorno";
 import { useRenderFx } from "@/store/useRenderFx";
-import { constrainCamera, presetPose } from "@/lib/cameraViews";
+import { FOV, constrainCamera, parrilleroPose, presetPose } from "@/lib/cameraViews";
+import { NIVEL_MAR } from "@/lib/biomas";
 import { watchViewerContext } from './viewerLifecycle';
 import { interiorCamera } from './interiorCamera';
 import { TOUR_EXTERIOR_S, TOUR_INTERIOR_S, TOUR_TAIL_MS, exteriorOrbitPose, interiorSweepPose, type CameraPose } from './tour';
@@ -59,18 +69,6 @@ import {
   type RecorderHandle,
 } from "@/lib/mediaCapture";
 
-/** Entorno fijo de siempre (dos paneles de luz). Se usa en calidad Económico y si los reflejos del cielo fallan. */
-function StaticEnvironment({ palette }: { palette: ScenePalette }) {
-  return (
-    <Suspense fallback={null}>
-      <Environment resolution={256}>
-        <Lightformer position={[0, 10, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} intensity={2} />
-        <Lightformer color={palette.sky} position={[-10, 3, 0]} rotation-y={Math.PI / 2} scale={[20, 8, 1]} intensity={1.5} />
-      </Environment>
-    </Suspense>
-  );
-}
-
 /** Si la postproducción lanza un error al dibujarse, lo registra en el estado para que la barra lo explique y el visor siga con el render simple. */
 function ReportPostFailure() {
   useEffect(() => {
@@ -79,12 +77,53 @@ function ReportPostFailure() {
   return null;
 }
 
-/** Si el escenario fotográfico falla al dibujarse, el visor vuelve al cielo dinámico y lo avisa. */
+/** Si el entorno falla al dibujarse, el visor sigue con el terreno liso y lo avisa. */
 function ReportEscenarioFailure({ id }: { id: EscenarioId }) {
   useEffect(() => {
     useEntorno.getState().escenarioFailed(id);
   }, [id]);
   return null;
+}
+
+/** Cuánto tarda el velo que tapa el cambio de un entorno a otro (ms). */
+const VELO_MS = 240;
+/**
+ * Prepara el entorno que eligió la persona mientras sigue a la vista el anterior y hace el cambio detrás de un velo corto.
+ * Devuelve si el velo está puesto.
+ */
+function useCambioDeEntorno(): boolean {
+  const id = useEntorno((s) => s.escenario),
+    loading = useEntorno((s) => s.escenarioLoading),
+    lote = useConfigurator((s) => (s.config.ground === "arena" ? "arena" : "pasto")),
+    level = useLandscapeLevel(),
+    [velo, setVelo] = useState(false);
+  useEffect(() => {
+    if (!loading) return;
+    let sigue = true;
+    const espera = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    void (async () => {
+      try {
+        await prepararEntorno(id, level, lote, () => sigue);
+        if (!sigue) return;
+        setVelo(true);
+        await espera(VELO_MS);
+        if (sigue) useEntorno.getState().escenarioReady(id);
+      } catch (error) {
+        console.warn(`[entorno] No se pudo preparar el entorno ${id}.`, error);
+        if (sigue) useEntorno.getState().escenarioFailed(id);
+      }
+    })();
+    return () => {
+      sigue = false;
+    };
+  }, [id, loading, level, lote]);
+  // El velo se levanta cuando el entorno nuevo ya se dibujó.
+  useEffect(() => {
+    if (loading || !velo) return;
+    const timer = setTimeout(() => setVelo(false), 160);
+    return () => clearTimeout(timer);
+  }, [loading, velo]);
+  return velo;
 }
 
 function resolvePalette(): ScenePalette {
@@ -112,19 +151,23 @@ function resolvePalette(): ScenePalette {
 }
 /** Movimiento de cámara pedido con el teclado: giro e inclinación (rad) y factor de distancia. */
 export type CameraNudge = (turn: number, tilt: number, zoom: number) => void;
-/** Distancia máxima de la cámara: con el paisaje, sin salir del claro y sus alrededores (así no se ve el borde del bosque). */
-const MAX_DISTANCE = { landscape: 78, plain: 120 } as const;
+/** Distancia máxima de la cámara sobre el terreno liso (cada entorno tiene la suya, ver `Escenario.camara`). */
+const MAX_DISTANCE = 120;
 /** Altura mínima sobre el terreno fuera del lote (m). */
 const TERRAIN_CLEARANCE = 1.4;
 function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetKey: number; dragging: boolean; onCamera:(camera:THREE.Camera)=>void; onControls:(controls:OrbitControlsImpl|null)=>void; nudge: { current: CameraNudge | null } }) {
-  const landscape = useEntorno((s) => s.landscape && s.escenario === "dinamico");
+  const landscape = useEntorno((s) => s.landscape);
+  const { escenario, bioma, giro } = useEscenarioVisto();
   const c = useConfigurator((s) => s.config),
     view = useConfigurator((s) => s.view),
     floor = useConfigurator((s) => s.activeFloor),
     under = useConfigurator((s) => s.underHouse);
   const { camera, invalidate, size } = useThree(),
     controls = useRef<OrbitControlsImpl>(null);
+  const paseo = useEntorno((s) => s.paseo),
+    antesDelPaseo = useRef<CameraPose | null>(null);
   const house = useHouseVolume(),
+    parrillero = useParrilleroSpot(),
     presetN = useEntorno((s) => s.preset.n);
   useEffect(()=>onCamera(camera),[camera,onCamera]);
   useEffect(() => { onControls(controls.current); return () => onControls(null); }, [view, onControls]);
@@ -135,11 +178,42 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     tour: false,
     elapsed: 0,
     reduced: false,
+    /** Recuperando el ángulo de la cámara después del paseo. */
+    volver: false,
     /** Segundos del barrido interior (-1 = inactivo) y vista general de la que parte. */
     sweepT: -1,
     sweepNext: false,
     base: { position: [0, 0, 0], target: [0, 0, 0] } as CameraPose,
   });
+  // Al salir a caminar se guarda la vista; al volver, la cámara regresa a ella (o va a la vista que se haya pedido, más abajo).
+  useEffect(() => {
+    const g = goal.current,
+      ctrl = controls.current;
+    if (paseo) {
+      if (ctrl)
+        antesDelPaseo.current = {
+          position: camera.position.toArray(),
+          target: ctrl.target.toArray(),
+        };
+      g.moving = g.tour = g.sweepNext = false;
+      g.sweepT = -1;
+      return;
+    }
+    const antes = antesDelPaseo.current;
+    antesDelPaseo.current = null;
+    if (!antes) return;
+    g.volver = true;
+    if (!ctrl || view !== "exterior") return;
+    ctrl.target
+      .copy(camera.position)
+      .add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6));
+    g.position.fromArray(antes.position);
+    g.target.fromArray(antes.target);
+    g.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    g.moving = true;
+    invalidate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al empezar y al terminar el paseo
+  }, [paseo]);
   useEffect(() => {
     const { width, depth } = houseDimensions(c),
       h = FLOOR_BASE + c.floors * FLOOR_STEP,
@@ -205,7 +279,12 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     const { preset, trees } = useEntorno.getState();
     if (!preset.id || presetN === 0) return;
     const g = goal.current,
-      pose = presetPose(preset.id, house, size.width / Math.max(1, size.height), trees);
+      aspect = size.width / Math.max(1, size.height),
+      pose =
+        preset.id === "parrillero"
+          ? parrillero && parrilleroPose(parrillero, house, aspect)
+          : presetPose(preset.id, house, aspect, trees);
+    if (!pose) return;
     g.position.fromArray(pose.position);
     g.target.fromArray(pose.target);
     g.tour = false;
@@ -219,8 +298,17 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
   useFrame((_, raw) => {
     const g = goal.current,
       ctrl = controls.current;
-    if (!ctrl) return;
+    // Caminando, la cámara es del paseo.
+    if (!ctrl || paseo) return;
     const dt = Math.min(raw, 0.05);
+    if (g.volver && camera instanceof THREE.PerspectiveCamera) {
+      // el paseo usa un ángulo más abierto: se cierra junto con la vuelta de la cámara
+      const falta = FOV - camera.fov;
+      g.volver = !g.reduced && Math.abs(falta) > 0.05;
+      camera.fov = g.volver ? camera.fov + falta * (1 - Math.exp(-8 * dt)) : FOV;
+      camera.updateProjectionMatrix();
+      invalidate();
+    }
     if (g.tour) {
       g.elapsed += raw;
       const { width, depth } = houseDimensions(c),
@@ -269,9 +357,11 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
       }
       // Con el paisaje, fuera del lote el terreno sube: la cámara queda siempre por encima de las lomas.
       if (landscape && view !== "interior") {
-        const ground = terrainHeight(camera.position.x, camera.position.z);
-        const minY = ground + TERRAIN_CLEARANCE * Math.min(1, ground);
-        if (ground > 0 && camera.position.y < minY) {
+        const at = alPaisaje(camera.position.x, camera.position.z, giro);
+        // (en la costa el terreno también baja: sobre el agua, la cámara queda por encima de las olas)
+        const ground = Math.max(bioma.height(at.x, at.z), escenario.mar ? NIVEL_MAR : 0);
+        const minY = ground + TERRAIN_CLEARANCE * Math.min(1, Math.abs(ground));
+        if (ground !== 0 && camera.position.y < minY) {
           camera.position.y = minY;
           invalidate();
         }
@@ -308,11 +398,11 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     <OrbitControls
       ref={controls}
       makeDefault
-      enabled={!dragging}
+      enabled={!dragging && !paseo}
       enableDamping
       dampingFactor={0.09}
       minDistance={interior ? 0.3 : 3}
-      maxDistance={landscape ? MAX_DISTANCE.landscape : MAX_DISTANCE.plain}
+      maxDistance={landscape ? escenario.camara.lejos : MAX_DISTANCE}
       enableZoom
       maxPolarAngle={under ? Math.PI * 0.51 : Math.PI * 0.48}
       enablePan
@@ -341,9 +431,28 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
   const movingTree = useEntorno((st) => st.movingTree);
   const landscape = useEntorno((st) => st.landscape);
   const nudge = useRef<CameraNudge | null>(null);
+  const paseo = useEntorno((st) => st.paseo),
+    setPaseo = useEntorno((st) => st.setPaseo),
+    palanca = useRef<Palanca>({ x: 0, y: 0 }),
+    [tactil, setTactil] = useState(false),
+    // En pantallas chicas la ayuda del paseo se va con los primeros pasos, para no tapar la vista.
+    [ayuda, setAyuda] = useState(true);
+  // Al empezar a caminar, el visor queda a la vista y con el foco (las teclas valen enseguida).
+  useEffect(() => {
+    if (!paseo) return;
+    setAyuda(true);
+    setTactil(window.matchMedia("(pointer: coarse)").matches);
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    holder.current?.scrollIntoView({ block: "nearest", behavior: suave ? "smooth" : "auto" });
+    holder.current?.focus({ preventScroll: true });
+  }, [paseo]);
+  // Se camina solo por afuera: cambiar de vista, mirar bajo la casa o apagar el entorno termina el paseo.
+  useEffect(() => {
+    if (paseo && (s.view !== "exterior" || s.underHouse || !landscape)) setPaseo(false);
+  }, [paseo, s.view, s.underHouse, landscape, setPaseo]);
   /** Teclado con el foco en el visor: flechas para girar e inclinar, + y − para acercar y alejar, 0 o Inicio para volver. */
   const onKeyDown = (ev: KeyboardEvent<HTMLDivElement>) => {
-    if (ev.target !== ev.currentTarget || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (paseo || ev.target !== ev.currentTarget || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const step = ev.shiftKey ? 0.4 : 0.18;
     const actions: Record<string, () => void> = {
       ArrowLeft: () => nudge.current?.(-step, 0, 1),
@@ -364,15 +473,10 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     ev.preventDefault();
     action();
   };
-  // Escenario a la vista y escenario pedido: mientras se descarga una foto nueva se sigue viendo el anterior.
-  const escenario = useEntorno((st) => st.escenario),
-    escenarioLoading = useEntorno((st) => st.escenarioLoading),
-    [shownEscenario, setShownEscenario] = useState<EscenarioId>("dinamico");
-  useEffect(() => {
-    if (!escenarioLoading) setShownEscenario(escenario);
-  }, [escenario, escenarioLoading]);
-  const shownFoto = escenarioFoto(shownEscenario),
-    fotos = [shownFoto, escenarioFoto(escenario)].filter((f, i, all): f is EscenarioFoto => !!f && all.indexOf(f) === i);
+  // Entorno a la vista (mientras se prepara uno nuevo sigue el anterior) y velo del cambio.
+  const { escenario } = useEscenarioVisto(),
+    pedido = useEntorno((st) => (st.escenarioLoading ? st.escenario : null)),
+    velo = useCambioDeEntorno();
   const fx = useEffectiveFx();
   const postOk = useRenderFx((st) => st.failed === null);
   const post = useRef<PostApi | null>(null);
@@ -547,6 +651,9 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     const timer = setTimeout(() => void stopRecord(), TOUR_TAIL_MS);
     return () => clearTimeout(timer);
   }, [recording, s.view, stopRecord]);
+  // Color del suelo que rodea a la casa: el que le devuelve la luz desde abajo.
+  const rebote = colorDelRebote(s.config.ground, landscape ? escenario.suelo : "lote");
+  const sinTecho = s.view === "interior" || s.view === "corte" || s.view === "planta";
   const views: { id: ViewId; name: string; Icon: typeof Eye }[] = [
     { id: "planta", name: "Planta", Icon: ScanLine },
     { id: "exterior", name: "Exterior", Icon: Eye },
@@ -564,11 +671,13 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
       aria-describedby="visor-3d-teclado"
       tabIndex={0}
       onKeyDown={onKeyDown}
-      onDoubleClick={() => setResetKey((v) => v + 1)}
+      onDoubleClick={() => !paseo && setResetKey((v) => v + 1)}
     >
       <p id="visor-3d-teclado" className="sr-only">
-        Arrastrá para girar, usá dos dedos o la rueda para acercar. Con el teclado, en el visor: flechas para girar e inclinar la
-        vista, más y menos para acercar y alejar, cero para volver a la vista inicial.
+        Arrastrá para girar, usá dos dedos o la rueda para acercar. Con el teclado, en el visor:
+        flechas para girar e inclinar la vista, más y menos para acercar y alejar, cero para volver
+        a la vista inicial. Con el botón Caminar recorrés el entorno a la altura de los ojos: W, A,
+        S y D para moverte, flechas izquierda y derecha para girar y Escape para terminar.
       </p>
       {palette && (
         <Canvas
@@ -597,47 +706,57 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             </div>
           }
         >
-          {!shownFoto && (
-            <>
-              <SafeBoundary label="El cielo y las luces" fallback={<StaticLights palette={palette} shadows={fx.shadows.enabled} />}>
-                <Atmosphere low={low} active={visible} shadows={fx.shadows.enabled} shadowSize={fx.shadows.size} />
-              </SafeBoundary>
-              {fx.reflections ? (
-                <SafeBoundary label="Los reflejos del cielo" fallback={<StaticEnvironment palette={palette} />}>
-                  <SkyReflections resolution={fx.profile.reflectionRes} />
-                </SafeBoundary>
-              ) : (
-                <StaticEnvironment palette={palette} />
-              )}
-            </>
-          )}
-          {/* Escenario fotográfico (luz, fondo, sol y suelo de una foto de 360°): el que se ve y, si se pidió otro, el que se descarga. */}
-          {fotos.map((foto) => (
-            <SafeBoundary key={`foto-${foto.id}`} label="El escenario fotográfico" fallback={<ReportEscenarioFailure id={foto.id} />}>
-              <EscenarioFotoScene
-                def={foto}
-                active={foto === shownFoto}
-                center={houseVol.position}
-                low={low}
-                shadows={fx.shadows.enabled}
-                shadowSize={fx.shadows.size}
+          <SafeBoundary
+            label="El cielo y las luces"
+            fallback={<StaticLights palette={palette} shadows={fx.shadows.enabled} />}
+          >
+            <Atmosphere
+              low={low}
+              active={visible}
+              shadows={fx.shadows.enabled}
+              shadowSize={fx.shadows.size}
+              skyLit={fx.reflections}
+              ground={rebote}
+            />
+          </SafeBoundary>
+          <SombrasAlCambiar />
+          {fx.reflections ? (
+            <SafeBoundary
+              label="Los reflejos del cielo"
+              fallback={<FixedReflections ground={rebote} interior={sinTecho} />}
+            >
+              <SkyReflections
+                resolution={fx.profile.reflectionRes}
+                ground={rebote}
+                interior={sinTecho}
               />
             </SafeBoundary>
-          ))}
+          ) : (
+            <FixedReflections ground={rebote} interior={sinTecho} />
+          )}
           <Suspense fallback={null}>
-            {!shownFoto && <Ground />}
+            <Ground />
             <House palette={palette} dragging={dragging} setDragging={setDragging} />
           </Suspense>
           <SafeBoundary label="La vegetación" fallback={null}>
             <Trees shadows={fx.shadows.enabled} palette={palette} />
             <TreeInteraction palette={palette} />
           </SafeBoundary>
-          {/* Paisaje alrededor del lote (bosque, arbustos y pastos): se arma cuando el navegador queda libre. */}
-          {!shownFoto && landscape && (
-            <SafeBoundary label="El paisaje" fallback={null}>
-              <Forest ground={s.config.ground === "arena" ? "arena" : "pasto"} />
+          {/* Entorno alrededor del lote (árboles, arbustos, pastos y, en la costa, el mar): se arma cuando el navegador queda libre. */}
+          {landscape && (
+            <SafeBoundary
+              key={escenario.id}
+              label="El entorno"
+              fallback={<ReportEscenarioFailure id={escenario.id} />}
+            >
+              <Forest
+                ground={s.config.ground === "arena" ? "arena" : "pasto"}
+                shadows={fx.shadows.enabled && fx.post}
+              />
+              {escenario.mar && <Mar animado={visible && !low} />}
             </SafeBoundary>
           )}
+          {paseo && <Paseo holder={holder} palanca={palanca} onAndar={() => setAyuda(false)} />}
           <CameraRig
             nudge={nudge}
             onControls={ctrl => { orbit.current = ctrl; }}
@@ -653,12 +772,17 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
           </SafeBoundary>
         </Canvas>
       )}
+      {/* Velo del cambio de entorno: tapa el instante en el que se reemplaza el paisaje. */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 bg-secondary transition-opacity duration-200 motion-reduce:transition-none ${velo ? "opacity-100" : "opacity-0"}`}
+      />
       <div className="absolute inset-x-3 top-3 flex flex-wrap gap-1.5">
         {views.map(({ id, name, Icon }) => (
           <Button
             key={id}
             variant={s.view === id ? "default" : "secondary"}
-            className="min-h-11 gap-2 px-3 text-xs"
+            className={`min-h-11 gap-2 px-3 text-xs ${paseo ? "max-sm:hidden" : ""}`}
             aria-pressed={s.view === id}
             onClick={() => s.setView(id)}
           >
@@ -666,7 +790,45 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             {name}
           </Button>
         ))}
+        {landscape && (
+          <Button
+            variant={paseo ? "default" : "secondary"}
+            className="min-h-11 gap-2 px-3 text-xs"
+            aria-pressed={paseo}
+            title="Recorré el entorno a la altura de los ojos"
+            onClick={() => {
+              if (!paseo && s.view !== "exterior") s.setView("exterior");
+              if (!paseo && s.underHouse) s.toggleUnder();
+              setPaseo(!paseo);
+            }}
+          >
+            <Footprints size={15} />
+            Caminar
+          </Button>
+        )}
+        {paseo && (
+          <>
+            <Button
+              variant="secondary"
+              className="min-h-11 gap-2 px-3 text-xs max-sm:ml-auto"
+              onClick={() => setPaseo(false)}
+            >
+              <X size={15} />
+              Salir{tactil ? "" : " (Esc)"}
+            </Button>
+            <p
+              className={`max-w-md rounded-sm border border-border bg-background/90 px-3 py-2 text-xs leading-relaxed text-foreground sm:mr-[40%] ${ayuda ? "" : "max-sm:hidden"}`}
+            >
+              {tactil
+                ? "Caminá con la palanca o tocando el suelo. Arrastrá para mirar alrededor."
+                : "Caminá con W A S D o las flechas (Mayús, más rápido) o con un clic en el suelo. Arrastrá para mirar alrededor."}
+            </p>
+          </>
+        )}
       </div>
+      {paseo && tactil && (
+        <PalancaPaseo palanca={palanca} onChange={() => invalidateRef.current?.()} />
+      )}
       {(s.view === "interior" || s.view === "corte" || s.view === "planta") && s.config.floors > 1 && (
         <div className="absolute left-3 top-28 flex gap-1">
           {Array.from({ length: s.config.floors }, (_, i) => (
@@ -683,7 +845,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
         </div>
       )}
       <div className="absolute bottom-3 left-3 right-3 flex justify-between gap-2">
-        <div className="flex gap-1">
+        <div className={`flex gap-1 ${paseo ? "invisible" : ""}`}>
           <Button
             variant="secondary"
             size="icon"
@@ -757,6 +919,16 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
       </div>
       <div className="pointer-events-none absolute inset-x-3 bottom-[4.25rem] flex items-end justify-between gap-2">
         <p role="status" aria-live="polite" className={`max-w-[75%] rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs text-foreground ${note ? "" : "sr-only"}`}>{note}</p>
+        {pedido && (
+          <span className="inline-flex items-center gap-2 rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs text-foreground">
+            <Loader2
+              size={14}
+              className="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            Preparando {escenarioDe(pedido).name}…
+          </span>
+        )}
         {recording && (
           <span className="ml-auto inline-flex items-center gap-2 rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs font-semibold tabular-nums text-foreground">
             <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-destructive motion-reduce:animate-none" />

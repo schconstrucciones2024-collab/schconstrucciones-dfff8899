@@ -11,6 +11,7 @@ import { pbrKey, pbrProps } from "./pbr";
 import { lookProps, type SurfaceLook } from "./paintLooks3d";
 import type { ScenePalette } from "./House";
 import { FRAME_WOOD, PAINTED_DOORS, PAINTED_TRIM, TRIM_COLOR } from "./trimLooks";
+import { aluminioDeAbertura, crearVidrio } from "./vidrio";
 
 /** Herrajes de acero inoxidable. */
 const HARDWARE = { color: "#c4c4bf", metalness: 0.85, roughness: 0.32 } as const;
@@ -101,26 +102,13 @@ export function OpeningModel({
   );
   const preview = useMemo(() => (ghost ? allParts(parts) : []), [ghost, parts]);
   // Vidrio: uno para las dos hojas. De noche se ilumina con el nivel que calcula el cielo (ver Entorno.tsx).
-  const glass = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: "#3a4a4d",
-        roughness: 0.05,
-        metalness: 0.15,
-        envMapIntensity: 1.5,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-        emissive: new THREE.Color("#ffcf86"),
-        emissiveIntensity: 0,
-      }),
-    [],
-  );
+  const glass = useMemo(() => crearVidrio(exterior), [exterior]),
+    aluminio = useMemo(() => aluminioDeAbertura(exterior), [exterior]);
   useEffect(() => () => glass.dispose(), [glass]);
   useFrame(() => {
     if (ghost || !parts.glass.length) return;
-    const v = sceneGlow.level * 0.9;
-    if (Math.abs(glass.emissiveIntensity - v) > 0.002) glass.emissiveIntensity = v;
+    glass.luces.value = sceneGlow.level;
+    glass.emissiveIntensity = sceneGlow.level * 0.22;
   });
   const state = invalid ? palette.invalid : ghost || selected ? palette.accent : null,
     highlight = selected ? { emissive: palette.accent, emissiveIntensity: 0.2 } : {},
@@ -155,7 +143,13 @@ export function OpeningModel({
       ) : (
         <>
           <Part boxes={[...parts.frame, ...parts.sash]}>
-            <meshStandardMaterial color={state ?? palette.trim} metalness={0.6} roughness={0.38} />
+            <meshStandardMaterial
+              key={exterior}
+              {...aluminio}
+              color={state ?? palette.trim}
+              metalness={0.6}
+              roughness={0.38}
+            />
           </Part>
           {parts.glass.length > 0 && (
             <Part boxes={parts.glass} shadow={false}>
@@ -176,9 +170,10 @@ export function OpeningModel({
           </Part>
           <Part boxes={parts.leaf}>
             {paintedLeaf ? (
-              <meshStandardMaterial color="#efede8" roughness={0.5} {...highlight} />
+              <meshStandardMaterial key="pintada" color="#efede8" roughness={0.5} {...highlight} />
             ) : (
               <meshStandardMaterial
+                key={pbrKey(doorMap)}
                 {...pbrProps(doorMap)}
                 map={doorMap}
                 roughness={1}

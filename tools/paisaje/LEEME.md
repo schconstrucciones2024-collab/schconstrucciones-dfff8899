@@ -1,17 +1,18 @@
 # Recursos del paisaje del visor 3D
 
-`construir.py` arma los recursos del paisaje que rodea a la casa en el diseñador 3D (`public/paisaje/`): cortezas y suelos
-escaneados, y los atlas de follaje con hojas recortadas de fotos. No forma parte del build de la web: solo hace falta para
-cambiar o regenerar esos archivos.
+Estos scripts arman los recursos de los paisajes que rodean a la casa en el diseñador 3D (`public/paisaje/`): cortezas y suelos
+escaneados, los atlas de follaje con hojas recortadas de fotos, los pastos y las nubes. No forman parte del build de la web:
+solo hacen falta para cambiar o regenerar esos archivos.
 
-El paisaje es **ilustrativo**: un claro con lomas y un bosque de pinos y eucaliptos, con butiás, arbustos y pastos. No
-representa el terreno, la ubicación ni una obra de SCH, y el visor lo aclara en el panel del escenario.
+Hay cuatro paisajes, todos en 3D y para recorrer: un claro entre lomas, pradera, costa y monte. Su relieve y su vegetación están
+en `src/lib/landscape.ts` y `src/lib/biomas.ts`; sus nombres y colores, en `src/config/escenarios.ts`. Son **ilustrativos**: no
+representan el terreno, la ubicación ni una obra de SCH, y el visor lo aclara en el panel del entorno.
 
-Requisitos: Python 3, `numpy` y `pillow`.
+Requisitos: Python 3, `numpy` y `pillow` (`nubes.py`, además, `scipy`).
 
 ## Origen y licencia
 
-Todo sale de [Poly Haven](https://polyhaven.com), con licencia [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+Todas las fotos salen de [Poly Haven](https://polyhaven.com), con licencia [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 (dominio público: se puede usar, modificar y publicar sin pedir permiso ni citar, aunque acá se dejan los créditos). No se
 incorporó ningún modelo 3D ni ninguna dependencia de npm: los árboles se arman por código
 (`src/components/configurator/landscape/treeGeometry.ts`) y de las fotos solo se usan las texturas.
@@ -27,6 +28,9 @@ incorporó ningún modelo 3D ni ninguna dependencia de npm: los árboles se arma
 | `follaje-eucalipto` | [Shrub 04](https://polyhaven.com/a/shrub_04) | Rico Cilliers | hojas, armadas como ramitas colgantes y con el tono gris oliva del eucalipto |
 | `follaje-arbusto` | [Island Tree 02](https://polyhaven.com/a/island_tree_02) y [Shrub 03](https://polyhaven.com/a/shrub_03) | Rob Tuytel, Rico Cilliers | hojas |
 | `pastos` | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) y [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel, Rico Cilliers | matas de pasto (verdes y una seca, entonada) y helechos |
+| `follaje-nativo` | el mismo `follaje-arbusto` | Rob Tuytel, Rico Cilliers | ramilletes de hoja chica para los árboles de monte (`nativo.py`) |
+| `pastos-finos` | (ninguno) | | pastos altos de campo y de médano, dibujados hoja por hoja (`pastos_finos.py`) |
+| `nubes`, `nubes-2k` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal; retoque del cielo, Jarod Guest | solo las nubes, separadas del azul y sin color (`nubes.py`): el visor las tiñe según la hora |
 | `hoja-palmera` | (ninguno) | | hoja pinnada del butiá, dibujada por el script |
 
 El follaje del eucalipto no es una foto de eucalipto: son hojas reales de otro arbusto, alargadas en ramitas colgantes y
@@ -45,7 +49,12 @@ Bajá a una carpeta los mapas de 2k, con el nombre con el que se descargan:
 
 ```sh
 python3 -I tools/paisaje/construir.py /tmp/paisaje_2k public/paisaje
+python3 -I tools/paisaje/nativo.py public/paisaje         # usa follaje-arbusto.webp, que arma el anterior
+python3 -I tools/paisaje/pastos_finos.py public/paisaje   # no usa fotos
+python3 -I tools/paisaje/nubes.py kloofendal_48d_partly_cloudy_puresky_4k.hdr public/paisaje
 ```
+
+El cielo se baja de `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/`.
 
 Cada atlas tiene 2 × 2 variantes de 512 px, y cada archivo, una copia de 512 px para celulares y equipos modestos
 (`-512`). Los puntos donde cada variante se apoya sobre la rama o el suelo están al principio de `construir.py` y se repiten

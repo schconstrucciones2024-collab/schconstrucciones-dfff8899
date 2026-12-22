@@ -33,7 +33,9 @@ import { ExtrasSection } from "@/components/cotizador/ExtrasSection";
 import { deckFrontSpan, resolveDeck } from "@/config/deckGeometry";
 import { PAINT_TEXTOS } from "@/config/paint";
 import { paintSurfacesOf } from "./paintSurfaces";
+import { useEntorno } from "@/store/useEntorno";
 import { useParrilleroInfo } from "./useParrilleroInfo";
+import { useParrilleroSpot, verParrillero } from "./useParrilleroSpot";
 import { MaterialsSheet } from "./MaterialsSheet";
 import { Summary } from "./Summary";
 export const STEPS = [
@@ -504,6 +506,9 @@ function ExtrasStep() {
     setView = useConfigurator((s) => s.setView),
     { deck: stored, contour, finish, logistics, paint, parrillero } = config,
     parrilleroInfo = useParrilleroInfo(config),
+    parrilleroSpot = useParrilleroSpot(),
+    utileria = useEntorno((s) => s.utileriaParrillero),
+    setUtileria = useEntorno((s) => s.setUtileriaParrillero),
     thickness = exteriorThickness(finish),
     deck = resolveDeck(stored, contour, thickness),
     frontLength = deckFrontSpan(contour, thickness)?.length ?? null,
@@ -533,6 +538,8 @@ function ExtrasStep() {
       onParrilleroChange={setParrillero}
       parrilleroNotices={parrilleroInfo.notices}
       onExpandDeck={expandDeck}
+      onViewParrillero={parrilleroSpot ? () => verParrillero(parrilleroSpot) : undefined}
+      utileriaParrillero={{ on: utileria, onChange: setUtileria }}
     />
   );
 }

@@ -4,12 +4,22 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { floorBase, useConfigurator } from "@/store/useConfigurator";
 import { sceneGlow, skyClock, useEntorno } from "@/store/useEntorno";
-import { lerpHex, skyAt, transitionHour } from "@/lib/skyModel";
+import { groundBounce, lightBalance, skyAt, transitionHour } from "@/lib/skyModel";
 import { canPlaceTree, toWorld, treeInfo, type Tree, type TreeKind } from "@/lib/vegetation";
-import { LANDSCAPE } from "@/lib/landscape";
+import { alMundo, escenarioDe } from "@/config/escenarios";
+import { CIELO_GLSL, NUBES_GLSL, cieloUniforms, nubesUniforms } from "./cieloUniforms";
 import type { ScenePalette } from "./House";
+import { LAMPARA_ALTO, LAMPARA_LUZ, centroDeLaPlanta } from "./lampara";
+import { instalarSombraDeContacto } from "./sombraDeContacto";
+import { arribaDeSombras } from "./sombras";
+import { alrededorUniforms } from "./vidrio";
 import { useHouseVolume } from "./useHouseVolume";
-import { useLandscapeAssets, useLandscapeLevel } from "./landscape/Landscape";
+import {
+  useDespeje,
+  useDespejePlantados,
+  useLandscapeAssets,
+  useLandscapeLevel,
+} from "./landscape/Landscape";
 import { generateTree, type TreeModel } from "./landscape/treeGeometry";
 
 /**
@@ -17,6 +27,8 @@ import { generateTree, type TreeModel } from "./landscape/treeGeometry";
  * ventanas encendidas de noche y vegetación interactiva. La lógica (colores, horas, reglas) está en
  * `src/lib/skyModel.ts`, `vegetation.ts` y `cameraViews.ts`, que se prueban sin WebGL.
  */
+
+instalarSombraDeContacto();
 
 /** Si algo del entorno falla al dibujarse, el visor sigue mostrando la casa con la versión simple. */
 export class SafeBoundary extends Component<{ children: ReactNode; fallback: ReactNode; label: string }, { failed: boolean }> {
@@ -56,6 +68,14 @@ export function StaticLights({ palette, shadows }: { palette: ScenePalette; shad
 }
 
 const DURATION = 2.4;
+/** La luz del sol se ubica a esta escala de `lightPos`: así también dan sombra los árboles altos que quedan entre el sol y la casa. */
+const SUN_REACH = 3;
+/**
+ * Tramo que abarca la sombra del sol, medido desde la luz (m). La holgura de la sombra es proporcional a este tramo: con el que
+ * trae three.js (500 m) eran 15 cm y el sol se colaba por detrás de molduras y cenefas; con este son 2 cm.
+ */
+const SUN_NEAR = 18;
+const SUN_FAR = 118;
 /** Los reflejos del cielo (`Reflections.tsx`) usan el mismo domo para calcular lo que se refleja en vidrios y superficies. */
 export const DOME_VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -71,36 +91,90 @@ uniform vec3 moonDir;
 uniform float stars;
 uniform float day;
 varying vec3 vDir;
+${CIELO_GLSL}
 float hash(vec3 p) {
   p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
   p *= 17.0;
   return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
+// Estrellas redondas, de brillo distinto: un punto por celda, en unas pocas celdas.
+float estrella(vec3 d) {
+  vec3 p = d * 190.0, celda = floor(p);
+  float h = hash(celda);
+  if (h < 0.993) return 0.0;
+  float brillo = fract(h * 977.0);
+  vec3 o = fract(p) - 0.5 - 0.5 * (vec3(hash(celda + 1.0), hash(celda + 2.0), hash(celda + 3.0)) - 0.5);
+  return (1.0 - smoothstep(0.08, 0.2 + 0.12 * brillo, length(o))) * (0.35 + 0.9 * brillo * brillo);
+}
 void main() {
   vec3 d = normalize(vDir);
-  float t = pow(clamp(d.y, 0.0, 1.0), 0.55);
-  vec3 col = mix(horizon, zenith, t);
+  vec3 col = cieloBase(d);
   float s = max(dot(d, normalize(sunDir)), 0.0);
   vec3 sunCol = mix(vec3(1.0, 0.82, 0.55), vec3(1.0, 0.97, 0.9), day);
   col += sunCol * (pow(s, 700.0) * 1.8 + pow(s, 9.0) * 0.22 + pow(s, 3.0) * 0.1) * smoothstep(-0.12, 0.12, sunDir.y);
   float m = max(dot(d, normalize(moonDir)), 0.0);
   col += vec3(0.85, 0.9, 1.0) * (pow(m, 1800.0) * 1.3 + pow(m, 40.0) * 0.1) * (1.0 - day) * smoothstep(-0.05, 0.2, moonDir.y);
-  float star = step(0.9965, hash(floor(d * 220.0))) * stars * smoothstep(0.03, 0.25, d.y);
-  col += vec3(star);
+  // con el cielo todavía claro no se ven
+  col += estrella(d) * stars * smoothstep(0.03, 0.25, d.y) * (1.0 - smoothstep(0.02, 0.16, dot(col, vec3(0.2126, 0.7152, 0.0722))));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`;
 
-const CLOUDS: { a: number; y: number; w: number }[] = Array.from({ length: 10 }, (_, i) => ({ a: i * 0.63 + 0.2, y: 30 + (i % 4) * 8, w: 70 + (i % 3) * 25 }));
-/**
- * Las nubes se dibujan a esta escala (la misma forma en el cielo, diez veces más lejos): así quedan detrás del bosque y de
- * los cerros del paisaje y no delante de los árboles lejanos.
- */
-const CLOUD_SCALE = 10;
+const nubesCargadas = new Map<string, Promise<THREE.Texture | null>>();
+/** Imagen de las nubes (gris, un solo canal), una vez por tamaño. En equipos limitados, la mitad de grande. */
+function cargarNubes(chica: boolean): Promise<THREE.Texture | null> {
+  const url = `/paisaje/nubes${chica ? "-2k" : ""}.webp`;
+  let p = nubesCargadas.get(url);
+  if (!p) {
+    p = new THREE.TextureLoader().loadAsync(url).then(
+      (t) => {
+        t.format = THREE.RedFormat;
+        t.colorSpace = THREE.NoColorSpace;
+        t.wrapS = THREE.RepeatWrapping;
+        t.generateMipmaps = false;
+        t.minFilter = THREE.LinearFilter;
+        return t;
+      },
+      (error: unknown) => {
+        console.warn("[entorno] No se pudieron cargar las nubes; el cielo queda despejado.", error);
+        nubesCargadas.delete(url);
+        return null;
+      },
+    );
+    nubesCargadas.set(url, p);
+  }
+  return p;
+}
 
-/** Cielo y luces que siguen la hora del día, con transición progresiva. Reemplaza a las luces fijas de antes. */
-/** `low`: equipo limitado (sin deriva de nubes). `shadows`: si el sol proyecta sombras (lo decide la calidad de render). */
-export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: boolean; active: boolean; shadows: boolean; shadowSize?: number }) {
+/** El domo que se ve: el mismo cielo, con las nubes por delante. */
+const DOMO_FRAGMENT = DOME_FRAGMENT.replace(
+  "void main() {",
+  `${NUBES_GLSL}\nvoid main() {`,
+).replace("gl_FragColor = vec4(col, 1.0);", "gl_FragColor = vec4(conNubes(col, d), 1.0);");
+/** Cuánto giran las nubes por segundo, en vueltas: se nota que se mueven, pero no distrae. */
+const DERIVA = 0.0005;
+
+/**
+ * Cielo y luces que siguen la hora del día, con transición progresiva. Reemplaza a las luces fijas de antes.
+ * `low`: equipo limitado (nubes más livianas y sin deriva). `shadows`: si el sol proyecta sombras (lo decide la calidad de
+ * render). `skyLit`: los reflejos se recalculan con el cielo de cada hora (ver `SkyReflections`) y no son siempre los del mediodía.
+ * `ground`: color sRGB del suelo que rodea a la casa.
+ */
+export function Atmosphere({
+  low,
+  active,
+  shadows,
+  ground,
+  shadowSize = 2048,
+  skyLit = false,
+}: {
+  low: boolean;
+  active: boolean;
+  shadows: boolean;
+  ground: string;
+  shadowSize?: number;
+  skyLit?: boolean;
+}) {
   const { scene, gl, invalidate } = useThree();
   const c = useConfigurator((s) => s.config);
   const clouds = useEntorno((s) => s.clouds);
@@ -109,54 +183,56 @@ export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: b
   const sun = useRef<THREE.DirectionalLight>(null);
   const lamp = useRef<THREE.PointLight>(null);
   const dome = useRef<THREE.Mesh>(null);
-  const cloudGroup = useRef<THREE.Group>(null);
   const hour0 = useEntorno.getState().hour;
   const run = useRef({ shown: hour0, from: hour0, to: hour0, t: 0, active: false, key: "", reduced: false, drift: false });
 
   const bg = useMemo(() => new THREE.Color(), []);
   const fog = useMemo(() => new THREE.Fog("#ffffff", 35, 90), []);
   // Con el paisaje, bruma exponencial: la casa queda nítida y el bosque y los cerros se van fundiendo con el cielo.
-  const haze = useMemo(() => new THREE.FogExp2("#ffffff", LANDSCAPE.hazeDay), []);
-  const uniforms = useMemo(
-    () => ({ zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, moonDir: { value: new THREE.Vector3(0, -1, 0) }, stars: { value: 0 }, day: { value: 1 } }),
+  const haze = useMemo(() => new THREE.FogExp2("#ffffff", 0.0036), []);
+  const uniforms = cieloUniforms;
+  const domeMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { ...cieloUniforms, ...nubesUniforms },
+        vertexShader: DOME_VERTEX,
+        fragmentShader: DOMO_FRAGMENT,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+      }),
     [],
   );
-  const domeMaterial = useMemo(
-    () => new THREE.ShaderMaterial({ uniforms, vertexShader: DOME_VERTEX, fragmentShader: DOME_FRAGMENT, side: THREE.BackSide, depthWrite: false, fog: false }),
-    [uniforms],
-  );
-  const cloudTexture = useMemo(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 96;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      const puffs: [number, number, number][] = [[70, 56, 38], [110, 44, 46], [150, 52, 42], [185, 60, 30], [95, 62, 34], [135, 64, 36], [45, 64, 24]];
-      for (const [x, y, r] of puffs) {
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, "rgba(255,255,255,0.85)");
-        g.addColorStop(0.55, "rgba(255,255,255,0.35)");
-        g.addColorStop(1, "rgba(255,255,255,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, 256, 96);
-      }
+  useEffect(() => () => domeMaterial.dispose(), [domeMaterial]);
+  // Las nubes se descargan cuando el cielo ya está a la vista; si no se pueden cargar, queda despejado.
+  useEffect(() => {
+    if (!clouds) {
+      nubesUniforms.nubesHay.value = 0;
+      return;
     }
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }, []);
-  const cloudMaterial = useMemo(() => new THREE.MeshBasicMaterial({ map: cloudTexture, transparent: true, depthWrite: false, fog: false, opacity: 0.85 }), [cloudTexture]);
-  useEffect(() => () => { domeMaterial.dispose(); cloudMaterial.dispose(); cloudTexture.dispose(); }, [domeMaterial, cloudMaterial, cloudTexture]);
+    let vigente = true;
+    void cargarNubes(low).then((t) => {
+      if (!vigente || !t) return;
+      nubesUniforms.nubes.value = t;
+      nubesUniforms.nubesHay.value = 1;
+      invalidate();
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [clouds, low, invalidate]);
 
   const applySky = (hour: number) => {
-    const e = useEntorno.getState(), s = skyAt(hour);
+    const e = useEntorno.getState(),
+      s = skyAt(hour),
+      balance = lightBalance(s, skyLit);
     skyClock.hour = hour;
     bg.set(s.horizon);
     scene.background = bg;
     if (e.landscape) {
       haze.color.set(s.fog);
-      // de noche y al amanecer la bruma es algo más densa (como la niebla lineal de siempre)
-      haze.density = LANDSCAPE.hazeDay * (90 / s.fogFar);
+      // cada entorno tiene la suya; de noche y al amanecer es algo más densa (como la niebla lineal de siempre)
+      haze.density = escenarioDe(e.escenarioVisto).bruma * (90 / s.fogFar);
       scene.fog = haze;
     } else {
       fog.color.set(s.fog);
@@ -164,22 +240,37 @@ export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: b
       fog.far = s.fogFar;
       scene.fog = fog;
     }
-    if (ambient.current) { ambient.current.color.set(s.ambient); ambient.current.intensity = s.ambientI; }
-    if (sun.current) { sun.current.color.set(s.light); sun.current.intensity = s.lightI; sun.current.position.set(s.lightPos[0], s.lightPos[1], s.lightPos[2]); }
+    if (ambient.current) {
+      ambient.current.color.set(s.ambient);
+      ambient.current.intensity = balance.ambient;
+    }
+    if (sun.current) {
+      sun.current.color.set(s.light);
+      sun.current.intensity = balance.sun;
+      sun.current.position
+        .set(s.lightPos[0], s.lightPos[1], s.lightPos[2])
+        .multiplyScalar(SUN_REACH);
+      arribaDeSombras(sun.current.position, c.rotation, sun.current.shadow.camera.up);
+    }
     gl.toneMappingExposure = s.exposure * e.exposure;
-    scene.environmentIntensity = s.env;
+    scene.environmentIntensity = balance.env;
     sceneGlow.level = s.glow * (e.houseLights ? 1 : 0);
-    if (lamp.current) lamp.current.intensity = sceneGlow.level * 14;
+    if (lamp.current) lamp.current.intensity = sceneGlow.level * LAMPARA_LUZ;
     uniforms.zenith.value.set(s.zenith);
     uniforms.horizon.value.set(s.horizon);
     uniforms.sunDir.value.set(s.sunDir[0], s.sunDir[1], s.sunDir[2]);
     uniforms.moonDir.value.set(s.moonDir[0], s.moonDir[1], s.moonDir[2]);
     uniforms.stars.value = s.stars;
     uniforms.day.value = s.day;
-    cloudMaterial.color.set(lerpHex(lerpHex("#2a3350", "#ffffff", s.day), s.horizon, 0.3));
-    cloudMaterial.opacity = 0.5 + 0.35 * s.day;
+    // Lo que reflejan los vidrios además del cielo.
+    const lugar = e.landscape ? escenarioDe(e.escenarioVisto) : null,
+      mar = lugar?.mar ? alMundo(0, -1, e.escenarioGiro) : { x: 0, z: 0 };
+    alrededorUniforms.copas.value = lugar?.copas ?? 0;
+    alrededorUniforms.haciaMar.value.set(mar.x, mar.z);
+    alrededorUniforms.suelo.value.set(...groundBounce(s, ground));
   };
 
+  useEffect(() => invalidate(), [skyLit, ground, invalidate]);
   useEffect(() => {
     run.current.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     run.current.key = "";
@@ -220,18 +311,17 @@ export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: b
       r.shown = transitionHour(r.from, r.to, r.t, DURATION);
       if (r.t >= DURATION) { r.shown = r.to; r.active = false; }
     }
-    const key = `${r.shown.toFixed(4)}|${e.exposure}|${e.houseLights}|${e.landscape}`;
+    const key = `${r.shown.toFixed(4)}|${e.exposure}|${e.houseLights}|${e.landscape}|${e.escenarioVisto}|${e.escenarioGiro}|${ground}|${skyLit}|${c.rotation}`;
     if (key !== r.key) { r.key = key; applySky(r.shown); }
     if (dome.current) dome.current.position.copy(state.camera.position);
-    if (r.drift && cloudGroup.current) cloudGroup.current.rotation.y += dt * 0.006;
+    if (r.drift) nubesUniforms.nubesGiro.value = (nubesUniforms.nubesGiro.value + dt * DERIVA) % 1;
     if (r.active) invalidate();
   });
 
-  const home = useMemo(() => {
-    const xs = c.contour.map((p) => p.x), zs = c.contour.map((p) => p.z);
-    const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
-    return toWorld(mid, c);
-  }, [c.contour, c.position, c.rotation]);
+  const home = useMemo(
+    () => toWorld(centroDeLaPlanta(c.contour), c),
+    [c.contour, c.position, c.rotation],
+  );
 
   return (
     <>
@@ -243,26 +333,26 @@ export function Atmosphere({ low, active, shadows, shadowSize = 2048 }: { low: b
         castShadow={shadows}
         shadow-mapSize={[shadowSize, shadowSize]}
         shadow-radius={3}
-        shadow-normalBias={0.02}
+        shadow-normalBias={0.03}
         shadow-camera-left={-20}
         shadow-camera-right={20}
         shadow-camera-top={20}
         shadow-camera-bottom={-20}
-        shadow-bias={-0.0003}
+        shadow-camera-near={SUN_NEAR}
+        shadow-camera-far={SUN_FAR}
+        shadow-bias={-0.02 / (SUN_FAR - SUN_NEAR)}
       />
-      <pointLight ref={lamp} position={[home.x, floorBase(c) + 1.9, home.z]} color="#ffcf86" intensity={0} distance={16} decay={2} />
+      <pointLight
+        ref={lamp}
+        position={[home.x, floorBase(c) + LAMPARA_ALTO, home.z]}
+        color="#ffcf86"
+        intensity={0}
+        distance={16}
+        decay={2}
+      />
       <mesh ref={dome} material={domeMaterial} renderOrder={-2} frustumCulled={false} raycast={() => null}>
         <sphereGeometry args={[150, 32, 16]} />
       </mesh>
-      {clouds && (
-        <group ref={cloudGroup}>
-          {CLOUDS.map((k, i) => (
-            <mesh key={i} material={cloudMaterial} position={[Math.sin(k.a) * 95 * CLOUD_SCALE, k.y * CLOUD_SCALE, Math.cos(k.a) * 95 * CLOUD_SCALE]} rotation-y={k.a + Math.PI} renderOrder={-1} raycast={() => null}>
-              <planeGeometry args={[k.w * CLOUD_SCALE, k.w * 0.38 * CLOUD_SCALE]} />
-            </mesh>
-          ))}
-        </group>
-      )}
     </>
   );
 }
@@ -331,6 +421,9 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
   const selected = useEntorno((s) => s.selectedTree);
   const placing = useEntorno((s) => s.placing);
   const assets = useLandscapeAssets(useLandscapeLevel() === "economico");
+  const editando = !!(selected || placing);
+  const { despejar, transparente } = useDespeje();
+  useDespejePlantados(editando);
   const geometries = useMemo(() => {
     const m = {} as Record<TreeKind, THREE.BufferGeometry>;
     (["pino", "eucalipto", "palmera", "arbusto"] as const).forEach((k) => { m[k] = buildTree(k); });
@@ -360,6 +453,8 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
           scale={t.scale}
           onPointerDown={(e) => {
             if (placing) return;
+              // El que se volvió transparente para no tapar la casa no recibe el clic: lo recibe lo que se ve detrás.
+              if (!editando && transparente(t, e.camera)) return;
             e.stopPropagation();
             const st = useEntorno.getState();
             if (st.selectedTree === t.id) st.setMoving(t.id);
@@ -368,8 +463,23 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
         >
           {assets && model ? (
             <>
-              {model.wood && t.kind !== "arbusto" && <mesh geometry={model.wood} material={assets.wood[t.kind]} castShadow={shadows} receiveShadow />}
-              <mesh geometry={model.leaves} material={assets.leaves[t.kind]} customDepthMaterial={assets.depth[t.kind]} castShadow={shadows} receiveShadow />
+                {model.wood && t.kind !== "arbusto" && (
+                  <mesh
+                    geometry={model.wood}
+                    material={assets.wood[t.kind]}
+                    onBeforeRender={despejar}
+                    castShadow={shadows}
+                    receiveShadow
+                  />
+                )}
+                <mesh
+                  geometry={model.leaves}
+                  material={assets.leaves[t.kind]}
+                  customDepthMaterial={assets.depth[t.kind]}
+                  onBeforeRender={despejar}
+                  castShadow={shadows}
+                  receiveShadow
+                />
             </>
           ) : (
             <mesh geometry={geometries[t.kind]} material={material} castShadow={shadows} receiveShadow />

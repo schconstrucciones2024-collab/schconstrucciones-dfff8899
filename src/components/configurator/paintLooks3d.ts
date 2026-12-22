@@ -11,7 +11,12 @@ const toLook = (look: PaintLook | null): SurfaceLook | null =>
   look
     ? {
         // El tinte multiplica el color de la textura en el espacio lineal; por eso se arma en lineal y puede pasar de 1.
-        color: new THREE.Color().setRGB(look.tint[0], look.tint[1], look.tint[2], THREE.LinearSRGBColorSpace),
+        color: new THREE.Color().setRGB(
+          look.tint[0],
+          look.tint[1],
+          look.tint[2],
+          THREE.LinearSRGBColorSpace,
+        ),
         roughness: look.roughness,
       }
     : null;
@@ -30,3 +35,16 @@ export function usePaintLooks(paint: PaintConfig | undefined, finish: FinishId):
 /** Props del material para una cara: sin pintura queda la rugosidad de siempre y sin color. */
 export const lookProps = (look: SurfaceLook | null | undefined) =>
   look ? { color: look.color, roughness: look.roughness } : { roughness: 1 };
+
+/**
+ * Revestimiento exterior sin pintar: un gris claro apenas cálido. Multiplica la textura (en lineal); sin esto, al sol y con el
+ * cielo azul se veía casi blanco y azulado.
+ */
+const UNPAINTED_EXTERIOR = {
+  roughness: 1,
+  color: new THREE.Color().setRGB(0.9, 0.89, 0.87, THREE.LinearSRGBColorSpace),
+};
+
+/** Props de todo lo que lleva el revestimiento exterior: los muros y lo que los continúa hasta el techo se ven como una sola pared. */
+export const exteriorProps = (look: SurfaceLook | null | undefined) =>
+  look ? lookProps(look) : UNPAINTED_EXTERIOR;

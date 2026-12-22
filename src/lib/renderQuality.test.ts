@@ -230,9 +230,12 @@ describe("límites del equipo (celular)", () => {
     expect(effectiveFx("alto", ALL_FX, false, phone).shadows).toEqual({ enabled: true, size: 2048 });
     expect(effectiveFx("ultra", ALL_FX, false).shadows).toEqual({ enabled: true, size: 4096 });
   });
-  it("Económico en un celular no proyecta sombras (liviano), pero en una compu sí", () => {
-    expect(effectiveFx("economico", ALL_FX, false, phone).shadows.enabled).toBe(false);
-    expect(effectiveFx("economico", ALL_FX, false).shadows.enabled).toBe(true);
+  it("Económico también tiene sombras: en un celular, con un mapa de 1024 px", () => {
+    expect(effectiveFx("economico", ALL_FX, false, phone).shadows).toEqual({
+      enabled: true,
+      size: 1024,
+    });
+    expect(effectiveFx("economico", ALL_FX, false).shadows).toEqual({ enabled: true, size: 2048 });
   });
   it("la oclusión ambiental usa menos muestras en el celular y no cambia en una compu potente", () => {
     expect(effectiveFx("ultra", ALL_FX, false, phone).ao?.samples).toBe(8);

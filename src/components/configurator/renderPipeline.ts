@@ -60,6 +60,13 @@ void main() {
 }`,
 };
 
+/**
+ * Mezcla la oclusión con la imagen. GTAO la calcula con un ruido que se repite cada 5 × 5 píxeles y su propio suavizado deja un
+ * tramado muy fino en las superficies lisas: acá se promedia justo ese cuadro (nueve lecturas a mitad de camino entre píxeles
+ * alcanzan para los 25), sin mezclar zonas de oclusión muy distinta para no correr los bordes. Un píxel que no se parece a casi
+ * nada de su alrededor (el canto de una tabla o de una cenefa, más fino que un píxel) toma la oclusión del entorno, sin contar la
+ * suya: es puro ruido y se veía como una línea de puntos negros.
+ */
 const AO_MIX_SHADER = {
   uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tAO: { value: null as THREE.Texture | null }, intensity: { value: 1 } },
   vertexShader: FINISH_SHADER.vertexShader,
@@ -70,7 +77,19 @@ uniform float intensity;
 varying vec2 vUv;
 void main() {
   vec4 c = texture2D(tDiffuse, vUv);
-  float ao = clamp(texture2D(tAO, vUv).r, 0.0, 1.0);
+  vec2 px = 1.0 / vec2(textureSize(tAO, 0));
+  vec3 paso = vec3(-1.5, 0.5, 2.0), peso = vec3(2.0, 2.0, 1.0);
+  float centro = texture2D(tAO, vUv).r, suma = 0.0, total = 0.0, entorno = 0.0, ajeno = 0.0;
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) {
+      float v = texture2D(tAO, vUv + vec2(paso[i], paso[j]) * px).r, k = peso[i] * peso[j], d = abs(v - centro), w = k * (1.0 - smoothstep(0.08, 0.22, d));
+      suma += v * w;
+      total += w;
+      entorno += v * k * d * d * d;
+      ajeno += k * d * d * d;
+    }
+  float propia = suma / max(total, 0.0001);
+  float ao = clamp(ajeno > 0.00001 ? mix(entorno / ajeno, propia, smoothstep(5.0, 11.0, total)) : propia, 0.0, 1.0);
   gl_FragColor = vec4(c.rgb * mix(1.0, ao, intensity), 1.0);
 }`,
 };
@@ -82,7 +101,7 @@ type AoVisibility = { scene: THREE.Scene; _visibilityCache: THREE.Object3D[]; _o
 
 // GTAO dibuja su buffer de normales y profundidad con un único material que no respeta el recorte por alfa (alphaTest):
 // cada tarjeta de follaje o de pasto quedaba como un rectángulo macizo y oscurecía el cielo a su alrededor. En ese paso
-// se ocultan, además de puntos y líneas, las mallas recortadas y las marcadas con userData.noAO; la pasada vuelve a
+// se ocultan, además de puntos y líneas, las mallas recortadas y las marcadas con userData.noAO (ellas o su material); la pasada vuelve a
 // mostrarlas en _restoreVisibility, que repone todo lo que quedó en la caché.
 function hideCutoutsFromAo(gtao: GTAOPass) {
   const pass = gtao as unknown as AoVisibility;
@@ -92,7 +111,10 @@ function hideCutoutsFromAo(gtao: GTAOPass) {
       if (!object.visible) return;
       const o = object as THREE.Object3D & { isPoints?: boolean; isLine?: boolean; isLine2?: boolean; material?: THREE.Material | THREE.Material[] };
       const material = o.material;
-      const cutout = !!material && !Array.isArray(material) && material.alphaTest > 0;
+      const cutout =
+        !!material &&
+        !Array.isArray(material) &&
+        (material.alphaTest > 0 || material.userData.noAO === true);
       if (o.isPoints || o.isLine || o.isLine2 || cutout || o.userData.noAO === true) {
         object.visible = false;
         cache.push(object);

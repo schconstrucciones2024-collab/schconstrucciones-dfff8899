@@ -2,11 +2,11 @@ import { LOT_HALF, type TreeKind } from "./vegetation";
 
 /**
  * Paisaje del visor "Diseñá tu casa": relieve del terreno, bosque y sotobosque como funciones puras (se prueban sin WebGL
- * en `landscape.test.ts`).
+ * en `landscape.test.ts` y `biomas.test.ts`).
  *
- * La casa queda en un claro plano del tamaño del lote, rodeado de lomas suaves con un bosque de pinos y eucaliptos,
- * butiás sueltos en el pastizal, arbustos en los bordes y pastos y helechos en el suelo. Es ilustrativo: no representa
- * un terreno, una ubicación ni una obra reales.
+ * La casa queda siempre en un lote plano y lo que hay alrededor depende del `Bioma`: acá está el claro entre lomas con pinos
+ * y eucaliptos (`CLARO`, el que se ve de entrada) y el reparto de plantas que usan todos; la pradera, la costa y el monte
+ * están en `biomas.ts`. Es ilustrativo: no representa un terreno, una ubicación ni una obra reales.
  *
  * Todo sale de una semilla fija: el mismo paisaje en cada visita y en cada equipo (y en las capturas).
  */
@@ -149,6 +149,49 @@ export const smoothstep = (e0: number, e1: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/* --------------------------------------------------------------------------------------------- biomas */
+
+/** Lo que crece en el paisaje: las especies que se pueden plantar y el árbol de monte nativo, que solo aparece alrededor. */
+export type ForestKind = TreeKind | "nativo";
+export type BiomaId = "claro" | "pradera" | "costa" | "monte";
+
+/** Pasto alto en un lugar: probabilidad de que haya una mata (0–1) y qué parte de las matas está seca (0–1). */
+export type GrassAt = { density: number; dry: number };
+
+/** Todo lo que cambia de un paisaje a otro. Las distancias "de claro" son las de `clearingDistance`. */
+export type Bioma = {
+  id: BiomaId;
+  seed: number;
+  /** Altura del terreno (m): exactamente 0 en todo el lote. */
+  height: (x: number, z: number) => number;
+  /** Distancia "de claro" a la que empieza el bosque en la dirección de (x, z). */
+  edge: (x: number, z: number) => number;
+  /** Densidad de árboles (0–1) y especie en cada lugar. */
+  density: (x: number, z: number) => number;
+  species: (x: number, z: number, roll: number) => ForestKind;
+  /** Desde qué distancia "de claro" puede haber árboles y hasta qué radio (m) se reparten. */
+  inner: number;
+  outer: number;
+  /** Intentos del reparto: más, cuanto más grande el anillo. */
+  darts: number;
+  /** Grupos de butiás sueltos en el pastizal. */
+  palmGroups: number;
+  /** Probabilidad de arbustos (0–1). */
+  shrubs: (x: number, z: number) => number;
+  /** Matas de pasto alto: desde qué distancia "de claro" y con qué densidad. */
+  grassStart: number;
+  grass: (x: number, z: number, shade: number, meadow: number) => GrassAt;
+  /** Hojarasca bajo los árboles y pastizal, aparte de la sombra de las copas (0–1). */
+  litter: (x: number, z: number) => number;
+  meadow: (x: number, z: number) => number;
+  /** A lo lejos, donde ya no se dibujan árboles sueltos (desde `start` m): qué parte del suelo es monte visto desde arriba. */
+  far: (x: number, z: number) => { canopy: number; start: number };
+  /** Cuánta vegetación lleva respecto de `LANDSCAPE_BUDGET`. */
+  amount: { trees: number; shrubs: number; tufts: number; ferns: number };
+  /** Hasta dónde van los árboles con todo el detalle, respecto de `LANDSCAPE_BUDGET`. */
+  lod: number;
+};
+
 /* --------------------------------------------------------------------------------------------- terreno */
 
 /** Distancia al centro con forma de cuadrado de esquinas redondeadas (superelipse): el claro sigue la forma del lote. */
@@ -160,9 +203,13 @@ export function clearingDistance(x: number, z: number): number {
 
 /**
  * Altura del terreno (m) en un punto. Es exactamente 0 en todo el claro (la casa, los árboles plantados y el suelo de
- * respaldo siguen en y = 0) y desde ahí solo sube: lomas suaves alrededor, una subida general hacia afuera y cerros lejanos.
+ * respaldo siguen en y = 0); el resto del relieve lo pone cada bioma.
  */
-export function terrainHeight(x: number, z: number): number {
+export const terrainHeight = (x: number, z: number, bioma: Bioma = CLARO): number =>
+  bioma.height(x, z);
+
+/** Claro: desde el lote el terreno solo sube, con lomas suaves alrededor, una subida general hacia afuera y cerros lejanos. */
+function alturaClaro(x: number, z: number): number {
   const d = clearingDistance(x, z);
   if (d <= LANDSCAPE.flat) return 0;
   const k = smoothstep(LANDSCAPE.flat, LANDSCAPE.flat + LANDSCAPE.blend, d);
@@ -176,9 +223,14 @@ export function terrainHeight(x: number, z: number): number {
 }
 
 /** Normal del terreno (diferencias finitas), para inclinar apenas las plantas y orientar el sombreado. */
-export function terrainNormal(x: number, z: number, e = 0.75): [number, number, number] {
-  const hx = terrainHeight(x + e, z) - terrainHeight(x - e, z),
-    hz = terrainHeight(x, z + e) - terrainHeight(x, z - e);
+export function terrainNormal(
+  x: number,
+  z: number,
+  e = 0.75,
+  bioma: Bioma = CLARO,
+): [number, number, number] {
+  const hx = bioma.height(x + e, z) - bioma.height(x - e, z),
+    hz = bioma.height(x, z + e) - bioma.height(x, z - e);
   const nx = -hx,
     ny = 2 * e,
     nz = -hz,
@@ -203,7 +255,7 @@ export function forestEdge(x: number, z: number): number {
 /* --------------------------------------------------------------------------------------------- bosque */
 
 export type ForestTree = {
-  kind: TreeKind;
+  kind: ForestKind;
   x: number;
   y: number;
   z: number;
@@ -223,15 +275,22 @@ export type ForestTree = {
 };
 
 /** Modelos distintos por especie (cada árbol del bosque usa uno, girado, escalado e inclinado a su manera). */
-export const SPECIES_VARIANTS: Record<TreeKind, number> = {
+export const SPECIES_VARIANTS: Record<ForestKind, number> = {
   pino: 5,
   eucalipto: 4,
   palmera: 3,
   arbusto: 3,
+  nativo: 5,
 };
 
 /** Separación mínima entre troncos (m), según las dos especies. */
-const SPACING: Record<TreeKind, number> = { pino: 4.4, eucalipto: 5, palmera: 3, arbusto: 1.6 };
+const SPACING: Record<ForestKind, number> = {
+  pino: 4.4,
+  eucalipto: 5,
+  palmera: 3,
+  arbusto: 1.6,
+  nativo: 4.6,
+};
 
 /** Grilla para buscar vecinos rápido al repartir sin que se toquen. */
 class SpatialHash {
@@ -279,13 +338,62 @@ export function forestSpecies(x: number, z: number, roll: number): TreeKind {
   return roll < 0.93 ? "pino" : "eucalipto";
 }
 
+/** El claro entre lomas con bosque de pinos y eucaliptos: el paisaje con el que se abre el visor. */
+export const CLARO: Bioma = {
+  id: "claro",
+  seed: LANDSCAPE.seed,
+  height: alturaClaro,
+  edge: forestEdge,
+  density: forestDensity,
+  species: forestSpecies,
+  inner: LANDSCAPE.flat,
+  outer: LANDSCAPE.forestOuter + 12,
+  darts: 24000,
+  palmGroups: 9,
+  shrubs: (x, z) => {
+    const d = clearingDistance(x, z),
+      edge = forestEdge(x, z);
+    if (d < LANDSCAPE.flat + 2) return 0;
+    const band = Math.exp(-(((d - edge) / 7) ** 2));
+    const inside =
+      d > edge ? 0.18 * (1 - smoothstep(100, LANDSCAPE.forestOuter, Math.hypot(x, z))) : 0.06;
+    return (band * 0.9 + inside) * matorral(x, z);
+  },
+  grassStart: LOT_HALF - 6,
+  grass: (x, z, shade, meadow) => ({
+    density: (1 - shade) * (0.25 + 0.75 * Math.max(meadow, 0.35)),
+    dry: fbm(x * 0.04 + 7, z * 0.04, 2, 101) > 0.6 ? 0.6 : 0.1,
+  }),
+  litter: (x, z) => {
+    const edge = forestEdge(x, z);
+    return (
+      smoothstep(edge - 3, edge + 9, clearingDistance(x, z)) *
+      (0.55 + 0.45 * fbm(x * 0.05, z * 0.05, 3, 83))
+    );
+  },
+  meadow: (x, z) => {
+    const d = clearingDistance(x, z),
+      edge = forestEdge(x, z);
+    return (
+      smoothstep(LANDSCAPE.flat - 6, LANDSCAPE.flat + 4, d) * (1 - smoothstep(edge, edge + 10, d))
+    );
+  },
+  far: () => ({ canopy: 1, start: LANDSCAPE.forestOuter }),
+  amount: { trees: 1, shrubs: 1, tufts: 1, ferns: 1 },
+  lod: 1,
+};
+/** Manchas de arbustos: no crecen parejos sino en matorrales. */
+export function matorral(x: number, z: number): number {
+  return 0.35 + 0.65 * smoothstep(0.4, 0.7, fbm(x * 0.06, z * 0.06, 3, 71));
+}
+
 /**
  * Reparte el bosque: árboles del borde del claro hacia afuera, más densos en los bosquecillos, sin superponerse y con
  * butiás sueltos en el pastizal. Devuelve `count` árboles del mismo bosque completo: con menos, se ralea sobre todo lejos
  * (los cercanos casi siempre quedan), así cada calidad muestra el mismo paisaje.
  */
-export function scatterForest(count: number, seed = LANDSCAPE.seed): ForestTree[] {
-  const all = fullForest(seed);
+export function scatterForest(count: number, bioma: Bioma = CLARO): ForestTree[] {
+  const all = fullForest(bioma);
   if (count >= all.length) return all.map(({ priority: _p, ...t }) => t);
   return all
     .slice()
@@ -294,21 +402,21 @@ export function scatterForest(count: number, seed = LANDSCAPE.seed): ForestTree[
     .map(({ priority: _p, ...t }) => t);
 }
 
-const forests = new Map<number, (ForestTree & { priority: number })[]>();
-/** El bosque completo (siempre el mismo para una semilla). */
-function fullForest(seed: number): (ForestTree & { priority: number })[] {
-  const cached = forests.get(seed);
+const forests = new Map<BiomaId, (ForestTree & { priority: number })[]>();
+/** El bosque completo de un bioma (siempre el mismo). */
+function fullForest(bioma: Bioma): (ForestTree & { priority: number })[] {
+  const cached = forests.get(bioma.id);
   if (cached) return cached;
-  const rand = rng(seed);
+  const rand = rng(bioma.seed);
   const hash = new SpatialHash(6);
   const out: (ForestTree & { priority: number })[] = [];
-  const outer = LANDSCAPE.forestOuter + 12;
-  const make = (kind: TreeKind, x: number, z: number, scale: number, priority: number) => {
+  const { inner, outer } = bioma;
+  const make = (kind: ForestKind, x: number, z: number, scale: number, priority: number) => {
     const dist = Math.hypot(x, z);
     out.push({
       kind,
       x,
-      y: terrainHeight(x, z),
+      y: bioma.height(x, z),
       z,
       rot: rand() * Math.PI * 2,
       scale,
@@ -322,11 +430,11 @@ function fullForest(seed: number): (ForestTree & { priority: number })[] {
     hash.add(x, z, SPACING[kind] * scale);
   };
   // Butiás en el pastizal, entre el lote y el bosque: sueltos o en grupitos de dos o tres.
-  for (let g = 0; g < 9; g++) {
+  for (let g = 0; g < bioma.palmGroups; g++) {
     const a = rand() * Math.PI * 2,
       x0 = Math.cos(a),
       z0 = Math.sin(a);
-    const edge = forestEdge(x0, z0);
+    const edge = bioma.edge(x0, z0);
     const along = LANDSCAPE.flat + 1 + rand() * Math.max(2, edge - LANDSCAPE.flat - 1);
     const n = rand() < 0.45 ? 1 : rand() < 0.7 ? 2 : 3;
     for (let i = 0; i < n; i++) {
@@ -335,19 +443,19 @@ function fullForest(seed: number): (ForestTree & { priority: number })[] {
       const x = (x0 / dir) * along + (rand() - 0.5) * 5,
         z = (z0 / dir) * along + (rand() - 0.5) * 5;
       if (clearingDistance(x, z) < LANDSCAPE.flat + 0.5) continue;
-      if (!hash.free(x, z, SPACING.palmera)) continue;
+      if (!hash.free(x, z, SPACING.palmera) || bioma.meadow(x, z) <= 0) continue;
       make("palmera", x, z, 0.8 + rand() * 0.45, -1);
     }
   }
   // Bosque: dardos al azar sobre el anillo, aceptados según la densidad y si no pisan a otro.
-  for (let i = 0; i < 24000; i++) {
+  for (let i = 0; i < bioma.darts; i++) {
     const a = rand() * Math.PI * 2,
-      r = Math.sqrt(LANDSCAPE.flat ** 2 + rand() * (outer ** 2 - LANDSCAPE.flat ** 2));
+      r = Math.sqrt(inner ** 2 + rand() * (outer ** 2 - inner ** 2));
     const x = Math.cos(a) * r,
       z = Math.sin(a) * r;
-    const p = forestDensity(x, z);
+    const p = bioma.density(x, z);
     if (p <= 0 || rand() > p) continue;
-    const kind = forestSpecies(x, z, rand());
+    const kind = bioma.species(x, z, rand());
     // uno de cada cuatro, un ejemplar joven (renuevo): llena el espacio entre el suelo y las copas altas
     const young = rand() < 0.26;
     const scale = young
@@ -356,9 +464,9 @@ function fullForest(seed: number): (ForestTree & { priority: number })[] {
         ? 0.78 + rand() * 0.45
         : 0.72 + rand() * 0.5;
     if (!hash.free(x, z, SPACING[kind] * scale)) continue;
-    make(kind, x, z, scale, rand() * (0.3 + 0.7 * smoothstep(LANDSCAPE.forestInner, outer, r)));
+    make(kind, x, z, scale, rand() * (0.3 + 0.7 * smoothstep(inner + 6, outer, r)));
   }
-  forests.set(seed, out);
+  forests.set(bioma.id, out);
   return out;
 }
 
@@ -374,33 +482,25 @@ export type Shrub = {
 };
 
 /** Arbustos: en el borde del bosque (donde llega más luz) y sueltos adentro, sin pisar troncos. */
-export function scatterShrubs(
-  count: number,
-  trees: ForestTree[],
-  seed = LANDSCAPE.seed + 7,
-): Shrub[] {
-  const rand = rng(seed);
+export function scatterShrubs(count: number, trees: ForestTree[], bioma: Bioma = CLARO): Shrub[] {
+  const rand = rng(bioma.seed + 7);
   const hash = new SpatialHash(4);
   for (const t of trees) hash.add(t.x, t.z, 2.2);
   const out: Shrub[] = [];
-  const outer = LANDSCAPE.forestOuter;
+  const inner = bioma.inner + 2,
+    outer = bioma.outer - 12;
   for (let i = 0; i < count * 30 && out.length < count; i++) {
     const a = rand() * Math.PI * 2,
-      r = Math.sqrt((LANDSCAPE.flat + 2) ** 2 + rand() * (outer ** 2 - (LANDSCAPE.flat + 2) ** 2));
+      r = Math.sqrt(inner ** 2 + rand() * (outer ** 2 - inner ** 2));
     const x = Math.cos(a) * r,
-      z = Math.sin(a) * r,
-      d = clearingDistance(x, z),
-      edge = forestEdge(x, z);
-    if (d < LANDSCAPE.flat + 2) continue;
-    const band = Math.exp(-(((d - edge) / 7) ** 2));
-    const inside = d > edge ? 0.18 * (1 - smoothstep(100, outer, r)) : 0.06;
-    const clump = smoothstep(0.4, 0.7, fbm(x * 0.06, z * 0.06, 3, 71));
-    if (rand() > (band * 0.9 + inside) * (0.35 + 0.65 * clump)) continue;
+      z = Math.sin(a) * r;
+    const p = bioma.shrubs(x, z);
+    if (p <= 0 || rand() > p) continue;
     if (!hash.free(x, z, 2)) continue;
     hash.add(x, z, 2);
     out.push({
       x,
-      y: terrainHeight(x, z),
+      y: bioma.height(x, z),
       z,
       rot: rand() * Math.PI * 2,
       scale: 0.6 + rand() * 0.75,
@@ -418,14 +518,20 @@ export function scatterShrubs(
 export type GroundMasks = { size: number; extent: number; data: Uint8Array };
 
 /** Radio de copa aproximado de cada especie (m, para escala 1). */
-export const CROWN_RADIUS: Record<TreeKind, number> = {
+export const CROWN_RADIUS: Record<ForestKind, number> = {
   pino: 3.6,
   eucalipto: 4.4,
   palmera: 2.6,
   arbusto: 1.1,
+  nativo: 3.7,
 };
 
-export function bakeGroundMasks(trees: ForestTree[], shrubs: Shrub[], size = 256): GroundMasks {
+export function bakeGroundMasks(
+  trees: ForestTree[],
+  shrubs: Shrub[],
+  size = 256,
+  bioma: Bioma = CLARO,
+): GroundMasks {
   const extent = LANDSCAPE.maskExtent,
     cell = (extent * 2) / size;
   const shade = new Float32Array(size * size);
@@ -454,17 +560,10 @@ export function bakeGroundMasks(trees: ForestTree[], shrubs: Shrub[], size = 256
     for (let i = 0; i < size; i++) {
       const x = -extent + (i + 0.5) * cell,
         z = -extent + (j + 0.5) * cell,
-        d = clearingDistance(x, z),
-        edge = forestEdge(x, z),
         idx = j * size + i;
       const s = shade[idx] ?? 0;
-      const litter = Math.max(
-        s * 1.15,
-        smoothstep(edge - 3, edge + 9, d) * (0.55 + 0.45 * fbm(x * 0.05, z * 0.05, 3, 83)),
-      );
-      const meadow =
-        smoothstep(LANDSCAPE.flat - 6, LANDSCAPE.flat + 4, d) *
-        (1 - smoothstep(edge, edge + 10, d));
+      const litter = Math.max(s * 1.15, bioma.litter(x, z));
+      const meadow = bioma.meadow(x, z);
       data[idx * 4] = Math.round(clamp(s, 0, 1) * 255);
       data[idx * 4 + 1] = Math.round(clamp(litter, 0, 1) * 255);
       data[idx * 4 + 2] = Math.round(clamp(meadow, 0, 1) * 255);
@@ -518,31 +617,31 @@ export function scatterUndergrowth(
   tufts: number,
   ferns: number,
   masks: GroundMasks,
-  seed = LANDSCAPE.seed + 13,
+  bioma: Bioma = CLARO,
 ): Plant[] {
-  const rand = rng(seed);
+  const rand = rng(bioma.seed + 13);
   const out: Plant[] = [];
   const push = (kind: PlantKind, x: number, z: number, scale: number) =>
     out.push({
       kind,
       x,
-      y: terrainHeight(x, z),
+      y: bioma.height(x, z),
       z,
       rot: rand() * Math.PI * 2,
       scale,
       tint: rand() * 2 - 1,
       dist: Math.hypot(x, z),
     });
-  const R = UNDERGROWTH_RADIUS;
+  const R = UNDERGROWTH_RADIUS,
+    start = bioma.grassStart;
   let placedTufts = 0,
     placedFerns = 0;
   for (let i = 0; i < (tufts + ferns) * 12 && (placedTufts < tufts || placedFerns < ferns); i++) {
     const a = rand() * Math.PI * 2,
-      r = Math.sqrt(MEADOW_START ** 2 + rand() * (R ** 2 - MEADOW_START ** 2));
+      r = Math.sqrt(start ** 2 + rand() * (R ** 2 - start ** 2));
     const x = Math.cos(a) * r,
-      z = Math.sin(a) * r,
-      d = clearingDistance(x, z);
-    if (d < MEADOW_START) continue;
+      z = Math.sin(a) * r;
+    if (clearingDistance(x, z) < start) continue;
     const shade = sampleMask(masks, x, z, 0),
       meadow = sampleMask(masks, x, z, 2);
     const clump = smoothstep(0.38, 0.68, fbm(x * 0.11, z * 0.11, 3, 97));
@@ -553,9 +652,8 @@ export function scatterUndergrowth(
       continue;
     }
     if (placedTufts >= tufts) continue;
-    const open = (1 - shade) * (0.25 + 0.75 * Math.max(meadow, 0.35));
-    if (rand() > open * (0.25 + 0.75 * clump) * far) continue;
-    const dry = fbm(x * 0.04 + 7, z * 0.04, 2, 101) > 0.6 ? 0.6 : 0.1;
+    const { density, dry } = bioma.grass(x, z, shade, meadow);
+    if (rand() > density * (0.25 + 0.75 * clump) * far) continue;
     push(rand() < dry ? "pasto-seco" : "pasto", x, z, 0.55 + rand() * 0.7);
     placedTufts++;
   }

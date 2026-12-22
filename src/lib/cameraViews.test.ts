@@ -1,5 +1,18 @@
 import { describe, it, expect } from "vitest";
-import { MIN_CAMERA_Y, PRESETS, WALL_MARGIN, constrainCamera, fitDistance, frameAll, presetPose, type HouseVolume, type PresetId } from "./cameraViews";
+import {
+  FOV,
+  MIN_CAMERA_Y,
+  PRESETS,
+  WALL_MARGIN,
+  constrainCamera,
+  fitDistance,
+  frameAll,
+  parrilleroPose,
+  presetPose,
+  type HouseVolume,
+  type ParrilleroSpot,
+  type PresetId,
+} from "./cameraViews";
 import { footprintWorld, makeTree, signedDistance } from "./vegetation";
 
 const house: HouseVolume = { contour: [{ x: -4, z: -3 }, { x: 4, z: -3 }, { x: 4, z: 3 }, { x: -4, z: 3 }], position: { x: 0, z: 0 }, rotation: 0, height: 3.7 };
@@ -63,6 +76,77 @@ describe("vistas predefinidas", () => {
       expect(Math.acos(cos)).toBeLessThan(Math.atan(Math.tan((45 * Math.PI) / 360) * 1.6)); // dentro de la mitad del campo visual horizontal
     }
   });
+});
+
+describe("vista del parrillero", () => {
+  /** Contra el frente de la casa (z = 3), de un lado o del otro, y también suelto y girado. */
+  const spots: [string, ParrilleroSpot][] = [
+    [
+      "a la izquierda, sobre pilotes",
+      { center: { x: -2.5, z: 5 }, facing: { x: 1, z: 0 }, along: { x: 0, z: 1 }, lift: 0.5 },
+    ],
+    [
+      "a la derecha",
+      { center: { x: 2.5, z: 5 }, facing: { x: -1, z: 0 }, along: { x: 0, z: 1 }, lift: 0 },
+    ],
+    [
+      "mirando a la casa",
+      { center: { x: 0, z: 7 }, facing: { x: 0, z: -1 }, along: { x: 1, z: 0 }, lift: 0 },
+    ],
+    [
+      "girado 30°",
+      {
+        center: { x: -7, z: 2 },
+        facing: { x: -Math.cos(0.52), z: Math.sin(0.52) },
+        along: { x: Math.sin(0.52), z: Math.cos(0.52) },
+        lift: 0.2,
+      },
+    ],
+  ];
+  it.each(spots)(
+    "%s: de frente a la boca, a la altura de los ojos y sin meterse en la casa",
+    (_nombre, spot) => {
+      for (const aspect of [0.77, 1.3, 1.9]) {
+        const { position: p, target: t } = parrilleroPose(spot, house, aspect);
+        // La boca mira hacia la cámara.
+        expect(
+          (p[0] - spot.center.x) * spot.facing.x + (p[2] - spot.center.z) * spot.facing.z,
+        ).toBeGreaterThan(2);
+        expect(p[1] - spot.lift).toBeGreaterThan(1.5);
+        expect(p[1] - spot.lift).toBeLessThan(1.85);
+        // Casi a nivel: las aristas verticales salen derechas.
+        expect(
+          Math.abs(Math.atan2(p[1] - t[1], Math.hypot(p[0] - t[0], p[2] - t[2]))),
+        ).toBeLessThan(0.05);
+        expect(
+          signedDistance({ x: p[0], z: p[2] }, footprintWorld(house)).d,
+        ).toBeGreaterThanOrEqual(WALL_MARGIN - 1e-6);
+      }
+    },
+  );
+  // Mirando a la casa la cámara queda entre los dos y no puede alejarse más: ahí se recorta apenas la tapa.
+  it.each(spots.filter(([nombre]) => nombre !== "mirando a la casa"))(
+    "%s: entra entero, a lo alto y a lo largo",
+    (_nombre, spot) => {
+      for (const aspect of [0.77, 1.3, 1.9]) {
+        const { position: p, target: t } = parrilleroPose(spot, house, aspect),
+          d = Math.hypot(p[0] - t[0], p[2] - t[2]),
+          alto = Math.tan((FOV * Math.PI) / 360),
+          dir = { x: (t[0] - p[0]) / d, z: (t[2] - p[2]) / d };
+        for (const largo of [-1.5, 1.5])
+          for (const y of [0, 3.1]) {
+            const q = {
+                x: spot.center.x + spot.along.x * largo - p[0],
+                z: spot.center.z + spot.along.z * largo - p[2],
+              },
+              fondo = q.x * dir.x + q.z * dir.z,
+              costado = Math.abs(q.x * -dir.z + q.z * dir.x);
+            expect(costado / fondo).toBeLessThan(alto * aspect);
+            expect(Math.abs(spot.lift + y - p[1]) / fondo).toBeLessThan(alto * 1.02);
+          }
+      }
+    },
+  );
 });
 
 describe("restricciones de cámara", () => {

@@ -63,8 +63,10 @@ export function subtractRect(box: Box, cut: Rect): Box[] {
   const out: Box[] = [];
   const [, sy] = box.size,
     y = box.pos[1];
+  // El mínimo vale para lo que el corte acortó: una tabla fina (el zócalo, una alzada) no se descarta por su propio espesor.
+  const astilla = (queda: number, entero: number) => queda < Math.min(PEDAZO_MINIMO, entero - 1e-6);
   const piece = (x0: number, x1: number, z0: number, z1: number) => {
-    if (x1 - x0 < PEDAZO_MINIMO || z1 - z0 < PEDAZO_MINIMO) return;
+    if (astilla(x1 - x0, box.size[0]) || astilla(z1 - z0, box.size[2])) return;
     const next: Box = { size: [x1 - x0, sy, z1 - z0], pos: [(x0 + x1) / 2, y, (z0 + z1) / 2] };
     if (box.bevel !== undefined) next.bevel = box.bevel;
     out.push(next);

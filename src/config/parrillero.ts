@@ -245,6 +245,12 @@ export const PARRILLERO_TEXTOS = {
   girarIzquierda: "Girar 90° a la izquierda",
   girarDerecha: "Girar 90° a la derecha",
   volverLugar: "Volver a su lugar",
+  verDeCerca: "Ver el parrillero de cerca",
+  verDeCercaAyuda:
+    "Lleva la cámara del 3D al parrillero, a la altura de los ojos y con el sol de costado.",
+  utileria: "Mostrar parrilla, brasero y leña en el 3D",
+  utileriaAyuda:
+    "A modo ilustrativo, para ver cómo se usa el hogar. No están incluidos y no cambian el precio.",
   /** `cm`: cuánto sube la base desde el terreno para que la mesada quede a 0,90 m sobre el deck. */
   baseElevada: (cm: number) =>
     `La base del parrillero sube ${cm} cm desde el terreno: la mesada queda a 0,90 m sobre el deck, donde se cocina parado.`,

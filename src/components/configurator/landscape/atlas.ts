@@ -1,6 +1,6 @@
 /**
  * Texturas del paisaje (public/paisaje/, armadas con tools/paisaje/construir.py a partir de fotos y modelos de Poly Haven,
- * CC0) y la forma de usar cada atlas de follaje: 2 × 2 variantes de 512 px, cada una con su punto de enganche.
+ * CC0; los pastos finos los dibuja tools/paisaje/pastos_finos.py) y la forma de usar cada atlas de follaje: 2 × 2 variantes de 512 px, cada una con su punto de enganche.
  *
  * Los enganches repiten los de `construir.py` (PINE_ANCHORS, EUCALYPTUS_ANCHOR, SHRUB_ANCHOR y GRASS_ANCHOR), en
  * coordenadas de la variante: u de izquierda a derecha y v de abajo hacia arriba, de 0 a 1.
@@ -16,10 +16,17 @@ export const PINE_PIVOTS: readonly Pivot[] = [px(256, 500), px(60, 330), px(256,
 export const EUCALYPTUS_PIVOT: Pivot = px(256, 24);
 /** Arbusto: matas de hojas alrededor del centro. */
 export const SHRUB_PIVOT: Pivot = px(256, 280);
+/** Árbol de monte nativo: ramilletes tupidos de hoja chica, alrededor del centro. */
+export const NATIVE_PIVOT: Pivot = px(256, 264);
 /** Pastos y helechos: al pie, abajo al centro. 0 y 1 pasto verde, 2 helecho, 3 pasto seco. */
 export const GRASS_PIVOT: Pivot = px(256, 508);
 /** En las matas de pasto (variantes 0, 1 y 3) la planta ocupa más o menos la mitad de abajo de la variante. */
 export const GRASS_FILL = 0.52;
+
+/** Pastos altos de hoja fina: al pie, abajo al centro. 0 y 1 de médano (verde y seco), 2 y 3 de campo (verde y seco). */
+export const TUFT_PIVOT: Pivot = px(256, 504);
+/** Hasta qué altura de la variante llegan las puntas. */
+export const TUFT_FILL = 0.93;
 
 /** Coordenadas de textura de un punto (u, v) de la variante `cell` del atlas de 2 × 2. */
 export function cellUV(cell: number, u: number, v: number): [number, number] {
@@ -29,7 +36,13 @@ export function cellUV(cell: number, u: number, v: number): [number, number] {
 }
 
 export type FoliageTexture =
-  "follaje-pino" | "follaje-eucalipto" | "follaje-arbusto" | "pastos" | "hoja-palmera";
+  | "follaje-pino"
+  | "follaje-eucalipto"
+  | "follaje-arbusto"
+  | "follaje-nativo"
+  | "pastos"
+  | "pastos-finos"
+  | "hoja-palmera";
 export type BarkTexture = "corteza-pino" | "corteza-eucalipto" | "corteza-palmera";
 export type SoilTexture = "suelo-bosque" | "suelo-arena";
 
