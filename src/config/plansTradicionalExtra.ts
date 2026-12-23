@@ -508,7 +508,8 @@ export const TRADICIONAL_PLANS_EXTRA: LayoutProposal[] = [
       room("Cocina", "kitchen", 0, 0, 2.6, 3, [1.8, 3]),
       room("Baño", "bath", 2.6, 0, 2.2, 3, [3.8, 3]),
     ],
-    stairs: [{ floor: 0, type: "U", at: pt(5.8, 3), open: "S" }],
+    // Se sube y se llega por el lado del distribuidor.
+    stairs: [{ floor: 0, type: "U", at: pt(5.8, 4.58), open: "N" }],
     entrance: { x: 2.4, type: "entrada" },
     openings: [bigWin(4.2, 7.6), bigWin(0, 5.6), win(7.6, 5.5), kitchenWin(1.3, 0), bigWin(6.2, 3)],
     counters: [{ x: 1.3, z: 0.42, length: 2 }],

@@ -1,0 +1,56 @@
+/* Pared de obras: cada foto es una tabla. Sin texto encima: el nombre y los datos van siempre abajo. */
+.pared { margin-top: clamp(2.5rem, 4.5vw, 4.5rem); }
+.pared-foto { position: relative; display: block; overflow: hidden; background: var(--muted); }
+.pared-foto > img { display: block; object-fit: cover; }
+
+/* La pared se levanta tabla por tabla. */
+.pared-foto { clip-path: inset(0); transition: clip-path 0.9s var(--ease-tabla) calc(var(--i) * 45ms); }
+.pared[data-reveal="pending"] .pared-foto { clip-path: inset(100% 0 0); transition: none; }
+
+@media (max-width: 63.999rem) {
+  .pared { padding-inline: var(--margen); padding-bottom: calc(var(--aire) - 1rem); }
+  .pared > li { border-bottom: 1px solid var(--border); }
+  .pared > li + li { padding-top: 1rem; }
+  .pared-marca { display: none; }
+  .pared-foto { height: 6rem; transition: height 0.6s var(--ease-tabla), clip-path 0.7s var(--ease-tabla); }
+  .pared-foto > img { width: 100%; height: 100%; object-position: 50% var(--fy); }
+  .pared-detalle { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.6s var(--ease-tabla), visibility 0s linear 0.6s; }
+  .pared > li:is([data-abierta], .pared:not([data-elegida]) > :first-child) .pared-foto { height: min(100vw, 34rem); }
+  .pared > li:is([data-abierta], .pared:not([data-elegida]) > :first-child) .pared-detalle { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
+}
+
+@media (min-width: 64rem) {
+  .pared { --alto: clamp(29rem, 74vh, 47rem); display: flex; gap: 4px; }
+  .pared > li { flex: 1 1 0; min-width: 0; transition: flex-grow 0.75s var(--ease-tabla); }
+  .pared > li:is([data-abierta], .pared:not([data-elegida]) > :nth-child(5)) { flex-grow: var(--crece, 7.4); }
+  /* La foto mide siempre lo mismo: al abrirse, la tabla deja ver más. El punto elegido de la casa queda centrado sin dejar huecos. */
+  .pared-foto { height: var(--alto); --ancho-foto: max(calc(var(--alto) * var(--r)), 42vw); }
+  .pared-foto > img {
+    position: absolute;
+    top: 0;
+    left: clamp(calc(100% - var(--ancho-foto)), calc(50% - var(--ancho-foto) * var(--fx)), 0px);
+    width: var(--ancho-foto);
+    max-width: none;
+    height: 100%;
+    object-position: 50% var(--fy);
+  }
+  .pared-foto:focus-visible { outline-offset: -5px; outline-width: 4px; }
+  .pared-marca { display: block; min-height: 2.6em; padding: 0.7rem 0 0 0.15rem; white-space: nowrap; overflow: hidden; color: var(--muted-foreground); }
+  .pared > li:is([data-abierta], .pared:not([data-elegida]) > :nth-child(5)) .pared-marca { color: var(--foreground); font-weight: 700; }
+  .pared > li:first-child .pared-marca { padding-left: 0.8rem; }
+  .pared-ficha { display: none; }
+}
+
+/* La pared de obras, más baja, para pasar de una a otra. */
+.pared--chica { margin-top: clamp(1.75rem, 3vw, 3rem); }
+@media (max-width: 63.999rem) { .pared--chica { display: none; } }
+@media (min-width: 64rem) {
+  .pared--chica { --alto: clamp(16rem, 42vh, 26rem); }
+  .pared--chica[data-pocas] { --alto: clamp(20rem, 58vh, 36rem); }
+  .pared--chica .pared-foto { --ancho-foto: max(calc(var(--alto) * var(--r)), var(--abre)); }
+  .pared--chica > li > .pared-foto[aria-current="page"]::after { content: ""; position: absolute; inset: auto 0 0; height: 0.5rem; background: var(--primary); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pared > li, .pared-foto, .pared-detalle { transition: none !important; }
+}

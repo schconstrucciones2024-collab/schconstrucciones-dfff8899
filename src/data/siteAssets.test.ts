@@ -1,7 +1,11 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { SHARE_IMAGES, SHARE_IMAGE_SIZE, SITE_URL, publicPageHead, serviceHead } from "./servicios";
+import { ESCENARIOS, fotoDeEntorno } from "@/config/escenarios";
 import { privacySections } from "@/config/legal";
+import portada from "@/config/portada.json";
+import { responsive } from "@/lib/img";
+import { PROJECT_STORIES } from "./projectStories";
+import { PLAZOS, SERVICE_LINKS, SHARE_IMAGES, SHARE_IMAGE_SIZE, SITE_URL, publicPageHead, serviceHead } from "./servicios";
 
 const root = (file: string) => `${process.cwd()}/${file}`;
 const read = (file: string) => readFileSync(root(file), "utf8");
@@ -63,22 +67,25 @@ describe("tipografías en el propio sitio", () => {
   const css = read("src/styles.css");
   const rootRoute = read("src/routes/__root.tsx");
 
-  it("Urbanist y Epilogue se declaran con @font-face y sus archivos existen (WOFF)", () => {
-    for (const [familia, archivo, pesos] of [["Urbanist", "urbanist-latin.woff", "300 700"], ["Epilogue", "epilogue-latin.woff", "300 600"]] as const) {
-      const bloque = new RegExp(`@font-face\\s*{[^}]*font-family:\\s*"${familia}"[^}]*}`).exec(css)?.[0] ?? "";
-      expect(bloque, familia).toContain(`url("/${archivo}") format("woff")`);
-      expect(bloque, familia).toContain(`font-weight: ${pesos}`);
-      expect(bloque, familia).toContain("font-display: swap");
-      const bytes = readFileSync(root(`public/${archivo}`));
-      expect(bytes.subarray(0, 4).toString("latin1"), archivo).toBe("wOFF");
-      expect(bytes.length, archivo).toBeLessThan(80_000);
-    }
-    expect(read("public/fuentes-licencia.txt")).toContain("SIL Open Font License");
+  it("Saira se declara con @font-face, con sus dos ejes, y el archivo existe (WOFF2)", () => {
+    const bloque = /@font-face\s*{[^}]*font-family:\s*"Saira"[^}]*}/.exec(css)?.[0] ?? "";
+    expect(bloque).toContain('url("/saira-latin.woff2") format("woff2")');
+    expect(bloque).toContain("font-weight: 100 900");
+    expect(bloque).toContain("font-stretch: 50% 125%");
+    expect(bloque).toContain("font-display: swap");
+    const bytes = readFileSync(root("public/saira-latin.woff2"));
+    expect(bytes.subarray(0, 4).toString("latin1")).toBe("wOF2");
+    expect(bytes.length).toBeLessThan(120_000);
   });
 
-  it("la raíz precarga las dos tipografías y ya no pide nada a Google Fonts", () => {
-    expect(rootRoute).toContain('href: "/urbanist-latin.woff"');
-    expect(rootRoute).toContain('href: "/epilogue-latin.woff"');
+  it("la licencia que se publica es la de la fuente que se usa", () => {
+    const licencia = read("public/fuentes-licencia.txt");
+    expect(licencia).toContain("The Saira Project Authors");
+    expect(licencia).toContain("SIL Open Font License");
+  });
+
+  it("la raíz precarga la tipografía y no pide nada a Google Fonts", () => {
+    expect(rootRoute).toContain('href: "/saira-latin.woff2"');
     expect(rootRoute).not.toMatch(/googleapis|gstatic/);
     expect(css).not.toMatch(/googleapis|gstatic/);
   });
@@ -87,5 +94,51 @@ describe("tipografías en el propio sitio", () => {
     const texto = privacySections({ address: "x", email: "x", whatsappLabel: "x" }).flatMap((b) => [...(b.paragraphs ?? []), ...(b.items ?? [])]).join("\n");
     expect(texto).not.toContain("Google Fonts");
     expect(texto).toContain("Lovable");
+  });
+});
+
+describe("las imágenes que se nombran existen", () => {
+  const falta = (url: string) => !existsSync(root(`public${url}`));
+  const conMitad = (url: string) => [url, ...(responsive(url).srcSet ?? "").split(", ").filter(Boolean).map((x) => x.split(" ")[0]!)];
+
+  it("la foto de cada obra, en sus dos tamaños", () => {
+    expect(PROJECT_STORIES).toHaveLength(12);
+    expect(PROJECT_STORIES.flatMap((o) => conMitad(o.photo)).filter(falta)).toEqual([]);
+  });
+
+  it("la ilustración de cada servicio, en sus dos tamaños", () => {
+    const urls = SERVICE_LINKS.flatMap((s) => conMitad(s.image));
+    expect(urls).toHaveLength(SERVICE_LINKS.length * 3);
+    expect(urls.filter(falta)).toEqual([]);
+  });
+
+  it("cada entorno del diseñador, para el selector y para cuando no hay 3D", () => {
+    const urls = ESCENARIOS.flatMap((e) => ([288, 720, 1440] as const).map((ancho) => fotoDeEntorno(e.id, ancho)));
+    expect([...urls, fotoDeEntorno("liso", 288)].filter(falta)).toEqual([]);
+  });
+
+  it("todos los cuadros de la portada y sus capas, parada y acostada", () => {
+    for (const formato of ["ancho", "alto"] as const) {
+      const cuadros = portada.cuadros[formato];
+      expect([...cuadros].sort((a, b) => a - b)).toEqual(cuadros);
+      expect(cuadros.at(-1)).toBe(1000);
+      const urls = [...cuadros.map((p) => `/portada/${formato}-${p}.webp`), ...["cielo", "casa"].flatMap((c) => [0, 1000].map((p) => `/portada/${formato}-${c}-${p}.webp`))];
+      expect(urls.filter(falta)).toEqual([]);
+      // Lo que se ve primero no puede pesar más que una foto.
+      expect(statSync(root(`public/portada/${formato}-casa-0.webp`)).size + statSync(root(`public/portada/${formato}-cielo-0.webp`)).size).toBeLessThan(260_000);
+    }
+  });
+});
+
+describe("plazos orientativos", () => {
+  it("entran en la regla de 0 a 16 meses y crecen con la superficie", () => {
+    for (const filas of Object.values(PLAZOS)) {
+      for (const f of filas) {
+        expect(f.desde).toBeGreaterThan(0);
+        expect(f.hasta).toBeGreaterThan(f.desde);
+        expect(f.hasta).toBeLessThanOrEqual(16);
+      }
+      expect(filas.map((f) => f.hasta)).toEqual([...filas.map((f) => f.hasta)].sort((a, b) => a - b));
+    }
   });
 });

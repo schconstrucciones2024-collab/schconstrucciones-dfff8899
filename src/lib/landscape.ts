@@ -153,10 +153,13 @@ export const smoothstep = (e0: number, e1: number, v: number) => {
 
 /** Lo que crece en el paisaje: las especies que se pueden plantar y el árbol de monte nativo, que solo aparece alrededor. */
 export type ForestKind = TreeKind | "nativo";
-export type BiomaId = "claro" | "pradera" | "costa" | "monte";
+export type BiomaId = "claro" | "pradera" | "costa" | "punta" | "monte";
 
 /** Pasto alto en un lugar: probabilidad de que haya una mata (0–1) y qué parte de las matas está seca (0–1). */
 export type GrassAt = { density: number; dry: number };
+
+/** El mar de un paisaje: su nivel respecto del lote (m) y a qué distancia `s` queda la orilla en cada punto `t` de la costa (ver `enCosta`). */
+export type CostaDelBioma = { nivel: number; orilla: (t: number) => number };
 
 /** Todo lo que cambia de un paisaje a otro. Las distancias "de claro" son las de `clearingDistance`. */
 export type Bioma = {
@@ -190,7 +193,31 @@ export type Bioma = {
   amount: { trees: number; shrubs: number; tufts: number; ferns: number };
   /** Hasta dónde van los árboles con todo el detalle, respecto de `LANDSCAPE_BUDGET`. */
   lod: number;
+  /** El mar, si lo hay. */
+  mar?: CostaDelBioma;
+  /** De cara al mar los árboles quedan bajos y peinados: cuánto se achica cada uno, cuánto se inclina (rad) y hacia dónde (unitario). */
+  viento?: (
+    x: number,
+    z: number,
+  ) => { porte: number; inclina: number; hacia: { x: number; z: number } };
+  /** Las matas de pasto crecen en manchones: cuántas lleva cada uno (de… a…) y en qué radio (m). Sin esto van sueltas. */
+  matas?: { cuantas: readonly [number, number]; radio: number };
+  /** Probabilidad de cortaderas (0–1): matas altas con penachos claros. */
+  cortaderas?: (x: number, z: number) => number;
+  /** Hasta dónde llegan los pastos (m); si no se dice, `UNDERGROWTH_RADIUS`. */
+  pastoHasta?: number;
+  /** Cuánta hojarasca deja un árbol a su sombra (si no se dice, 1,15). */
+  hojarascaCopas?: number;
+  /** Rocas: los macizos, puestos a mano, y la densidad de piedras sueltas (0–1). Ver `rocas.ts`. */
+  rocas?: {
+    macizos: readonly Macizo[];
+    densidad: (x: number, z: number) => number;
+    /** Piedras sueltas respecto de `ROCAS_SUELTAS`. */
+    cuantas: number;
+  };
 };
+/** Un macizo de roca: dónde está (m), su radio, cuál de los dos modelos es y su giro (rad). */
+export type Macizo = { x: number; z: number; r: number; pieza: "punta" | "restinga"; rot: number };
 
 /* --------------------------------------------------------------------------------------------- terreno */
 
@@ -402,6 +429,16 @@ export function scatterForest(count: number, bioma: Bioma = CLARO): ForestTree[]
     .map(({ priority: _p, ...t }) => t);
 }
 
+/** El viento del mar deja el árbol más bajo e inclinado tierra adentro. No gasta números al azar: el resto del reparto queda igual. */
+function peinar(t: ForestTree, bioma: Bioma) {
+  const v = bioma.viento?.(t.x, t.z);
+  if (!v) return;
+  t.scale *= v.porte;
+  t.lean += v.inclina;
+  // `leanDir` se mide en el marco del árbol, que está girado `rot`
+  t.leanDir = t.rot - Math.atan2(v.hacia.x, v.hacia.z);
+}
+
 const forests = new Map<BiomaId, (ForestTree & { priority: number })[]>();
 /** El bosque completo de un bioma (siempre el mismo). */
 function fullForest(bioma: Bioma): (ForestTree & { priority: number })[] {
@@ -427,6 +464,7 @@ function fullForest(bioma: Bioma): (ForestTree & { priority: number })[] {
       dist,
       priority,
     });
+    peinar(out[out.length - 1] as ForestTree, bioma);
     hash.add(x, z, SPACING[kind] * scale);
   };
   // Butiás en el pastizal, entre el lote y el bosque: sueltos o en grupitos de dos o tres.
@@ -526,11 +564,15 @@ export const CROWN_RADIUS: Record<ForestKind, number> = {
   nativo: 3.7,
 };
 
+/** Lo que además de las plantas da sombra al suelo: el pie de una roca. */
+export type SombraDePie = { x: number; z: number; radio: number; fuerza: number };
+
 export function bakeGroundMasks(
   trees: ForestTree[],
   shrubs: Shrub[],
   size = 256,
   bioma: Bioma = CLARO,
+  pies: readonly SombraDePie[] = [],
 ): GroundMasks {
   const extent = LANDSCAPE.maskExtent,
     cell = (extent * 2) / size;
@@ -555,6 +597,7 @@ export function bakeGroundMasks(
   for (const t of trees)
     splat(t.x, t.z, CROWN_RADIUS[t.kind] * t.scale * 1.15, t.kind === "palmera" ? 0.35 : 0.62);
   for (const s of shrubs) splat(s.x, s.z, CROWN_RADIUS.arbusto * s.scale * 1.4, 0.4);
+  for (const p of pies) splat(p.x, p.z, p.radio, p.fuerza);
   const data = new Uint8Array(size * size * 4);
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
@@ -562,7 +605,7 @@ export function bakeGroundMasks(
         z = -extent + (j + 0.5) * cell,
         idx = j * size + i;
       const s = shade[idx] ?? 0;
-      const litter = Math.max(s * 1.15, bioma.litter(x, z));
+      const litter = Math.max(s * (bioma.hojarascaCopas ?? 1.15), bioma.litter(x, z));
       const meadow = bioma.meadow(x, z);
       data[idx * 4] = Math.round(clamp(s, 0, 1) * 255);
       data[idx * 4 + 1] = Math.round(clamp(litter, 0, 1) * 255);
@@ -592,7 +635,7 @@ export function sampleMask(m: GroundMasks, x: number, z: number, channel: 0 | 1 
 
 /* --------------------------------------------------------------------------------------------- sotobosque */
 
-export type PlantKind = "pasto" | "pasto-seco" | "helecho";
+export type PlantKind = "pasto" | "pasto-seco" | "helecho" | "cortadera";
 export type Plant = {
   kind: PlantKind;
   x: number;
@@ -603,6 +646,54 @@ export type Plant = {
   tint: number;
   dist: number;
 };
+
+/** Cortaderas que se dibujan según la calidad. */
+export const CORTADERAS: Record<LandscapeLevel, number> = { economico: 22, alto: 44, ultra: 60 };
+/** Reparte las cortaderas de un bioma, sueltas o de a dos o tres, sin pisar árboles ni arbustos. Con menos cantidad quedan las primeras. */
+export function scatterCortaderas(
+  count: number,
+  trees: ForestTree[],
+  shrubs: Shrub[],
+  bioma: Bioma,
+): Plant[] {
+  const { cortaderas } = bioma;
+  if (!cortaderas) return [];
+  const rand = rng(bioma.seed + 17),
+    hash = new SpatialHash(4),
+    out: Plant[] = [];
+  for (const t of trees) hash.add(t.x, t.z, 2.6);
+  for (const s of shrubs) hash.add(s.x, s.z, 2.6);
+  const inner = LANDSCAPE.flat + 1,
+    outer = 118;
+  for (let i = 0; i < count * 120 && out.length < count; i++) {
+    const a = rand() * Math.PI * 2,
+      r = Math.sqrt(inner ** 2 + rand() * (outer ** 2 - inner ** 2)),
+      x0 = Math.cos(a) * r,
+      z0 = Math.sin(a) * r,
+      juntas = 1 + Math.floor(rand() * 2.6);
+    if (rand() > cortaderas(x0, z0)) continue;
+    for (let k = 0; k < juntas && out.length < count; k++) {
+      const x = x0 + (k ? (rand() - 0.5) * 5 : 0),
+        z = z0 + (k ? (rand() - 0.5) * 5 : 0),
+        scale = 0.68 + rand() * 0.5,
+        rot = rand() * Math.PI * 2,
+        tint = rand() * 2 - 1;
+      if (clearingDistance(x, z) < inner || !cortaderas(x, z) || !hash.free(x, z, 2.2)) continue;
+      hash.add(x, z, 2.2);
+      out.push({
+        kind: "cortadera",
+        x,
+        y: bioma.height(x, z),
+        z,
+        rot,
+        scale,
+        tint,
+        dist: Math.hypot(x, z),
+      });
+    }
+  }
+  return out;
+}
 
 /** Hasta dónde se dibujan pastos y helechos (más lejos no se distinguen y solo cuestan). */
 export const UNDERGROWTH_RADIUS = 105;
@@ -632,7 +723,7 @@ export function scatterUndergrowth(
       tint: rand() * 2 - 1,
       dist: Math.hypot(x, z),
     });
-  const R = UNDERGROWTH_RADIUS,
+  const R = bioma.pastoHasta ?? UNDERGROWTH_RADIUS,
     start = bioma.grassStart;
   let placedTufts = 0,
     placedFerns = 0;
@@ -654,6 +745,27 @@ export function scatterUndergrowth(
     if (placedTufts >= tufts) continue;
     const { density, dry } = bioma.grass(x, z, shade, meadow);
     if (rand() > density * (0.25 + 0.75 * clump) * far) continue;
+    if (bioma.matas) {
+      // Un manchón: la mata más grande al medio y otras cada vez más chicas alrededor.
+      const { cuantas, radio } = bioma.matas,
+        n = Math.round(cuantas[0] + (cuantas[1] - cuantas[0]) * rand() * (0.35 + 0.65 * density)),
+        grande = 0.75 + rand() * 0.5;
+      for (let k = 0; k < n && placedTufts < tufts; k++) {
+        const g = rand() * Math.PI * 2,
+          lejos = k === 0 ? 0 : Math.sqrt(rand()),
+          px = x + Math.cos(g) * lejos * radio * grande,
+          pz = z + Math.sin(g) * lejos * radio * grande;
+        if (clearingDistance(px, pz) < start) continue;
+        push(
+          rand() < dry ? "pasto-seco" : "pasto",
+          px,
+          pz,
+          grande * (1 - 0.6 * lejos) * (0.75 + rand() * 0.4),
+        );
+        placedTufts++;
+      }
+      continue;
+    }
     push(rand() < dry ? "pasto-seco" : "pasto", x, z, 0.55 + rand() * 0.7);
     placedTufts++;
   }

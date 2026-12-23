@@ -1,113 +1,174 @@
-import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
-import { ArrowLeft, ArrowRight, Expand, MessageCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { PROJECT_STORIES, type ProjectStory } from '@/data/projectStories';
-import { beforeAfterFor } from '@/data/beforeAfter';
-import { SITE_URL } from '@/data/servicios';
-import { whatsappUrl } from '@/lib/contactInquiry';
-import { Reveal } from '@/lib/motion';
-import { BeforeAfter } from './BeforeAfter';
-import { Lightbox } from './Lightbox';
-import { SiteHeader } from './SiteHeader';
-import { SiteFooter } from './SiteFooter';
-import { FloatingWhatsApp } from './FloatingWhatsApp';
-import { ConversionEvents } from './ConversionEvents';
-import { ShareButtons } from './ShareButtons';
-import { Cota, SheetMarks } from '@/components/plano/Plano';
-import { sheetNumber } from '@/components/plano/sheet';
-import { CotaCursor } from '@/components/plano/CotaCursor';
+import { useEffect, useState, type CSSProperties } from "react";
+import { Link } from "@tanstack/react-router";
+import { beforeAfterFor } from "@/data/beforeAfter";
+import { PROJECT_STORIES, type ProjectStory } from "@/data/projectStories";
+import { SITE_URL } from "@/data/servicios";
+import { whatsappUrl } from "@/lib/contactInquiry";
+import { AREA_MAX, AREA_MIN } from "@/lib/cotizador";
+import { EN_CELULAR, responsive } from "@/lib/img";
+import { Reveal } from "@/lib/motion";
+import { FILAS, columnasDe, epocaDe, medidasDe, nombreDe, recordarObra, renglonesDeNombre, siluetaDe } from "@/lib/obra";
+import { medida } from "@/lib/texto";
+import { Barras } from "@/components/sitio/Barras";
+import { BotonEnlace, BotonPagina } from "@/components/sitio/Boton";
+import { Titular } from "@/components/sitio/Titular";
+import { BeforeAfter } from "./BeforeAfter";
+import { ConversionEvents } from "./ConversionEvents";
+import { FloatingWhatsApp } from "./FloatingWhatsApp";
+import { Lightbox } from "./Lightbox";
+import { ParedChica } from "./ParedChica";
+import { ShareButtons } from "./ShareButtons";
+import { SiteFooter } from "./SiteFooter";
+import { SiteHeader } from "./SiteHeader";
+import "./obra.css";
 
-const labelClass = 'plano-label text-primary';
+/** Todas las obras se dibujan a la misma escala: la superficie más grande ocupa todo el ancho. */
+const COLUMNAS = Math.max(...PROJECT_STORIES.flatMap((p) => medidasDe(p.data).superficies.map((s) => columnasDe(s.m2))));
+
+function Metros({ m2 }: { m2: number }) {
+  const ancho = columnasDe(m2);
+  const juntas = [...Array.from({ length: ancho - 1 }, (_, i) => `M${i + 1} 0V${FILAS}`), ...Array.from({ length: FILAS - 1 }, (_, i) => `M0 ${i + 1}H${ancho}`)].join("");
+  return (
+    <svg aria-hidden="true" viewBox={`0 0 ${ancho} ${FILAS}`} style={{ width: `${(ancho / COLUMNAS) * 100}%` }}>
+      <path d={siluetaDe(m2)} fill="currentColor" />
+      <path d={juntas} fill="none" stroke="var(--background)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function Superficies({ project }: { project: ProjectStory }) {
+  const { superficies, datos } = medidasDe(project.data);
+  return (
+    <Reveal as="section" entrada="interior" aria-labelledby="medidas-title" className="mt-14">
+      <h2 id="medidas-title" className="titulo-3">{superficies.length ? "Metro por metro" : "Datos de la obra"}</h2>
+      {superficies.length > 0 && (
+        <>
+          <p className="mt-2 text-muted-foreground">Cada cuadro es un metro cuadrado.{superficies.some((s) => s.afuera) && " En dorado, los espacios de afuera."}</p>
+          <ul className="metros mt-7">
+            {superficies.map((s) => (
+              <li key={s.rotulo} data-afuera={s.afuera || undefined}>
+                <span className="flex flex-wrap items-baseline gap-x-3"><b className="titulo-4 cifras">{medida(s.m2)} m²</b><span>{nombreDe(s)}</span></span>
+                <Metros m2={s.m2} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {datos.length > 0 && (
+        <dl className="mt-7 border-t border-border">
+          {datos.map(([rotulo, valor]) => <div key={rotulo} className="flex flex-wrap justify-between gap-x-6 border-b border-border py-3"><dt className="text-muted-foreground">{rotulo}</dt><dd className="font-semibold">{valor}</dd></div>)}
+        </dl>
+      )}
+    </Reveal>
+  );
+}
+
+/** Las demás obras, en la misma pared de la home pero más baja. Arranca abierta en la que sigue. */
+function OtrasObras({ actual }: { actual: number }) {
+  const sigue = (actual + 1) % PROJECT_STORIES.length;
+  const [activa, setActiva] = useState(sigue);
+  const obra = PROJECT_STORIES[activa];
+  const foto = responsive(obra.photo);
+  return (
+    <section id="otras-obras" data-tema="noche" aria-labelledby="otras-title" className="pt-[clamp(3.5rem,6vw,6rem)]">
+      <div className="lienzo">
+        <Link to="/proyectos/$slug" params={{ slug: obra.slug }} className="group block">
+          <span className="text-muted-foreground">{activa === sigue ? "Siguiente obra" : activa === actual ? "La obra que estás viendo" : "Otra obra"}</span>
+          <span className="mt-2 flex items-end justify-between gap-6">
+            <h2 id="otras-title" key={obra.slug} className="titulo-1 fade-up">{obra.name}</h2>
+            <Barras className="mb-[0.18em] text-[clamp(1.6rem,3.4vw,3.4rem)] text-primary" />
+          </span>
+          <img src={foto.src} srcSet={foto.srcSet} sizes="92vw" alt="" width={obra.size[0]} height={obra.size[1]} loading="lazy" decoding="async" className="mt-7 aspect-[4/3] w-full object-cover lg:hidden" style={{ objectPosition: `${obra.focus[0]}% ${obra.focus[1]}%` }} />
+        </Link>
+      </div>
+      <ParedChica obras={PROJECT_STORIES} activa={activa} onActiva={setActiva} actual={actual} etiqueta="Todas las obras" />
+      <div className="lienzo pb-[clamp(3.5rem,6vw,6rem)] pt-8"><Link to="/" hash="proyectos" className="enlace inline-flex min-h-11 items-center font-semibold">Ver todas las obras juntas</Link></div>
+    </section>
+  );
+}
 
 export function ProjectExperience({ project }: { project: ProjectStory }) {
-  const [open, setOpen] = useState(false);
-  const index = PROJECT_STORIES.findIndex(p => p.slug === project.slug);
-  const next = PROJECT_STORIES[(index + 1) % PROJECT_STORIES.length];
-  const pairs = beforeAfterFor(project.slug);
-  // Mismo número de lámina que en la sección Proyectos de la home (05.01, 05.02…; H.01 para la historia familiar).
-  const sch = PROJECT_STORIES.filter(p => !p.preSCH);
-  const sheet = project.preSCH ? `H.${sheetNumber(PROJECT_STORIES.filter(p => p.preSCH).findIndex(p => p.slug === project.slug) + 1)}` : `05.${sheetNumber(sch.findIndex(p => p.slug === project.slug) + 1)}`;
-  const url = `${SITE_URL}/proyectos/${project.slug}`;
-  const facts: [string, string][] = [
-    ['Proyecto', project.name],
-    ...(project.location ? [['Ubicación', project.location] as [string, string]] : []),
-    project.preSCH ? ['Época', 'Antes de SCH · Familia Sánchez'] : ['Año', project.year],
-    ...project.data,
-  ];
-  return <>
-    <SiteHeader home={false} /><ConversionEvents />
-    <main id="contenido" className="overflow-x-clip">
-      <section data-cota={`Lámina ${sheet}`} className="relative isolate min-h-[88svh] overflow-hidden bg-background" aria-labelledby="obra-title">
-        <picture className="absolute inset-0 -z-20"><source media="(max-width: 767px)" srcSet={project.photoSmall} /><img src={project.photo} alt={project.alt} fetchPriority="high" width={1600} height={1987} className={`h-full w-full ${project.photo === project.src ? 'object-contain' : 'object-cover'}`} /></picture>
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-background via-background/40 to-background/20" />
-        <div aria-hidden="true" className="plano-grid absolute inset-x-0 bottom-0 -z-10 h-1/2 text-foreground [mask-image:linear-gradient(to_top,#000,transparent)]" />
-        <div className="mx-auto flex min-h-[88svh] max-w-7xl flex-col justify-end px-5 pb-14 pt-32 lg:px-8">
-          <Link to="/" hash="proyectos" className="mb-8 inline-flex min-h-11 items-center gap-2 self-start text-xs uppercase tracking-[0.14em] text-foreground/85 transition-colors hover:text-primary"><ArrowLeft className="size-4" /> Todas las obras</Link>
-          <p className="plano-label mb-3 inline-flex items-center gap-3 text-foreground/70"><span className="border border-primary px-1.5 py-0.5 text-primary">Lámina {sheet}</span>{project.area}</p>
-          <p className="plano-label text-primary">{project.preSCH ? 'Antes de SCH · Familia Sánchez' : `SCH Construcciones · ${project.year}`}{project.location ? ` · ${project.location}` : ''}</p>
-          <h1 id="obra-title" className="mt-4 font-display text-4xl font-semibold tracking-[-0.02em] sm:text-6xl lg:text-7xl">{project.name}</h1>
-          <p className="mt-5 max-w-2xl text-lg text-foreground/85">{project.subtitle}</p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Button onClick={() => setOpen(true)} className="h-auto min-h-12 rounded-none px-6 py-3"><Expand /> Ver galería</Button>
-            <Button asChild variant="outline" className="h-auto min-h-12 rounded-none bg-background/50 px-6 py-3"><a href={whatsappUrl(`Hola SCH, vi el proyecto ${project.name} y quiero consultar por mi obra.`)} target="_blank" rel="noopener noreferrer"><MessageCircle /> Quiero algo así</a></Button>
-          </div>
-        </div>
-      </section>
+  /** Imagen de la ficha que está abierta en grande. */
+  const [abierta, setAbierta] = useState<number | null>(null);
+  useEffect(() => recordarObra(project.slug), [project.slug]);
 
-      <section className="surface-light" aria-labelledby="intervencion-title">
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 py-20 lg:grid-cols-2 lg:gap-20 lg:px-8 lg:py-28">
-          <Reveal>
-            <p className={labelClass}>La intervención</p>
-            <h2 id="intervencion-title" className="mt-5 font-display text-3xl font-medium sm:text-4xl">{project.subtitle}</h2>
-            <p className="mt-7 max-w-xl text-base leading-8 text-background/75">{project.description}</p>
-            {project.spaces.length > 0 && (
-              <>
-                <h3 className="mt-10 text-xs font-semibold uppercase tracking-[0.22em] text-background/60">Espacios y trabajos</h3>
-                <ul className="mt-4 grid gap-x-8 gap-y-2.5 sm:grid-cols-2">
-                  {project.spaces.map(space => <li key={space} className="flex gap-3 text-sm leading-6 text-background/80"><span aria-hidden="true" className="mt-3 h-px w-4 shrink-0 bg-primary" />{space}</li>)}
-                </ul>
-              </>
-            )}
-            {project.note && <p className="mt-8 border-l-2 border-primary pl-4 text-sm leading-7 text-background/70">{project.note}</p>}
-          </Reveal>
-          <Reveal>
-            <h3 className="sr-only">Ficha de la obra</h3>
-            {project.area && <Cota className="mb-6 text-background" label={project.area} />}
-            <div className="sheet bg-warm/60">
-              <SheetMarks />
-              <p className="plano-label flex justify-between gap-4 border-b border-background/15 px-4 py-3 text-background/60"><span>Ficha técnica</span><span>Lámina {sheet}</span></p>
-              <dl className="divide-y divide-dashed divide-background/15 px-4">
-                {facts.map(([label, value]) => <div key={label} className="grid grid-cols-2 gap-4 py-4"><dt className="text-sm text-background/65">{label}</dt><dd className="plano-label text-[0.78rem] text-background">{value}</dd></div>)}
-              </dl>
+  const foto = responsive(project.photo);
+  const actual = PROJECT_STORIES.findIndex((p) => p.slug === project.slug);
+  const pares = beforeAfterFor(project.slug);
+  const renglones = renglonesDeNombre(project.name);
+  const cuando = epocaDe(project);
+  // Solo las que son una casa entera, en los m² con los que trabaja el cotizador.
+  const casa = medidasDe(project.data).superficies.find((s) => s.rotulo === "Superficie" && Number.isInteger(s.m2) && s.m2 >= AREA_MIN && s.m2 <= AREA_MAX);
+
+  return (
+    <>
+      <SiteHeader home={false} tema="papel" /><ConversionEvents />
+      <main id="contenido">
+        <section id="obra" data-tema="papel" aria-labelledby="obra-title" className="obra">
+          <figure className="obra-foto" style={{ "--r": `${project.size[0]} / ${project.size[1]}`, "--foco": `${project.focus[0]}% ${project.focus[1]}%` } as CSSProperties}>
+            <img src={foto.src} srcSet={foto.srcSet} sizes={`${EN_CELULAR}, (min-width: 1024px) 59vw, 100vw`} alt={project.alt} width={project.size[0]} height={project.size[1]} fetchPriority="high" decoding="async" />
+          </figure>
+          <div className="obra-ficha">
+            <Link to="/" hash="proyectos" className="group inline-flex min-h-11 items-center gap-3 font-semibold"><Barras hacia="izquierda" className="text-primary" /> <span className="enlace">Todas las obras</span></Link>
+            <Titular as="h1" id="obra-title" className="mt-7" texto={project.name} lineas={renglones} alto={renglones.length > 1 ? 13.5 : 17} />
+            <p className="mt-7 flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">{[cuando, project.location].filter(Boolean).map((d) => <span key={d}>{d}</span>)}</p>
+            <p className="titulo-3 mt-6">{project.subtitle}</p>
+            <p className="mt-4 max-w-[60ch]">{project.description}</p>
+            <div className="mt-8 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
+              <BotonEnlace href={whatsappUrl(`Hola SCH, vi el proyecto ${project.name} y quiero consultar por mi obra.`)}>Quiero algo así</BotonEnlace>
+              {casa && <BotonPagina aspecto="linea" to="/cotizar" search={{ m2: casa.m2 }}>Cotizar {medida(casa.m2)} m²</BotonPagina>}
             </div>
-            <p className="mt-5 text-sm leading-7 text-background/65">Datos tomados de la ficha original de la obra, que también encontrás en la galería.</p>
-            <Button asChild className="mt-7 h-auto min-h-14 rounded-none whitespace-normal px-6 py-4"><a href={whatsappUrl(`Hola SCH, vi el proyecto ${project.name} y quiero hablar de mi proyecto.`)} target="_blank" rel="noopener noreferrer"><MessageCircle /> Quiero hablar de mi proyecto</a></Button>
-          </Reveal>
-        </div>
-      </section>
 
-      {pairs.length > 0 && (
-        <section className="mx-auto max-w-7xl px-5 pt-20 lg:px-8" aria-labelledby="antes-despues-title">
-          <h2 id="antes-despues-title" className="font-display text-3xl font-medium">Antes y después</h2>
-          <div className="mt-10 grid gap-10 lg:grid-cols-2">{pairs.map(pair => <BeforeAfter key={pair.before} pair={pair} />)}</div>
+            <Superficies project={project} />
+
+            {project.spaces.length > 0 && (
+              <section aria-labelledby="espacios-title" className="mt-14">
+                <h2 id="espacios-title" className="titulo-3">Espacios y trabajos</h2>
+                <ul className="obra-lista mt-5">{project.spaces.map((espacio) => <li key={espacio}>{espacio}</li>)}</ul>
+              </section>
+            )}
+            {project.note && <p className="mt-8 bg-card p-6 text-card-foreground">{project.note}</p>}
+          </div>
         </section>
-      )}
 
-      <section className="mx-auto max-w-7xl px-5 py-20 lg:px-8" aria-labelledby="archivo-title">
-        <h2 id="archivo-title" className="font-display text-3xl font-medium">Archivo de la obra</h2>
-        <div className="mt-10 grid items-start gap-6 sm:grid-cols-2">
-          {project.images.map((image, i) => <Button key={image} onClick={() => setOpen(true)} variant="ghost" aria-label={`Ampliar imagen ${i + 1} de ${project.name}`} className="h-auto w-full rounded-none p-0 hover:bg-transparent"><img src={image} alt={`${project.name}: ${i === 0 ? 'presentación de la obra' : 'documentación original ' + i}`} width={1600} height={1987} loading="lazy" className="h-auto w-full transition-transform duration-700 hover:scale-[1.02] motion-reduce:transition-none" /></Button>)}
-        </div>
+        {pares.length > 0 && (
+          <section id="antes-y-despues" data-tema="noche" aria-labelledby="antes-despues-title" className="aire">
+            <div className="lienzo">
+              <h2 id="antes-despues-title" className="titulo-2">Antes y después</h2>
+              <div className="mt-10 grid gap-10 lg:grid-cols-2">{pares.map((par) => <BeforeAfter key={par.before} pair={par} />)}</div>
+            </div>
+          </section>
+        )}
 
-        <div className="mt-16 border-t border-border pt-10">
-          <h2 className="font-display text-2xl font-medium">Compartí esta obra</h2>
-          <div className="mt-6"><ShareButtons url={url} title={project.preSCH ? `${project.name} · Familia Sánchez, antes de SCH` : `${project.name} · SCH Construcciones`} text={project.subtitle} item={project.slug} /></div>
-        </div>
+        <section id="ficha" data-tema="claro" aria-labelledby="ficha-title" className="aire">
+          <div className="lienzo grid gap-x-16 gap-y-12 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <h2 id="ficha-title" className="titulo-2">La ficha original</h2>
+              <p className="bajada mt-5 max-w-[36ch]">Los datos de esta página salen de acá. Tocá una imagen para verla completa.</p>
+              <div className="mt-12">
+                <h3 className="titulo-4">Compartí esta obra</h3>
+                <ShareButtons url={`${SITE_URL}/proyectos/${project.slug}`} title={project.preSCH ? `${project.name} · Familia Sánchez, antes de SCH` : `${project.name} · SCH Construcciones`} text={project.subtitle} item={project.slug} />
+              </div>
+            </div>
+            <ul className={`grid grid-cols-2 items-start gap-3 sm:gap-5 lg:col-span-7 ${project.images.length > 2 ? "sm:grid-cols-3" : ""}`}>
+              {project.images.map((src, i) => {
+                const image = responsive(src);
+                return (
+                  <li key={src}>
+                    <button type="button" onClick={() => setAbierta(i)} aria-label={`Ver en grande la imagen ${i + 1} de ${project.images.length} de ${project.name}`} className="obra-documento">
+                      <img src={image.src} srcSet={image.srcSet} sizes="(min-width: 1024px) 28vw, 46vw" alt={`${project.name}: ${i === 0 ? "presentación de la obra" : `ficha con los datos${project.images.length > 2 ? `, ${i}` : ""}`}`} width={1600} height={1987} loading="lazy" decoding="async" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </section>
 
-        {next && <Link to="/proyectos/$slug" params={{ slug: next.slug }} className="group mt-12 flex items-center justify-between gap-5 border-t border-border py-8"><span><span className="text-xs uppercase tracking-[0.2em] text-primary">Siguiente obra</span><span className="mt-2 block font-display text-2xl">{next.name}</span></span><ArrowRight className="size-6 transition-transform duration-300 group-hover:translate-x-1 motion-reduce:transition-none" /></Link>}
-      </section>
-    </main><SiteFooter home={false} /><FloatingWhatsApp /><CotaCursor />
-    {open && <Lightbox project={project} onClose={() => setOpen(false)} />}
-  </>;
+        <OtrasObras actual={actual} />
+      </main>
+      <SiteFooter home={false} /><FloatingWhatsApp />
+      {abierta !== null && <Lightbox project={project} inicial={abierta} onClose={() => setAbierta(null)} />}
+    </>
+  );
 }

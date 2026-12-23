@@ -13,5 +13,5 @@ export const Route = createFileRoute("/privacidad")({
 });
 
 function PrivacidadPage() {
-  return <LegalPage eyebrow={page.eyebrow} title={page.title} intro={page.intro} sections={privacySections({ address: CONTACT.address, email: CONTACT.email, whatsappLabel: CONTACT.whatsappLabel })} />;
+  return <LegalPage ruta={page.path} title={page.title} intro={page.intro} sections={privacySections({ address: CONTACT.address, email: CONTACT.email, whatsappLabel: CONTACT.whatsappLabel })} />;
 }

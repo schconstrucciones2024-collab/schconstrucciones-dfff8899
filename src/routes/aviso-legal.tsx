@@ -13,5 +13,5 @@ export const Route = createFileRoute("/aviso-legal")({
 });
 
 function AvisoLegalPage() {
-  return <LegalPage eyebrow={page.eyebrow} title={page.title} intro={page.intro} sections={legalSections({ address: CONTACT.address, email: CONTACT.email, whatsappLabel: CONTACT.whatsappLabel })} />;
+  return <LegalPage ruta={page.path} title={page.title} intro={page.intro} sections={legalSections({ address: CONTACT.address, email: CONTACT.email, whatsappLabel: CONTACT.whatsappLabel })} />;
 }

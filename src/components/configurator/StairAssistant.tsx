@@ -31,11 +31,11 @@ export function StairAssistant() {
   };
   if (!hasInterior) return null;
   return (
-    <div className="col-span-2 mt-2 space-y-2 rounded-md border border-border p-2">
-      <p className="text-xs font-medium text-foreground">Asistente de escaleras</p>
+    <div className="col-span-2 mt-2 space-y-2 border border-border p-2">
+      <p className="text-xs font-semibold text-foreground">Asistente de escaleras</p>
       <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={800} rows={3}
         placeholder="Ej.: quiero la escalera contra la pared del fondo, lejos de la cocina"
-        className="w-full rounded-md border border-input bg-background p-2 text-xs text-foreground" />
+        className="w-full border border-input bg-background p-2 text-xs text-foreground" />
       <Button className="min-h-11 w-full text-xs" disabled={busy || text.trim().length < 3} onClick={ask}>
         {busy ? "Revisando diseño…" : "Revisar y proponer ubicación"}
       </Button>
@@ -45,7 +45,7 @@ export function StairAssistant() {
           <p>{advice.summary}</p>
           {advice.conflicts.length > 0 && <ul className="list-disc pl-4 text-muted-foreground">{advice.conflicts.map((c, i) => <li key={i}>{c}</li>)}</ul>}
           {advice.proposals.map((p, i) => (
-            <div key={i} className="rounded border border-border p-2">
+            <div key={i} className="border border-border p-2">
               <p className="text-muted-foreground">{p.reason}</p>
               <Button variant="outline" className="mt-1 min-h-10 w-full text-xs" onClick={() => apply(i)}>Aplicar propuesta {i + 1}</Button>
             </div>

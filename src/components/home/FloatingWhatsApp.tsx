@@ -1,23 +1,45 @@
-import { MessageCircle } from "lucide-react";
+import { useEffect, useState } from "react";
 import { whatsappUrl } from "@/lib/contactInquiry";
+import { useScrolled } from "@/lib/motion";
+import { WhatsAppIcon } from "./socialLinks";
 
 /**
- * Acceso directo a WhatsApp, siempre visible (en el celular el botón principal del inicio queda debajo de la primera pantalla).
- *
- * Es un enlace común y no un `<Button asChild>`: el Button le suma `h-auto` y ese `h-auto` le ganaba a `size-14`,
- * así que el botón se dibujaba como una barra de 56 × 18 px. Acá el tamaño es fijo (56 × 56 px, bien por encima de los 44 px
- * que pide un toque cómodo) y respeta el área segura de los celulares con barra de gestos.
+ * Acceso directo a WhatsApp. Aparece al empezar a bajar, para no tapar la portada, y se guarda donde ya hay un contacto a
+ * mano (la sección Contacto y el pie). Va pegado al borde, dentro del margen, para no
+ * tapar el texto: 56 × 56 px y con el área segura de los celulares con barra de gestos.
  */
 export function FloatingWhatsApp() {
+  const bajo = useScrolled(480);
+  const [cerca, setCerca] = useState(false);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const visibles = new Set<Element>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries)
+          if (e.isIntersecting) visibles.add(e.target);
+          else visibles.delete(e.target);
+        setCerca(visibles.size > 0);
+      },
+      { rootMargin: "0px 0px -15% 0px" },
+    );
+    document.querySelectorAll("#contacto, footer").forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  const visible = bajo && !cerca;
   return (
     <a
       href={whatsappUrl("Hola SCH, quiero consultar por mi proyecto.")}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Escribir por WhatsApp"
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40 inline-flex size-14 items-center justify-center border border-primary bg-background text-primary shadow-xl transition-colors duration-300 hover:bg-primary hover:text-primary-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:bottom-6 sm:right-6"
+      tabIndex={visible ? undefined : -1}
+      aria-hidden={visible ? undefined : true}
+      className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[env(safe-area-inset-right)] z-40 inline-flex size-14 items-center justify-center bg-sol text-tinta outline-2 outline-tinta/80 transition-[transform,opacity,background-color,visibility] duration-300 ease-tabla hover:bg-marmol focus-visible:bg-marmol focus-visible:outline-offset-2 motion-reduce:transition-none lg:bottom-8 ${visible ? "" : "invisible translate-x-full opacity-0"}`}
     >
-      <MessageCircle aria-hidden="true" className="size-6" />
+      <WhatsAppIcon size={28} />
     </a>
   );
 }

@@ -1,30 +1,39 @@
+/**
+ * Página que devuelve el servidor cuando no puede armar ninguna otra. Es HTML suelto, con los colores y las barras del sitio
+ * escritos a mano: si algo falla acá, no puede depender del resto del código.
+ */
 export function renderErrorPage(): string {
   return `<!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="utf-8" />
-    <title>This page didn't load</title>
+    <title>Esta página no se pudo cargar | SCH Construcciones</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
     <style>
-      body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: #fafafa; color: #111; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
-      .card { max-width: 28rem; width: 100%; text-align: center; padding: 2rem; }
-      h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
-      p { color: #4b5563; margin: 0 0 1.5rem; }
-      .actions { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
-      a, button { padding: 0.5rem 1rem; border-radius: 0.375rem; font: inherit; cursor: pointer; text-decoration: none; border: 1px solid transparent; }
-      .primary { background: #111; color: #fff; }
-      .secondary { background: #fff; color: #111; border-color: #d1d5db; }
+      @font-face { font-family: Saira; font-weight: 100 900; font-stretch: 50% 125%; font-display: swap; src: url("/saira-latin.woff2") format("woff2"); }
+      * { box-sizing: border-box; margin: 0; }
+      body { display: grid; align-content: center; min-height: 100vh; padding: clamp(1.25rem, 6vw, 6rem); background: #0b161d; color: #f1eee8; font: 1.0625rem/1.6 Saira, Arial, sans-serif; }
+      svg { width: 3.4rem; fill: #ebb14f; }
+      h1 { margin-top: 1.75rem; max-width: 14ch; font-size: clamp(2.35rem, 1.2rem + 4.9vw, 6rem); font-weight: 600; line-height: 1; letter-spacing: -0.02em; }
+      p { margin-top: 1.5rem; max-width: 44ch; font-size: 1.2rem; line-height: 1.5; }
+      .acciones { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
+      a, button { display: inline-flex; align-items: center; min-height: 3.5rem; padding: 0.7rem 1.5rem; border: 1px solid #f1eee880; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+      button { border-color: #ebb14f; background: #ebb14f; color: #0b161d; }
+      :focus-visible { outline: 2px solid #ebb14f; outline-offset: 3px; }
     </style>
   </head>
   <body>
-    <div class="card">
-      <h1>This page didn't load</h1>
-      <p>Something went wrong on our end. You can try refreshing or head back home.</p>
-      <div class="actions">
-        <button class="primary" onclick="location.reload()">Try again</button>
-        <a class="secondary" href="/">Go home</a>
+    <main>
+      <svg viewBox="0 0 18 16" aria-hidden="true"><rect width="18" height="3.5" /><rect x="3.5" y="6" width="11" height="3.5" /><rect x="7" y="12" width="4" height="3.5" /></svg>
+      <h1>Esta página no se pudo cargar</h1>
+      <p>Algo salió mal de nuestro lado. Probá de nuevo o volvé al inicio. Si necesitás algo ahora, escribinos por WhatsApp.</p>
+      <div class="acciones">
+        <button type="button" onclick="location.reload()">Intentar de nuevo</button>
+        <a href="/">Volver al inicio</a>
+        <a href="https://wa.me/59895564068">Escribir por WhatsApp</a>
       </div>
-    </div>
+    </main>
   </body>
 </html>`;
 }

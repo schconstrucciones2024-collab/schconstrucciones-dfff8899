@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState } from "react";
 import { Check, Eye } from "lucide-react";
 import type { FinishId } from "@/config/materials";
 import {
@@ -41,8 +41,6 @@ export type PaintOption = {
   name: string;
   /** m² de pared (estimados en el cotizador, medidos sobre el diseño en el diseñador). */
   surfaces: PaintSurfaces;
-  /** Color de la opción (variable CSS `--tone`), solo en el cotizador. */
-  tone?: CSSProperties;
 };
 
 const m2 = (n: number) => `${Math.round(n)} m²`;
@@ -88,7 +86,6 @@ export function PaintPanel({
   idPrefix,
   nota,
   onLook,
-  children,
 }: {
   paint: PaintConfig;
   onChange: (patch: Partial<PaintConfig>) => void;
@@ -100,8 +97,6 @@ export function PaintPanel({
   nota: string;
   /** Diseñador: botones para mirar la casa por fuera o por dentro y ver el color elegido. */
   onLook?: (zone: PaintZone) => void;
-  /** Lo que va entre el precio del extra y los desplegables (en el cotizador, el resumen por categoría). */
-  children?: ReactNode;
 }) {
   const page = variant === "page",
     systems = systemsOf(options, PAINT_ZONES.filter((z) => paint[z])),
@@ -112,18 +107,15 @@ export function PaintPanel({
     single = options.length === 1 ? options[0] : undefined;
   return (
     <section aria-labelledby={`${idPrefix}-title`}>
-      <h4 id={`${idPrefix}-title`} className="sr-only">
+      <h3 id={`${idPrefix}-title`} className="sr-only">
         {PAINT_TEXTOS.titulo}
-      </h4>
-      <p className="text-xs leading-5 text-foreground/70">{PAINT_TEXTOS.subtitulo}</p>
-      <p
-        role="note"
-        className="mt-4 border border-primary/30 bg-primary/5 px-4 py-3 text-xs font-medium leading-5 text-foreground sm:text-sm"
-      >
+      </h3>
+      <p className={page ? "max-w-[68ch]" : "text-xs leading-5 text-muted-foreground"}>{PAINT_TEXTOS.subtitulo}</p>
+      <p role="note" className="mt-3 text-sm font-semibold">
         {PAINT_TEXTOS.aviso}
       </p>
 
-      <div className={page ? "mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]" : "mt-4 space-y-4"}>
+      <div className={page ? "mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]" : "mt-4 space-y-4"}>
         <div className="min-w-0 space-y-3">
           <ToggleRow
             id={`${idPrefix}-pintura`}
@@ -135,9 +127,9 @@ export function PaintPanel({
           />
 
           {paint.enabled && (
-            <div className="space-y-6 border border-border bg-card p-4 sm:p-5">
+            <div className="space-y-6 bg-card p-4 sm:p-5">
               <fieldset className="min-w-0">
-                <legend className="text-xs uppercase tracking-[0.15em] text-foreground/60">{PAINT_TEXTOS.dondeTitulo}</legend>
+                <legend className="text-xs text-muted-foreground">{PAINT_TEXTOS.dondeTitulo}</legend>
                 <div className={`mt-2 grid gap-2 ${page ? "sm:grid-cols-2" : ""}`}>
                   {PAINT_ZONES.map((zone) => (
                     <ZoneCard
@@ -169,7 +161,7 @@ export function PaintPanel({
               {(paint.exterior || paint.interior) && (
                 <div className="space-y-5 border-t border-border pt-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h5 className="text-xs uppercase tracking-[0.15em] text-foreground/60">{PAINT_TEXTOS.colorTitulo}</h5>
+                    <h4 className="text-xs text-muted-foreground">{PAINT_TEXTOS.colorTitulo}</h4>
                     {onLook && (
                       <div className="flex gap-2">
                         {PAINT_ZONES.filter((z) => paint[z]).map((z) => (
@@ -177,7 +169,7 @@ export function PaintPanel({
                             key={z}
                             type="button"
                             onClick={() => onLook(z)}
-                            className="inline-flex min-h-11 items-center gap-2 border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            className="inline-flex min-h-11 items-center gap-2 border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary "
                           >
                             <Eye size={14} aria-hidden="true" />
                             Ver {z === "exterior" ? "el exterior" : "el interior"}
@@ -226,7 +218,7 @@ export function PaintPanel({
                       names={options.length > 1 ? options.filter((o) => paintTarget(o.finish, "interior").kind === "madera").map((o) => o.name) : []}
                     />
                   )}
-                  <p className="text-[11px] leading-5 text-foreground/60">{PAINT_TEXTOS.colorAyuda}</p>
+                  <p className="text-xs leading-5 text-muted-foreground">{PAINT_TEXTOS.colorAyuda}</p>
                 </div>
               )}
               {pending && (
@@ -241,16 +233,14 @@ export function PaintPanel({
         <PriceBlock paint={paint} options={options} logistics={logistics} nota={nota} />
       </div>
 
-      {children}
-
-      <div className="mt-6 space-y-2">
+      <div className="mt-6 space-y-1.5">
         <Disclosure title={PAINT_TEXTOS.incluyeTitulo}>
           <PriceTables systems={allSystems} coats={paint.coats} />
-          <p className="mt-4 text-xs leading-5 text-foreground/70">{PAINT_TEXTOS.comoSeCalcula}</p>
+          <p className="mt-4 text-xs leading-5 text-muted-foreground">{PAINT_TEXTOS.comoSeCalcula}</p>
         </Disclosure>
         <Disclosure title={PAINT_TEXTOS.noIncluyeTitulo}>
           <List items={PAINT_NO_INCLUYE} icon="x" />
-          <p className="mt-3 text-xs text-foreground/60">{PAINT_TEXTOS.noIncluyeNota}</p>
+          <p className="mt-3 text-xs text-muted-foreground">{PAINT_TEXTOS.noIncluyeNota}</p>
         </Disclosure>
       </div>
     </section>
@@ -279,9 +269,9 @@ function ZoneCard({
   const target = single ? paintTarget(single.finish, zone) : null,
     rate = target?.system ? paintRateUsd(target.system, paint.coats) : null;
   return (
-    <div className={`border p-3 transition-colors ${checked ? "border-primary bg-primary/5" : "border-border bg-background"}`}>
+    <div data-on={checked} className="pieza !bg-background p-3">
       <Check3 id={id} label={zone === "exterior" ? PAINT_TEXTOS.exterior : PAINT_TEXTOS.interior} checked={checked} onChange={onChange} />
-      <ul className="ml-8 space-y-0.5 text-xs leading-5 text-foreground/70">
+      <ul className="ml-8 space-y-0.5 text-xs leading-5 text-muted-foreground">
         {groups.map((g) => (
           <li key={g.text}>
             {groups.length > 1 ? (
@@ -295,7 +285,7 @@ function ZoneCard({
         ))}
       </ul>
       {single && checked && (
-        <p className="ml-8 mt-1 text-xs font-medium text-foreground/70">
+        <p className="ml-8 mt-1 text-xs font-semibold text-muted-foreground">
           {m2(single.surfaces[zone])}
           {rate !== null ? ` · ${formatRate(rate)}/m²` : ` · ${PAINT_TEXTOS.aCotizar}`}
         </p>
@@ -326,7 +316,7 @@ function CoatsSelector({
   };
   return (
     <fieldset className="min-w-0">
-      <legend className="text-xs uppercase tracking-[0.15em] text-foreground/60">{PAINT_TEXTOS.manosTitulo}</legend>
+      <legend className="text-xs text-muted-foreground">{PAINT_TEXTOS.manosTitulo}</legend>
       <div className="mt-2 grid grid-cols-3 gap-2">
         {PAINT_COATS.map((n) => {
           const id = `${idPrefix}-manos-${n}`;
@@ -341,18 +331,18 @@ function CoatsSelector({
                 onChange={() => onChange(n)}
                 className="peer sr-only"
               />
-              <span className="flex h-full min-h-[5.25rem] flex-col items-center justify-center gap-0.5 border border-border bg-background px-1 py-3 text-center transition-colors hover:border-primary/60 peer-checked:border-primary peer-checked:bg-primary/5 peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+              <span className="flex h-full min-h-[5.25rem] flex-col items-center justify-center gap-0.5 pieza pieza--elegible px-1 py-3 text-center">
                 <span className="text-sm font-semibold text-foreground">{coatsLabel(n)}</span>
-                <span className="text-[11px] font-medium leading-4 text-foreground/65">{rateText(n)}</span>
+                <span className="text-xs font-semibold leading-4 text-muted-foreground">{rateText(n)}</span>
                 {n === 2 && (
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-primary">{PAINT_TEXTOS.manosDefecto}</span>
+                  <span className="text-xs font-semibold text-primary">{PAINT_TEXTOS.manosDefecto}</span>
                 )}
               </span>
             </label>
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-foreground/60">{PAINT_TEXTOS.manosAyuda}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{PAINT_TEXTOS.manosAyuda}</p>
     </fieldset>
   );
 }
@@ -408,14 +398,14 @@ function ColorField({
         />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">{label}</p>
-          <p className="text-xs text-foreground/70" aria-live="polite">
+          <p className="text-xs text-muted-foreground" aria-live="polite">
             {colorName(value, zone)} · {colorText(value)}
           </p>
         </div>
       </div>
-      <p className="mt-2 text-xs text-foreground/60">{hint}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{hint}</p>
 
-      <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-foreground/55">{PAINT_TEXTOS.paletaTitulo}</p>
+      <p className="mt-3 text-xs font-semibold text-muted-foreground">{PAINT_TEXTOS.paletaTitulo}</p>
       <div className={`mt-2 grid grid-cols-5 gap-2 ${wide ? "sm:grid-cols-10" : ""}`}>
         {swatches.map((s) => {
           const on = selected === s.hex;
@@ -428,7 +418,7 @@ function ColorField({
               title={s.nombre}
               onClick={() => onChange(s.hex)}
               style={{ backgroundColor: s.hex }}
-              className={`relative grid h-11 w-full place-items-center border transition-transform hover:scale-[1.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              className={`relative grid h-11 w-full place-items-center border transition-transform hover:scale-[1.04]  ${
                 on ? "border-primary ring-2 ring-primary ring-offset-2 ring-offset-card" : "border-border"
               }`}
             >
@@ -439,7 +429,7 @@ function ColorField({
       </div>
 
       <div className="mt-4 border border-border bg-background p-3">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-foreground/55">{PAINT_TEXTOS.rgbTitulo}</p>
+        <p className="text-xs font-semibold text-muted-foreground">{PAINT_TEXTOS.rgbTitulo}</p>
         <div className="mt-2 flex items-center gap-3">
           <label htmlFor={`${id}-picker`} className="sr-only">
             {`${label}: abrir el selector de color`}
@@ -455,7 +445,7 @@ function ColorField({
             className="h-11 w-14 shrink-0 cursor-pointer border border-border bg-background p-1"
           />
           <div className="min-w-0 flex-1">
-            <label htmlFor={`${id}-hex`} className="block text-[11px] text-foreground/60">
+            <label htmlFor={`${id}-hex`} className="block text-xs text-muted-foreground">
               Código
             </label>
             <input
@@ -475,14 +465,14 @@ function ColorField({
               }}
               onBlur={() => setDraft(null)}
               onKeyDown={(e) => e.key === "Enter" && setDraft(null)}
-              className="h-11 w-full border border-border bg-card px-3 font-mono text-sm font-semibold uppercase tracking-wider text-foreground focus:border-primary focus:outline-none aria-[invalid=true]:border-destructive"
+              className="h-11 w-full bg-card px-3 font-mono text-sm font-semibold text-foreground focus:border-primary focus:outline-none aria-[invalid=true]:border-destructive"
             />
           </div>
         </div>
         <div className="mt-3 space-y-1">
           {CHANNELS.map((ch, i) => (
             <div key={ch.name} className="flex items-center gap-3">
-              <label htmlFor={`${id}-${ch.name}`} className="w-14 shrink-0 text-xs text-foreground/70">
+              <label htmlFor={`${id}-${ch.name}`} className="w-14 shrink-0 text-xs text-muted-foreground">
                 <span className="font-semibold text-foreground">{ch.name}</span> {ch.label}
               </label>
               <input
@@ -504,12 +494,12 @@ function ColorField({
                 max={255}
                 value={rgb[i] ?? 0}
                 onChange={(e) => setChannel(i, Number(e.target.value))}
-                className="h-9 w-16 shrink-0 border border-border bg-card px-2 text-center text-sm font-semibold text-foreground focus:border-primary focus:outline-none"
+                className="h-9 w-16 shrink-0 bg-card px-2 text-center text-sm font-semibold text-foreground focus:border-primary focus:outline-none"
               />
             </div>
           ))}
         </div>
-        <p className="mt-2 text-[11px] text-foreground/55">{PAINT_TEXTOS.rgbAyuda}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{PAINT_TEXTOS.rgbAyuda}</p>
       </div>
     </fieldset>
   );
@@ -532,7 +522,7 @@ function WoodStainPicker({
   return (
     <fieldset className="min-w-0">
       <legend className="text-sm font-semibold text-foreground">{PAINT_TEXTOS.tonoMadera}</legend>
-      <p className="mt-1 text-xs text-foreground/60">
+      <p className="mt-1 text-xs text-muted-foreground">
         {names.length > 0 ? `${names.join(" y ")}: paredes interiores de madera.` : "Paredes interiores de madera."} {current.nombre}:{" "}
         {current.descripcion}
       </p>
@@ -550,13 +540,13 @@ function WoodStainPicker({
                 onChange={() => onChange(s.id)}
                 className="peer sr-only"
               />
-              <span className="block border border-border bg-background p-1.5 transition-colors hover:border-primary/60 peer-checked:border-primary peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+              <span className="block pieza pieza--elegible p-1.5">
                 <WoodSwatch id={s.id} className="h-12 w-full" />
                 <span className="mt-1.5 flex items-center justify-between gap-1 px-0.5">
                   <span className="text-xs font-semibold text-foreground">{s.nombre}</span>
                   {value === s.id && <Check size={14} aria-hidden="true" className="shrink-0 text-primary" />}
                 </span>
-                {s.transparente && <span className="block px-0.5 text-[10px] leading-4 text-foreground/60">Transparente</span>}
+                {s.transparente && <span className="block px-0.5 text-xs leading-4 text-muted-foreground">Transparente</span>}
               </span>
             </label>
           );
@@ -669,28 +659,27 @@ function PriceBlock({
   const quotes = options.map((o) => ({ option: o, quote: paintExtra(paint, o.finish, o.surfaces, logistics) })),
     multi = options.length > 1;
   return (
-    <div className="border border-border bg-card p-5" aria-live="polite" aria-atomic="true">
+    <div className="bg-card p-5" aria-live="polite" aria-atomic="true">
       {!paint.enabled ? (
         <>
-          <p className="text-xs uppercase tracking-[0.15em] text-foreground/60">Precio del extra</p>
+          <p className="text-xs text-muted-foreground">Precio del extra</p>
           <p className="mt-2 text-2xl font-semibold text-primary">Desde {formatRate(PAINT_DESDE_USD)}/m²</p>
-          <p className="mt-1 text-xs leading-5 text-foreground/70">
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
             Con {coatsLabel(2)}, mano de obra y materiales incluidos. Activá la pintura para calcular la tuya.
           </p>
         </>
       ) : !paint.exterior && !paint.interior ? (
         <>
-          <p className="text-xs uppercase tracking-[0.15em] text-foreground/60">Total del extra</p>
+          <p className="text-xs text-muted-foreground">Total del extra</p>
           <p className="mt-2 text-lg font-semibold text-foreground">Elegí qué paredes pintar</p>
         </>
       ) : (
         <>
           <div className={multi ? "divide-y divide-border" : ""}>
             {quotes.map(({ option, quote }) => (
-              <div key={option.finish} style={option.tone} className={multi ? "py-4 first:pt-0 last:pb-0" : ""}>
+              <div key={option.finish} className={multi ? "py-4 first:pt-0 last:pb-0" : ""}>
                 {multi && (
-                  <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-foreground">
-                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--tone)" />
+                  <p className="mb-3 flex items-center gap-2 text-xs font-semibold text-foreground">
                     {option.name}
                   </p>
                 )}
@@ -710,18 +699,18 @@ function PriceBlock({
                   )}
                 </dl>
                 <div className={`border-t border-border pt-3 ${multi ? "mt-3" : "mt-4"}`}>
-                  <p className="text-xs uppercase tracking-[0.15em] text-foreground/60">{multi ? "Total de la pintura" : "Total del extra"}</p>
-                  <p className={`mt-1 font-semibold ${multi ? "text-2xl text-(--tone)" : "text-3xl text-primary"}`}>
+                  <p className="text-xs text-muted-foreground">{multi ? "Total de la pintura" : "Total del extra"}</p>
+                  <p className={`mt-1 font-semibold ${multi ? "text-2xl" : "text-3xl"} text-primary`}>
                     {!paintCounts(quote) ? PAINT_TEXTOS.aCotizar : quote.total === null ? "A cotizar aparte" : formatUSD(quote.total)}
                   </p>
                 </div>
               </div>
             ))}
           </div>
-          <p className="mt-4 text-[11px] leading-5 text-foreground/60">{nota}</p>
+          <p className="mt-4 text-xs leading-5 text-muted-foreground">{nota}</p>
         </>
       )}
-      <p className="mt-4 text-[11px] leading-5 text-foreground/60">{PAINT_TEXTOS.letraChica}</p>
+      <p className="mt-4 text-xs leading-5 text-muted-foreground">{PAINT_TEXTOS.letraChica}</p>
     </div>
   );
 }
@@ -731,7 +720,7 @@ function PriceTables({ systems, coats }: { systems: PaintSystemId[]; coats: Pain
   const shown = systems.length > 0 ? systems : (["siding", "yeso", "madera"] as PaintSystemId[]);
   return (
     <div className="space-y-6">
-      <p className="text-xs text-foreground/60">
+      <p className="text-xs text-muted-foreground">
         {PAINT_TEXTOS.tablaTitulo}. Mano de obra y materiales incluidos. Pesos y dólares por m² (USD 1 = $U 40).
       </p>
       {shown.map((id) => {
@@ -739,15 +728,15 @@ function PriceTables({ systems, coats }: { systems: PaintSystemId[]; coats: Pain
         return (
           <div key={id}>
             <p className="text-sm font-semibold text-foreground">
-              {t.nombre} <span className="font-normal text-foreground/70">· {t.producto}</span>
+              {t.nombre} <span className="font-normal text-muted-foreground">· {t.producto}</span>
             </p>
             <table className="mt-2 w-full text-left text-sm">
               <caption className="sr-only">{`${t.nombre}: precio por m² de cada trabajo`}</caption>
               <thead>
-                <tr className="text-[11px] uppercase tracking-[0.12em] text-foreground/55">
-                  <th scope="col" className="py-1.5 pr-3 font-medium">Trabajo</th>
-                  <th scope="col" className="py-1.5 pr-3 text-right font-medium">$U/m²</th>
-                  <th scope="col" className="py-1.5 text-right font-medium">USD/m²</th>
+                <tr className="text-xs text-muted-foreground">
+                  <th scope="col" className="py-1.5 pr-3 font-semibold">Trabajo</th>
+                  <th scope="col" className="py-1.5 pr-3 text-right font-semibold">$U/m²</th>
+                  <th scope="col" className="py-1.5 text-right font-semibold">USD/m²</th>
                 </tr>
               </thead>
               <tbody>

@@ -18,7 +18,8 @@ import type { ViewId } from "@/lib/wallState";
  * El lienzo dibuja solo cuando algo cambia (`frameloop="demand"`), así que en reposo no consume GPU.
  */
 
-const ACCENT = "#c8a15a";
+/** Dorado de la marca: tiñe la capa elegida. */
+const ACCENT = "#eab04e";
 
 export type WallViewerProps = {
   system: SystemId;
@@ -282,7 +283,12 @@ function Wall({ model, origin, hidden, selected, hovered, explode, entered, redu
   );
 }
 
-type Frame = { radius: (e: number) => number; cy: number; key: string };
+type Frame = {
+  radius: (e: number) => number;
+  /** Centro de lo que se ve: al separar las capas se corre, porque hacia afuera hay más que hacia adentro. */
+  center: (e: number) => Vec3;
+  key: string;
+};
 
 function CameraRig({ view, resetKey, zoom, explode, frame, reduced, locked }: { view: ViewId; resetKey: number; zoom: { n: number; factor: number }; explode: number; frame: Frame; reduced: boolean; locked: boolean }) {
   const { camera, invalidate, size } = useThree();
@@ -292,6 +298,7 @@ function CameraRig({ view, resetKey, zoom, explode, frame, reduced, locked }: { 
   const tmp = useMemo(() => new THREE.Spherical(), []);
   const off = useMemo(() => new THREE.Vector3(), []);
   const zero = useMemo(() => new THREE.Vector3(), []);
+  const mira = useMemo(() => new THREE.Vector3(...frame.center(explode)), []); // eslint-disable-line react-hooks/exhaustive-deps
   // El encuadre y el tamaño se leen desde referencias: cambiar una opción o redimensionar la ventana NO debe mover la cámara.
   const frameRef = useRef(frame);
   frameRef.current = frame;
@@ -306,9 +313,9 @@ function CameraRig({ view, resetKey, zoom, explode, frame, reduced, locked }: { 
     g.el = VIEW_POSES[view].el;
     g.dist = fitDistance(frameRef.current.radius(last.current.explode), fov, sizeRef.current.width / Math.max(1, sizeRef.current.height));
     g.moving = true;
-    controls.current?.target.set(0, frameRef.current.cy, 0);
+    mira.set(...frameRef.current.center(last.current.explode));
     invalidate();
-  }, [view, resetKey, frame.key, camera, invalidate]);
+  }, [view, resetKey, frame.key, camera, invalidate, mira]);
 
   // Al explotar o rearmar, la cámara se aleja o se acerca lo justo (sin perder el giro ni el zoom que puso la persona).
   useEffect(() => {
@@ -321,9 +328,10 @@ function CameraRig({ view, resetKey, zoom, explode, frame, reduced, locked }: { 
     g.az = s.theta;
     g.el = Math.PI / 2 - s.phi;
     g.dist = clampDistance(s.radius * (frameRef.current.radius(explode) / frameRef.current.radius(prev)), 1.2, 16);
+    mira.set(...frameRef.current.center(explode));
     g.moving = true;
     invalidate();
-  }, [explode, camera, invalidate, off, tmp, zero]);
+  }, [explode, camera, invalidate, off, tmp, zero, mira]);
 
   useEffect(() => {
     if (last.current.zoomN === zoom.n) return;
@@ -356,11 +364,12 @@ function CameraRig({ view, resetKey, zoom, explode, frame, reduced, locked }: { 
     const k = reduced ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 6);
     const dAz = shortestAngle(s.theta, g.az), dEl = g.el - curEl, dDist = g.dist - s.radius;
     const az = s.theta + dAz * k, el = curEl + dEl * k, dist = s.radius + dDist * k;
+    c.target.lerp(mira, k);
     const p = cameraPosition([c.target.x, c.target.y, c.target.z], az, el, dist);
     camera.position.set(p[0], p[1], p[2]);
     camera.lookAt(c.target);
     c.update();
-    if (Math.abs(dAz) < 1e-3 && Math.abs(dEl) < 1e-3 && Math.abs(dDist) < 1e-3 * dist) g.moving = false;
+    if (Math.abs(dAz) < 1e-3 && Math.abs(dEl) < 1e-3 && Math.abs(dDist) < 1e-3 * dist && c.target.distanceToSquared(mira) < 1e-6) g.moving = false;
     else invalidate();
   });
 
@@ -378,6 +387,42 @@ function CameraRig({ view, resetKey, zoom, explode, frame, reduced, locked }: { 
       minPolarAngle={0.03}
       maxPolarAngle={Math.PI / 2 - 0.03}
     />
+  );
+}
+
+/** Suelo del escenario: solo la sombra de la pared y un claro de luz que se funde con el fondo, sin borde a la vista. */
+function Piso({ low }: { low: boolean }) {
+  const luz = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const g = c.getContext("2d")!;
+    const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, "rgba(255,255,255,1)");
+    r.addColorStop(0.45, "rgba(255,255,255,0.42)");
+    r.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = r;
+    g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }, []);
+  useEffect(() => () => luz.dispose(), [luz]);
+  return (
+    <group rotation-x={-Math.PI / 2}>
+      <mesh position-z={-0.012} renderOrder={-2}>
+        <planeGeometry args={[11, 11]} />
+        <meshBasicMaterial map={luz} color="#a9bccb" transparent opacity={0.34} depthWrite={false} toneMapped={false} />
+      </mesh>
+      {low ? (
+        <mesh position-z={-0.006} renderOrder={-1}>
+          <planeGeometry args={[4.6, 2.4]} />
+          <meshBasicMaterial map={luz} color="#0b161d" transparent opacity={0.5} depthWrite={false} toneMapped={false} />
+        </mesh>
+      ) : (
+        <mesh position-z={-0.004} receiveShadow renderOrder={-1}>
+          <planeGeometry args={[16, 16]} />
+          <shadowMaterial color="#071018" transparent opacity={0.42} depthWrite={false} />
+        </mesh>
+      )}
+    </group>
   );
 }
 
@@ -402,15 +447,24 @@ function Scene(props: WallViewerProps & { low: boolean; reduced: boolean }) {
 
   const frame = useMemo<Frame>(() => {
     const walls = [{ m: models.a, o: layout.a }, ...(models.b && layout.b ? [{ m: models.b, o: layout.b }] : [])];
-    const radius = (e: number) => {
+    const caja = (e: number) => {
       const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
       for (const { m, o } of walls) {
         const b = explodedBounds(m, e);
         for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, b.min[k]! + o[k]!); max[k] = Math.max(max[k]!, b.max[k]! + o[k]!); }
       }
-      return 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.82;
+      return { min, max };
     };
-    return { radius, cy: (models.a.min[1] + models.a.max[1]) / 2, key: `${system}:${models.b ? "cmp" : "one"}` };
+    const radius = (e: number) => {
+      const { min, max } = caja(e);
+      return 0.5 * Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.96;
+    };
+    // Un poco más abajo del centro: los controles de arriba ocupan menos que los de abajo.
+    const center = (e: number): Vec3 => {
+      const { min, max } = caja(e);
+      return [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2 - 0.06, (min[2] + max[2]) / 2];
+    };
+    return { radius, center, key: `${system}:${models.b ? "cmp" : "one"}` };
   }, [models, layout, system]);
 
   useEffect(() => { invalidate(); }, [hidden, selected, hover, models, invalidate]);
@@ -441,10 +495,7 @@ function Scene(props: WallViewerProps & { low: boolean; reduced: boolean }) {
           <Lightformer color="#dfe8f2" position={[10, 3, -2]} rotation-y={-Math.PI / 2} scale={[20, 8, 1]} intensity={0.9} />
         </Environment>
       </Suspense>
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.004} receiveShadow>
-        <circleGeometry args={[8, 72]} />
-        <meshStandardMaterial color="#cfc8b9" roughness={1} />
-      </mesh>
+      <Piso low={low} />
       <Wall model={models.a} origin={layout.a} {...common} />
       {models.b && layout.b && <Wall model={models.b} origin={layout.b} {...common} />}
       <CameraRig view={props.view} resetKey={props.resetKey} zoom={props.zoom} explode={explode} frame={frame} reduced={reduced} locked={props.locked} />
@@ -460,7 +511,7 @@ export default function WallViewer(props: WallViewerProps) {
   return (
     <Canvas
       frameloop="demand"
-      shadows={!low}
+      shadows={low ? false : "percentage"}
       dpr={[1, low ? 1.5 : 1.75]}
       camera={{ position: [6, 3, 8], fov: 32, near: 0.1, far: 80 }}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}

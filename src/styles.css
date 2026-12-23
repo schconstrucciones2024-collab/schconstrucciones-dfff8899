@@ -5,55 +5,61 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Tipografías alojadas en el propio sitio (archivos en /public, solo caracteres latinos, un archivo por familia).
- * Pesos iguales a los que se pedían antes a Google Fonts: Urbanist 300-700 y Epilogue 300-600.
- * Licencia (SIL Open Font License): /fuentes-licencia.txt
+ * =====================================================================
+ * SCH · Sistema visual "Capa por capa"
+ * =====================================================================
+ * Todo sale de la marca:
+ *   - Color: el azul de las barras del mar y el dorado de las barras del sol del logo. El azul acentúa sobre lo claro y el
+ *     dorado sobre lo oscuro; nunca compiten en el mismo lugar.
+ *   - Letra: una sola familia, Saira, de la misma forma cuadrada que "CONSTRUCCIONES" en el logo. Tiene ancho variable: los
+ *     titulares se estiran o se angostan para que todos los renglones midan lo mismo, como tablas cortadas a medida
+ *     (src/lib/titular.ts y components/sitio/Titular.tsx).
+ *   - Forma: tablas. Rectángulos sin redondear que se apilan de abajo hacia arriba.
+ *
+ * Superficies: `data-tema` con "noche" (la del sitio), "claro", "papel", "mar" o "sol". Cada una redefine los mismos tokens, así que
+ * `bg-background`, `text-foreground`, `text-primary` o `border-border` sirven en cualquiera.
  */
+
+/* Un solo archivo con todos los pesos y anchos, alojado en el sitio. Se genera con tools/tipografia/saira.py. */
 @font-face {
-  font-family: "Urbanist";
+  font-family: "Saira";
   font-style: normal;
-  font-weight: 300 700;
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
   font-display: swap;
-  src: url("/urbanist-latin.woff") format("woff");
-}
-@font-face {
-  font-family: "Epilogue";
-  font-style: normal;
-  font-weight: 300 600;
-  font-display: swap;
-  src: url("/epilogue-latin.woff") format("woff");
+  src: url("/saira-latin.woff2") format("woff2");
 }
 
-/*
- * Design system definition.
- *
- * The @theme inline block maps CSS custom properties to Tailwind utility
- * classes (e.g. --color-primary -> bg-primary, text-primary).
- *
- * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
- *
- * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
- * 2. Register it in @theme inline as --color-<name>: var(--<name>)
- *
- * Paleta SCH (valores oklch equivalentes a los hex de marca):
- *   negro carbón #171817 · grafito #292C2B · gris piedra #777A76 · gris cemento #D9D8D2
- *   blanco cálido #F7F6F2 · madera natural #967653 · bronce arquitectónico #A88B63 (acento)
- */
+/* Mientras llega Saira se usa Arial con las medidas de Saira: el texto ocupa lo mismo y la página no salta. */
+@font-face {
+  font-family: "Saira respaldo";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 102%;
+  ascent-override: 111.3%;
+  descent-override: 43%;
+  line-gap-override: 0%;
+}
+
+/* Ancho de letra animable (los renglones de un titular se estiran hasta su medida). */
+@property --w {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 100;
+}
 
 @theme inline {
-  --font-display: "Urbanist", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Epilogue", ui-sans-serif, system-ui, sans-serif;
-  /* Rótulos, cotas y coordenadas de plano: monoespaciada del sistema (no descarga archivos). */
-  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --font-display: "Saira", "Saira respaldo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Saira", "Saira respaldo", ui-sans-serif, system-ui, sans-serif;
+  /* Medidas y coordenadas: la misma letra, con cifras de ancho parejo. */
+  --font-mono: "Saira", "Saira respaldo", ui-sans-serif, system-ui, sans-serif;
+  --font-mono--font-feature-settings: "tnum";
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -79,12 +85,15 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --color-sch-blue: var(--sch-blue);
-  --color-whatsapp: var(--whatsapp);
-  --color-stone: var(--stone);
-  --color-cement: var(--cement);
-  --color-warm: var(--warm);
-  --color-wood: var(--wood);
+  /* Marca */
+  --color-mar: var(--mar);
+  --color-mar-hondo: var(--mar-hondo);
+  --color-mar-vivo: var(--mar-vivo);
+  --color-sol: var(--sol);
+  --color-marmol: var(--marmol);
+  --color-tinta: var(--tinta);
+  --color-niebla: var(--niebla);
+  --color-papel: var(--papel);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -93,112 +102,206 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --ease-tabla: cubic-bezier(0.22, 1, 0.36, 1);
+  --breakpoint-3xl: 112rem;
 }
 
 :root {
+  /* ---- Marca (medida sobre el logo) ---- */
+  --mar-hondo: oklch(0.335 0.078 240);
+  --mar: oklch(0.445 0.098 239);
+  --mar-vivo: oklch(0.69 0.112 217);
+  --sol: oklch(0.805 0.132 79);
+  --sol-hondo: oklch(0.7 0.13 70);
+  --marmol: oklch(0.95 0.008 86);
+  --tinta: oklch(0.188 0.018 237);
+  --tinta-2: oklch(0.232 0.021 237);
+  --tinta-3: oklch(0.285 0.024 238);
+  --niebla: oklch(0.942 0.007 205);
+  --papel: oklch(0.984 0.003 205);
+  --texto: oklch(0.245 0.034 240);
+
+  /* ---- Tokens de la superficie "noche" (la del sitio) ---- */
+  --radius: 0px;
+  --background: var(--tinta);
+  --foreground: var(--marmol);
+  --card: var(--tinta-2);
+  --card-foreground: var(--marmol);
+  --popover: var(--tinta-2);
+  --popover-foreground: var(--marmol);
+  --primary: var(--sol);
+  --primary-foreground: oklch(0.2 0.03 240);
+  --secondary: var(--tinta-3);
+  --secondary-foreground: var(--marmol);
+  --muted: var(--tinta-3);
+  --muted-foreground: oklch(0.77 0.015 225);
+  --accent: var(--tinta-3);
+  --accent-foreground: var(--marmol);
+  --destructive: oklch(0.7 0.16 27);
+  --destructive-foreground: oklch(0.16 0.02 30);
+  --border: oklch(0.95 0.008 86 / 15%);
+  --input: oklch(0.95 0.008 86 / 28%);
+  --ring: var(--sol);
+  --chart-1: var(--sol);
+  --chart-2: var(--mar-vivo);
+  --chart-3: var(--mar);
+  --chart-4: oklch(0.75 0.095 150);
+  --chart-5: oklch(0.72 0.115 40);
+
+  /* Vista previa de los planos (PlanPreview y afines) */
   --scene-sky: oklch(0.88 0.015 210);
-  --scene-trim: oklch(0.28 0.008 90);
+  --scene-trim: oklch(0.28 0.012 240);
   --scene-glass: oklch(0.73 0.045 215);
   --scene-light: oklch(0.98 0.01 90);
   --scene-warm: oklch(0.86 0.055 80);
   --scene-fabric: oklch(0.62 0.025 130);
-  --radius: 0.25rem;
-  --stone: oklch(0.5693 0 0);
-  --cement: oklch(0.881 0.008 99);
-  --warm: oklch(0.9645 0.0055 84.57);
-  --wood: oklch(0.588 0.064 69);
-  --background: oklch(0.2046 0 0);
-  --foreground: oklch(0.9645 0.0055 84.57);
-  --card: oklch(0.255 0.004 160);
-  --card-foreground: oklch(0.973 0.005 95);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.838 0.029 76);
-  --primary-foreground: oklch(0.208 0.002 145);
-  --secondary: oklch(0.2809 0 0);
-  --secondary-foreground: oklch(0.973 0.005 95);
-  --muted: oklch(0.881 0.008 99);
-  --muted-foreground: oklch(0.48 0.015 70);
-  --accent: oklch(0.588 0.064 69);
-  --accent-foreground: oklch(0.98 0.01 90);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.881 0.008 99 / 16%);
-  --input: oklch(0.881 0.008 99 / 24%);
-  --ring: oklch(0.654 0.065 75);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sch-blue: oklch(0.576 0.007 138);
-  --whatsapp: oklch(0.654 0.065 75);
-  /* Cotizador: identidad de color por categoría, sistema y tramo logístico (solo presentación). */
-  --cat-rustica: oklch(0.76 0.105 66);
-  --cat-moderna: oklch(0.75 0.07 238);
-  --cat-allwood: oklch(0.75 0.095 150);
-  --cat-esencial: oklch(0.72 0.115 40);
-  --cat-clasica: oklch(0.77 0.075 195);
-  --sys-woodframe: oklch(0.76 0.105 66);
-  --sys-tradicional: oklch(0.72 0.115 40);
-  --zone-local: oklch(0.75 0.095 150);
-  --zone-near: oklch(0.8 0.09 105);
-  --zone-medium: oklch(0.77 0.105 80);
-  --zone-long: oklch(0.73 0.115 58);
-  --zone-far: oklch(0.69 0.125 38);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
+
+  --sidebar: var(--tinta-2);
+  --sidebar-foreground: var(--marmol);
+  --sidebar-primary: var(--sol);
+  --sidebar-primary-foreground: oklch(0.2 0.03 240);
+  --sidebar-accent: var(--tinta-3);
+  --sidebar-accent-foreground: var(--marmol);
+  --sidebar-border: oklch(0.95 0.008 86 / 15%);
+  --sidebar-ring: var(--sol);
+
+  /* Medidas de la página */
+  --margen: clamp(1.25rem, 4.2vw, 4.5rem);
+  --aire: clamp(5rem, 10.5vw, 10.5rem);
+  --cabecera: 4.25rem;
 }
 
-.dark {
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+/* ---------- Superficies ---------- */
+/* Van como atributo (`data-tema="claro"`) para que la cabecera pueda copiar el de la sección que tiene debajo. */
+
+@layer base {
+  [data-tema="noche"] {
+    --background: var(--tinta);
+    --foreground: var(--marmol);
+    --card: var(--tinta-2);
+    --card-foreground: var(--marmol);
+    --popover: var(--tinta-2);
+    --popover-foreground: var(--marmol);
+    --primary: var(--sol);
+    --primary-foreground: oklch(0.2 0.03 240);
+    --secondary: var(--tinta-3);
+    --secondary-foreground: var(--marmol);
+    --muted: var(--tinta-3);
+    --muted-foreground: oklch(0.77 0.015 225);
+    --accent: var(--tinta-3);
+    --accent-foreground: var(--marmol);
+    --destructive: oklch(0.7 0.16 27);
+    --border: oklch(0.95 0.008 86 / 15%);
+    --input: oklch(0.95 0.008 86 / 28%);
+    --ring: var(--sol);
+    color-scheme: dark;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  [data-tema="claro"] {
+    --background: var(--niebla);
+    --foreground: var(--texto);
+    --card: var(--papel);
+    --card-foreground: var(--texto);
+    --popover: var(--papel);
+    --popover-foreground: var(--texto);
+    --primary: var(--mar);
+    --primary-foreground: oklch(0.985 0.004 205);
+    --secondary: oklch(0.895 0.012 212);
+    --secondary-foreground: var(--texto);
+    --muted: oklch(0.895 0.012 212);
+    --muted-foreground: oklch(0.44 0.03 238);
+    --accent: oklch(0.895 0.012 212);
+    --accent-foreground: var(--texto);
+    --destructive: oklch(0.52 0.19 27);
+    --border: oklch(0.245 0.034 240 / 17%);
+    --input: oklch(0.245 0.034 240 / 36%);
+    --ring: var(--mar);
+    color-scheme: light;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  [data-tema="papel"] {
+    --background: var(--papel);
+    --foreground: var(--texto);
+    --card: var(--niebla);
+    --card-foreground: var(--texto);
+    --popover: var(--papel);
+    --popover-foreground: var(--texto);
+    --primary: var(--mar);
+    --primary-foreground: oklch(0.985 0.004 205);
+    --secondary: var(--niebla);
+    --secondary-foreground: var(--texto);
+    --muted: var(--niebla);
+    --muted-foreground: oklch(0.44 0.03 238);
+    --accent: var(--niebla);
+    --accent-foreground: var(--texto);
+    --destructive: oklch(0.52 0.19 27);
+    --border: oklch(0.245 0.034 240 / 17%);
+    --input: oklch(0.245 0.034 240 / 36%);
+    --ring: var(--mar);
+    color-scheme: light;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  [data-tema="mar"] {
+    --background: var(--mar-hondo);
+    --foreground: var(--marmol);
+    --card: oklch(0.385 0.085 240);
+    --card-foreground: var(--marmol);
+    --popover: var(--tinta-2);
+    --popover-foreground: var(--marmol);
+    --primary: var(--sol);
+    --primary-foreground: oklch(0.2 0.03 240);
+    --secondary: oklch(0.385 0.085 240);
+    --secondary-foreground: var(--marmol);
+    --muted: oklch(0.385 0.085 240);
+    --muted-foreground: oklch(0.85 0.022 225);
+    --accent: oklch(0.385 0.085 240);
+    --accent-foreground: var(--marmol);
+    --border: oklch(0.95 0.008 86 / 22%);
+    --input: oklch(0.95 0.008 86 / 36%);
+    --ring: var(--sol);
+    color-scheme: dark;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  /* El precio: la única superficie dorada del sitio. */
+  [data-tema="sol"] {
+    --background: var(--sol);
+    --foreground: oklch(0.2 0.03 240);
+    --card: oklch(0.855 0.112 82);
+    --card-foreground: oklch(0.2 0.03 240);
+    --popover: oklch(0.855 0.112 82);
+    --popover-foreground: oklch(0.2 0.03 240);
+    --primary: var(--mar-hondo);
+    --primary-foreground: var(--marmol);
+    --secondary: oklch(0.755 0.13 77);
+    --secondary-foreground: oklch(0.2 0.03 240);
+    --muted: oklch(0.755 0.13 77);
+    --muted-foreground: oklch(0.32 0.045 240);
+    --accent: oklch(0.755 0.13 77);
+    --accent-foreground: oklch(0.2 0.03 240);
+    --destructive: oklch(0.42 0.16 27);
+    --border: oklch(0.2 0.03 240 / 26%);
+    --input: oklch(0.2 0.03 240 / 45%);
+    --ring: var(--mar-hondo);
+    color-scheme: light;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
 }
 
 @layer base {
-  * {
-    border-color: var(--color-border);
-  }
+  * { border-color: var(--color-border); }
 
   html {
-    scroll-padding-top: 5.5rem;
     -webkit-text-size-adjust: 100%;
+    background-color: var(--tinta);
   }
 
   /* Freno ligero al copiado casual de fotos (ver lib/imageGuard.ts). El texto sigue siendo seleccionable. */
@@ -211,12 +314,15 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    letter-spacing: 0;
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    font-stretch: 98%;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
-  h1, h2, h3 { font-family: var(--font-display); letter-spacing: 0; }
+  h1, h2, h3, h4 { text-wrap: balance; }
+  p { text-wrap: pretty; }
 
   /* Foco visible y consistente en todo el sitio (navegación por teclado). */
   :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
@@ -224,9 +330,14 @@
     outline-offset: 3px;
   }
 
+  /* Al cambiar de página el foco pasa al contenido entero (AnuncioDePagina): ahí el recuadro no ayuda. */
+  :where(main, section)[tabindex="-1"]:focus-visible { outline: none; }
+
+  :where(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--primary); }
+
   ::selection {
-    background-color: color-mix(in oklab, var(--primary) 45%, transparent);
-    color: var(--foreground);
+    background-color: var(--sol);
+    color: oklch(0.2 0.03 240);
   }
 }
 
@@ -234,439 +345,218 @@
   html { scroll-behavior: smooth; }
 }
 
-/* ---------- Superficies ---------- */
+/* ---------- Retícula ---------- */
 
-/* Sección clara: blanco cálido con hormigón alisado. Redefine los tokens para que
-   todo lo que hay adentro (text-primary, bg-primary, bordes) conserve el contraste. */
-@utility surface-light {
-  --primary: oklch(0.458 0.059 66);
-  --primary-foreground: oklch(0.973 0.005 95);
-  --border: oklch(0.208 0.002 145 / 14%);
-  --ring: oklch(0.458 0.059 66);
+/* Ancho de contenido con el margen del sitio. */
+@utility lienzo {
+  width: 100%;
+  max-width: 100rem;
+  margin-inline: auto;
+  padding-inline: var(--margen);
+}
+
+/* Aire vertical de una sección. */
+@utility aire {
+  padding-block: var(--aire);
+}
+
+/* ---------- Tipografía ---------- */
+
+@utility titulo-1 {
+  font-weight: 600;
+  font-size: clamp(2.35rem, 1.2rem + 4.9vw, 6rem);
+  line-height: 0.98;
+  letter-spacing: -0.022em;
+}
+
+@utility titulo-2 {
+  font-weight: 600;
+  font-size: clamp(1.95rem, 1.2rem + 3.1vw, 4.25rem);
+  line-height: 1.03;
+  letter-spacing: -0.018em;
+}
+
+@utility titulo-3 {
+  font-weight: 600;
+  font-size: clamp(1.4rem, 1.1rem + 1.15vw, 2.15rem);
+  line-height: 1.14;
+  letter-spacing: -0.01em;
+}
+
+@utility titulo-4 {
+  font-weight: 600;
+  font-size: clamp(1.15rem, 1.05rem + 0.4vw, 1.4rem);
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+}
+
+/* Párrafo que abre una sección. */
+@utility bajada {
+  font-size: clamp(1.1rem, 1rem + 0.45vw, 1.4rem);
+  line-height: 1.5;
+}
+
+/* Rótulo chico: angosto, en minúscula, para datos y etiquetas. */
+@utility rotulo {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 500;
+  font-stretch: 84%;
+}
+
+@utility cifras {
+  font-feature-settings: "tnum";
+}
+
+/*
+ * Renglón a medida: ocupa todo el ancho de `.tablas`. El ancho de letra (--w), el cuerpo (--s) y el corrimiento (--x) los
+ * calcula src/lib/titular.ts. La caja del renglón mide lo mismo que la mayúscula, así la separación entre tablas es exacta.
+ */
+.tablas { container-type: inline-size; }
+@layer base { .tablas { display: block; } }
+
+.tabla {
+  display: block;
+  white-space: nowrap;
+  font-weight: 700;
+  font-stretch: calc(var(--w, 100) * 1%);
+  font-size: calc(var(--s) * 0.92vw);
+  font-size: calc(var(--s) * 1cqi);
+  line-height: 0.72;
+  letter-spacing: 0;
+  text-indent: calc(var(--x, 0) * 1em);
+  font-kerning: normal;
+  /* El renglón es más bajo que la letra: sin esto, el aire de la letra le roba los clics al enlace de arriba o de abajo. */
+  pointer-events: none;
+}
+
+.tabla + .tabla { margin-top: var(--junta, 0.13em); }
+.tabla[data-tilde="true"]:not(:first-child) { margin-top: calc(var(--junta, 0.13em) + 0.1em); }
+
+/* ---------- Botones y enlaces ---------- */
+
+.boton {
   position: relative;
   isolation: isolate;
-  background-color: var(--color-warm);
-  color: var(--color-background);
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image: url("/images/hormigon-sobre-claro.webp");
-    background-size: 512px 512px;
-    opacity: 0.5;
-  }
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.1rem;
+  min-height: 3.5rem;
+  padding: 0.7rem 1.5rem;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.35s var(--ease-tabla), border-color 0.35s var(--ease-tabla);
 }
 
-/* Alias de compatibilidad: así se llamaba la superficie clara en versiones anteriores. */
-@utility marble-surface {
-  --primary: oklch(0.458 0.059 66);
-  --primary-foreground: oklch(0.973 0.005 95);
-  --border: oklch(0.208 0.002 145 / 14%);
-  --ring: oklch(0.458 0.059 66);
-  position: relative;
-  isolation: isolate;
-  background-color: var(--color-warm);
-  color: var(--color-background);
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image: url("/images/hormigon-sobre-claro.webp");
-    background-size: 512px 512px;
-    opacity: 0.5;
-  }
+/* Al pasar, una tabla del otro color sube desde abajo y completa el botón. */
+.boton::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  background: var(--boton-pasa);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.45s var(--ease-tabla);
 }
 
-/* Sección oscura con hormigón sutil. */
-@utility surface-dark {
-  position: relative;
-  isolation: isolate;
-  background-color: var(--color-background);
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image: url("/images/hormigon-sobre-oscuro.webp");
-    background-size: 512px 512px;
-  }
+.boton--solido { background: var(--primary); color: var(--primary-foreground); --boton-pasa: var(--foreground); }
+.boton--linea { border: 1px solid color-mix(in oklab, currentColor 45%, transparent); color: var(--foreground); --boton-pasa: var(--foreground); }
+.boton--chico { min-height: 2.75rem; padding: 0.45rem 1.1rem; font-size: 0.9688rem; gap: 0.8rem; }
+
+@media (hover: hover) {
+  .boton:hover::before { transform: scaleY(1); }
+  .boton:hover { color: var(--background); }
+}
+.boton:focus-visible::before { transform: scaleY(1); }
+.boton:focus-visible { color: var(--background); }
+.boton:disabled { opacity: 0.45; pointer-events: none; }
+
+/* Enlace dentro de un texto o al pie de una ficha: el subrayado engrosa como un listón. */
+.enlace {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  text-underline-offset: 0.32em;
+  transition: text-decoration-color 0.3s ease, text-decoration-thickness 0.3s ease, color 0.3s ease;
+}
+.enlace:hover, .enlace:focus-visible { text-decoration-color: currentColor; text-decoration-thickness: 3px; }
+
+/* Barras del logo (sol y mar): tres tablas escalonadas que apuntan a un lado. Es la flecha del sitio. */
+.barras { display: block; flex: none; }
+.barras > * { transition: transform 0.4s var(--ease-tabla); }
+.barras > :nth-child(2) { transition-delay: 0.04s; }
+.barras > :nth-child(3) { transition-delay: 0.08s; }
+@media (hover: hover) {
+  :is(a, button):hover > .barras > *, .group:hover .barras > * { transform: var(--barras-mueve, translateX(2px)); }
 }
 
-/* Hormigón sobre el color de la sección (hero, grafito): solo la textura. */
-@utility texture-dark {
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image: url("/images/hormigon-sobre-oscuro.webp");
-    background-size: 512px 512px;
-  }
-}
+/* ---------- Imágenes: se arman de abajo hacia arriba, tabla por tabla ---------- */
 
-/* ---------- Movimiento ---------- */
+.foto { position: relative; overflow: hidden; }
+.foto > img, .foto > picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.foto-tablas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-rows: 1fr;
+  pointer-events: none;
+}
+.foto-tablas > i {
+  display: block;
+  background: var(--tapa, var(--background));
+  margin-block: -0.5px;
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.7s var(--ease-tabla);
+  transition-delay: calc(var(--n) * 70ms);
+}
+.reveal[data-reveal="pending"] .foto-tablas > i { transform: scaleY(1); transition: none; }
+
+/* ---------- Entradas (ver src/lib/motion.tsx) ---------- */
 /* Solo transform y opacity. Si el JavaScript o la animación no se ejecutan, el contenido queda visible. */
 
-@utility fade-up {
-  animation: fade-up 0.8s cubic-bezier(.22,1,.36,1) both;
+.reveal {
+  transition: opacity 0.8s var(--ease-tabla), transform 0.8s var(--ease-tabla);
+  transition-delay: var(--d, 0ms);
 }
+.reveal[data-reveal="pending"] { opacity: 0; transform: translate3d(0, 24px, 0); }
 
+/* Entradas que no mueven el bloque: solo lo que tienen adentro (fotos por tablas, renglones). */
+.reveal[data-entrada="interior"][data-reveal="pending"] { opacity: 1; transform: none; }
+
+/* Los renglones de un titular entran angostos y se estiran hasta su medida. */
+.tabla { transition: --w 1.1s var(--ease-tabla), opacity 0.5s ease; transition-delay: calc(var(--d, 0ms) + var(--i, 0) * 90ms); }
+.reveal[data-reveal="pending"] .tabla { --w: 50 !important; opacity: 0; }
+
+@utility fade-up {
+  animation: fade-up 0.7s var(--ease-tabla) both;
+}
 @keyframes fade-up {
-  from { opacity: 0; transform: translateY(18px); }
+  from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-@utility hero-rise {
-  animation: hero-rise 1s cubic-bezier(.22,1,.36,1) both;
-  animation-delay: var(--d, 0ms);
+@keyframes lightbox-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lightbox-photo { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: scale(1); } }
+@utility lightbox-in { animation: lightbox-in 0.3s ease both; }
+@utility lightbox-photo { animation: lightbox-photo 0.45s var(--ease-tabla) both; }
+
+/* Carga: las tres barras del mar se completan una detrás de otra. */
+.cargando > * { transform-origin: left center; animation: cargando 1.5s var(--ease-tabla) infinite both; }
+.cargando > :nth-child(2) { animation-delay: 0.16s; }
+.cargando > :nth-child(3) { animation-delay: 0.32s; }
+@keyframes cargando {
+  0% { transform: scaleX(0.12); opacity: 0.35; }
+  45%, 70% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0.35; }
 }
-
-@utility hero-line {
-  display: block;
-  padding-bottom: 0.08em;
-  animation: hero-line 1.1s cubic-bezier(.22,1,.36,1) both;
-  animation-delay: var(--d, 0ms);
-}
-
-@utility hero-rule {
-  transform-origin: left center;
-  animation: hero-rule 1.2s cubic-bezier(.22,1,.36,1) both;
-  animation-delay: var(--d, 0ms);
-}
-
-@utility hero-settle {
-  animation: hero-settle 2.8s cubic-bezier(.22,1,.36,1) both;
-}
-
-@utility scroll-cue {
-  animation: scroll-cue 2.2s cubic-bezier(.65,0,.35,1) 1.8s 3 both;
-}
-
-@keyframes hero-rise {
-  from { opacity: 0; transform: translate3d(0, 24px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
-@keyframes hero-line {
-  from { transform: translate3d(0, 105%, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-
-@keyframes hero-rule {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-
-@keyframes hero-settle {
-  from { transform: scale(1.12); }
-  to { transform: scale(1.02); }
-}
-
-@keyframes scroll-cue {
-  0% { transform: translate3d(0, -100%, 0); }
-  70%, 100% { transform: translate3d(0, 100%, 0); }
-}
-
-@keyframes lightbox-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes lightbox-photo {
-  from { opacity: 0; transform: scale(0.985); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@utility lightbox-in {
-  animation: lightbox-in 0.3s ease both;
-}
-
-@utility lightbox-photo {
-  animation: lightbox-photo 0.45s cubic-bezier(.22,1,.36,1) both;
-}
-
-/* ---------- Cotizador: tarjetas, números y barras con el color de cada categoría ---------- */
-/* Cada elemento define `--tone`; todo lo demás se deriva de ahí. */
-@utility tone-card {
-  position: relative;
-  border-top: 2px solid var(--tone);
-  background-image: linear-gradient(180deg, color-mix(in oklab, var(--tone) 11%, transparent) 0, transparent 240px);
-  box-shadow: inset 0 0 0 1px transparent, 0 0 0 0 transparent;
-  transition: box-shadow 0.5s cubic-bezier(.22,1,.36,1), transform 0.5s cubic-bezier(.22,1,.36,1);
-  &:hover, &:focus-within {
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 50%, transparent), 0 30px 60px -36px color-mix(in oklab, var(--tone) 75%, transparent);
-  }
-}
-
-@utility tone-tick {
-  animation: tone-tick 0.5s cubic-bezier(.22,1,.36,1) both;
-}
-
-@keyframes tone-tick {
-  from { opacity: 0.2; transform: translate3d(0, 8px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .tone-card:hover, .tone-card:focus-within { transform: translate3d(0, -4px, 0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tone-tick { animation: none; }
-  .tone-card { transition: none; }
-}
-
-/* Elementos que aparecen al entrar en pantalla (ver Reveal en src/lib/motion.tsx). */
-.reveal {
-  transition: opacity 0.9s cubic-bezier(.22,1,.36,1), transform 0.9s cubic-bezier(.22,1,.36,1);
-  transition-delay: var(--d, 0ms);
-}
-
-.reveal[data-reveal="pending"] {
-  opacity: 0;
-  transform: translate3d(0, 28px, 0);
-}
-
-/* Palabras que suben desde una máscara (ver Words en src/lib/motion.tsx). */
-.word {
-  display: inline-block;
-  overflow: hidden;
-  vertical-align: top;
-  padding: 0.14em 0.05em 0.16em;
-  margin: -0.14em -0.05em -0.16em;
-}
-
-.word-i { display: inline-block; }
-
-.reveal .word-i {
-  transition: transform 1s cubic-bezier(.22,1,.36,1);
-  transition-delay: calc(var(--d, 0ms) + var(--i, 0) * 55ms);
-}
-
-.reveal[data-reveal="pending"] .word-i { transform: translate3d(0, 118%, 0); }
-
-.hero-words .word-i {
-  animation: hero-line 1.1s cubic-bezier(.22,1,.36,1) both;
-  animation-delay: calc(var(--d, 0ms) + var(--i, 0) * 70ms);
-}
-
-/* La cifra del hero: degradé dorado sobre el texto (la animación está en el contador). */
-.hero-figure {
-  background-image: linear-gradient(180deg, var(--color-foreground) 8%, var(--color-primary) 92%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-}
-
-/* Contenido del hero: al bajar sube más lento y se atenúa (variable --hp desde useHeroExit). */
-.hero-content {
-  transform: translate3d(0, calc(var(--hp, 0) * -56px), 0);
-  opacity: calc(1 - var(--hp, 0) * 0.9);
-}
-
-/* Luz que sigue al mouse: un disco fijo que solo se traslada (transform) y cambia de opacidad. */
-.spotlight {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 640px;
-  height: 640px;
-  margin: -320px 0 0 -320px;
-  border-radius: 9999px;
-  pointer-events: none;
-  background: radial-gradient(circle, color-mix(in oklab, var(--color-primary) 24%, transparent) 0%, transparent 64%);
-  transform: translate3d(var(--sx, 50%), var(--sy, 50%), 0);
-  opacity: 0;
-  transition: opacity 0.6s ease;
-}
-
-[data-spot="on"] > .spotlight { opacity: 1; }
-
-/* Botones: se acercan al mouse y un brillo cruza al pasar. */
-.magnetic {
-  position: relative;
-  overflow: hidden;
-  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
-  transition: transform 0.35s cubic-bezier(.22,1,.36,1), background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
-}
-
-.btn-sheen::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.28) 50%, transparent 65%);
-  transform: translate3d(-120%, 0, 0);
-}
-
-.btn-sheen:hover::after,
-.btn-sheen:focus-visible::after {
-  transform: translate3d(120%, 0, 0);
-  transition: transform 0.9s cubic-bezier(.22,1,.36,1);
-}
-
-/* Tarjetas que se inclinan hacia el mouse (useTilt). */
-.tilt {
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.4s cubic-bezier(.22,1,.36,1);
-  will-change: transform;
-}
-
-/* Imagen a todo ancho: entra con un zoom suave. */
-.media-reveal img { transition: transform 1.8s cubic-bezier(.22,1,.36,1); }
-.media-reveal[data-reveal="pending"] img { transform: scale(1.08); }
-
-/* Barra de avance de lectura. */
-.scroll-progress {
-  position: fixed;
-  inset: 0 0 auto 0;
-  z-index: 60;
-  height: 2px;
-  pointer-events: none;
-  background: var(--color-primary);
-  transform: scaleX(var(--sp, 0));
-  transform-origin: left center;
-}
-
-/* Línea de tiempo (Nosotros): la línea se dibuja con el scroll (variable --p desde useSectionProgress). */
-.timeline { position: relative; list-style: none; padding-left: 2rem; }
-
-.timeline::before,
-.timeline::after {
-  content: "";
-  position: absolute;
-  left: 0.3rem;
-  top: 0.6rem;
-  bottom: 0.6rem;
-  width: 1px;
-  transform-origin: top center;
-}
-
-.timeline::before { background: color-mix(in oklab, currentColor 18%, transparent); }
-.timeline::after { background: var(--color-primary); transform: scaleY(var(--p, 0)); }
-
-.timeline-item {
-  position: relative;
-  padding-bottom: 2.25rem;
-  transition: opacity 0.9s cubic-bezier(.22,1,.36,1), transform 0.9s cubic-bezier(.22,1,.36,1);
-  transition-delay: var(--d, 0ms);
-}
-.reveal[data-reveal="pending"] .timeline-item { opacity: 0; transform: translate3d(0, 18px, 0); }
-
-/* Línea que une los cuatro pasos del proceso; se dibuja con el scroll. */
-.process-line { transform: scaleX(var(--p, 1)); transform-origin: left center; }
-.timeline-item:last-child { padding-bottom: 0; }
-
-.timeline-dot {
-  position: absolute;
-  left: -2rem;
-  top: 0.55rem;
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 9999px;
-  background: var(--color-primary);
-  box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary) 22%, transparent);
-}
-
-/* Enlaces del menú: subrayado que se dibuja desde la izquierda. */
-.nav-link { position: relative; }
-.nav-link::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0.7rem 0;
-  height: 1px;
-  background: currentColor;
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 0.45s cubic-bezier(.22,1,.36,1);
-}
-.nav-link:hover::after,
-.nav-link:focus-visible::after,
-.nav-link[aria-current="location"]::after { transform: scaleX(1); }
-.nav-link[aria-current="location"] { color: var(--primary); }
-
-/* Galería editorial: la columna central baja un poco (solo `translate`, sin afectar el flujo). */
-@media (min-width: 40rem) and (max-width: 63.999rem) {
-  .portfolio-grid { padding-bottom: 2.5rem; }
-  .portfolio-grid > li:nth-child(even) { translate: 0 2.5rem; }
-}
-
-@media (min-width: 64rem) {
-  .portfolio-grid { padding-bottom: 4rem; }
-  .portfolio-grid > li:nth-child(3n + 2) { translate: 0 4rem; }
-}
-
-/* El parallax del hero solo mueve el contenedor; la imagen tiene su propia animación de entrada. */
-.hero-parallax {
-  transform: translate3d(0, var(--shift, 0px), 0);
-}
-
-/* En celular el hero no hace parallax (la foto ocupa un bloque propio arriba del texto). */
-@media (max-width: 47.999rem) {
-  .hero-parallax { transform: none; }
-}
-
-/* Transición suave entre páginas (el router activa View Transitions cuando el navegador las soporta). */
-@media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(root) { animation: 0.25s ease both vt-out; }
-  ::view-transition-new(root) { animation: 0.4s ease both vt-in; }
-}
-
-@keyframes vt-out { to { opacity: 0; } }
-@keyframes vt-in { from { opacity: 0; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .fade-up, .hero-rise, .hero-line, .hero-rule, .hero-settle, .scroll-cue,
-  .lightbox-in, .lightbox-photo { animation: none; }
-  .reveal { transition: none; }
-  .reveal[data-reveal="pending"] { opacity: 1; transform: none; }
-  .reveal .word-i, .hero-words .word-i, .media-reveal img { transition: none; animation: none; }
-  .reveal[data-reveal="pending"] .word-i, .media-reveal[data-reveal="pending"] img { transform: none; }
-  .hero-parallax, .hero-content { transform: none; opacity: 1; }
-  .spotlight, .scroll-progress { display: none; }
-  .magnetic, .tilt { transform: none; transition: none; }
-  .btn-sheen::after { display: none; }
-  .timeline::after { transform: scaleY(1); }
-  .timeline-item { transition: none; }
-  .reveal[data-reveal="pending"] .timeline-item { opacity: 1; transform: none; }
-  .process-line { transform: none; }
-  .nav-link::after { transition: none; }
-  html { scroll-behavior: auto; }
-}
-
-/* Premium editorial refinements: all colors inherit SCH tokens. */
-.hero-scene--in { animation: sch-crossfade 1.4s ease both; }
-.hero-scene--out { animation: sch-fadeout 1.4s ease both; }
-.hero-scene-image { animation: sch-ken-burns 9s ease-out both; will-change: transform; }
-@keyframes sch-fadeout { from { opacity: 1; } to { opacity: 0; } }
-@keyframes sch-crossfade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sch-ken-burns { from { transform: scale(1.07) translate3d(1.4%, .8%, 0); } to { transform: scale(1) translate3d(0, 0, 0); } }
-.surface-light::before, .surface-dark::before, .texture-dark::before { opacity: .12; }
-.hero-figure { background-image: none; color: var(--foreground); -webkit-text-fill-color: currentColor; }
-.portfolio-grid > li { translate: none; }
-.portfolio-grid { align-items: start; }
-@media (min-width: 64rem) { .portfolio-grid > li:nth-child(3n + 2) { padding-top: 4rem; } }
-@media (prefers-reduced-motion: reduce) { .hero-scene, .hero-scene-image, .logo-enter { animation: none; } }
-
-/* Celular: el fondo desenfocado completa el encuadre cuando la foto se muestra entera. */
-.hero-scene-backdrop { filter: blur(26px) saturate(1.1) brightness(.85); transform: scale(1.3); }
-
-/* Logo: entrada suave al cargar la página. */
-@keyframes sch-logo-in { from { opacity: 0; transform: translate3d(0, -6px, 0) scale(.9); } to { opacity: 1; transform: none; } }
-.logo-enter { animation: sch-logo-in 1s cubic-bezier(.22, 1, .36, 1) .15s both; }
-
-/* Portfolio masonry: columnas de altura libre (las fichas con más datos quedan más altas). */
-.masonry { columns: 1; column-gap: 1.5rem; }
-.masonry > li { break-inside: avoid; margin-bottom: 3.5rem; }
-@media (min-width: 40rem) { .masonry { columns: 2; } }
-@media (min-width: 64rem) { .masonry { columns: 3; column-gap: 2rem; } }
 
 /* Comparador antes y después. */
 .ba-range { -webkit-appearance: none; appearance: none; background: transparent; }
@@ -675,201 +565,22 @@
 .ba-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 2.75rem; height: 100%; background: transparent; cursor: ew-resize; }
 .ba-range::-moz-range-thumb { width: 2.75rem; height: 100%; border: 0; background: transparent; cursor: ew-resize; }
 
-/* =====================================================================
- * "Plano a obra": lenguaje de lámina técnica.
- * Retícula de plano, cotas, rótulos y marcas de corte. Todo hereda los tokens
- * de la superficie (clara u oscura) mediante currentColor y --primary.
- * ===================================================================== */
-
-/* Retícula de plano: trama fina cada 24 px y mayor cada 120 px. Solo fondo, no capta eventos. */
-@utility plano-grid {
-  background-image:
-    linear-gradient(to right, color-mix(in oklab, currentColor 9%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, currentColor 9%, transparent) 1px, transparent 1px),
-    linear-gradient(to right, color-mix(in oklab, currentColor 4%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, currentColor 4%, transparent) 1px, transparent 1px);
-  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
-  background-position: -1px -1px;
+/* Transición suave entre páginas (el router activa View Transitions cuando el navegador las soporta). */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation: 0.25s ease both vt-out; }
+  ::view-transition-new(root) { animation: 0.4s ease both vt-in; }
 }
-
-/* Retícula que se desvanece hacia los bordes (para el hero y las láminas grandes). */
-@utility plano-grid-fade {
-  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 60% 40%, #000 30%, transparent 85%);
-  mask-image: radial-gradient(ellipse 80% 70% at 60% 40%, #000 30%, transparent 85%);
-}
-
-/* Texto técnico: rótulos, coordenadas, números de lámina. */
-@utility plano-label {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Lámina: marco con marcas de corte en las cuatro esquinas. */
-.sheet {
-  position: relative;
-  border: 1px solid color-mix(in oklab, currentColor 22%, transparent);
-}
-.sheet > .sheet-mark {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-  border-color: var(--color-primary);
-  border-style: solid;
-  border-width: 0;
-}
-.sheet > .sheet-mark--tl { top: -5px; left: -5px; border-top-width: 1px; border-left-width: 1px; }
-.sheet > .sheet-mark--tr { top: -5px; right: -5px; border-top-width: 1px; border-right-width: 1px; }
-.sheet > .sheet-mark--bl { bottom: -5px; left: -5px; border-bottom-width: 1px; border-left-width: 1px; }
-.sheet > .sheet-mark--br { bottom: -5px; right: -5px; border-bottom-width: 1px; border-right-width: 1px; }
-
-/* Cota: línea de medida con remates oblicuos y el valor centrado. Se dibuja al entrar en pantalla. */
-.cota {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  color: color-mix(in oklab, currentColor 70%, transparent);
-}
-.cota-line {
-  position: relative;
-  flex: 1 1 0;
-  height: 1px;
-  background: currentColor;
-  opacity: 0.55;
-  transform-origin: var(--cota-origin, center);
-  transition: transform 1.1s cubic-bezier(.22,1,.36,1);
-  transition-delay: var(--d, 0ms);
-}
-.cota-line:first-child { --cota-origin: right center; }
-.cota-line:last-child { --cota-origin: left center; }
-.cota-line::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  width: 1px;
-  height: 11px;
-  background: currentColor;
-  transform: rotate(45deg);
-}
-.cota-line:first-child::before { left: 0; }
-.cota-line:last-child::before { right: 0; }
-.cota-value { white-space: nowrap; color: var(--color-primary); }
-.reveal[data-reveal="pending"] .cota-line { transform: scaleX(0); }
-
-/* Cota vertical (borde de una lámina). */
-.cota-v {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  color: color-mix(in oklab, currentColor 60%, transparent);
-}
-.cota-v > .cota-line { width: 1px; height: auto; flex: 1 1 0; }
-.cota-v > .cota-line::before { left: -5px; top: auto; width: 11px; height: 1px; }
-.cota-v > .cota-line:first-child::before { top: 0; }
-.cota-v > .cota-line:last-child::before { bottom: 0; top: auto; right: auto; }
-.cota-v > .cota-value { writing-mode: vertical-rl; transform: rotate(180deg); }
-
-/* Rótulo de lámina (bloque de título de un plano). */
-.rotulo {
-  display: grid;
-  grid-template-columns: repeat(var(--rotulo-cols, 3), minmax(0, 1fr));
-  border-top: 1px solid color-mix(in oklab, currentColor 22%, transparent);
-}
-.rotulo > * {
-  padding: 0.65rem 0.85rem;
-  min-width: 0;
-}
-.rotulo > * + * { border-left: 1px solid color-mix(in oklab, currentColor 22%, transparent); }
-
-/* Hero: maqueta y foto apiladas; el conmutador Plano / Obra cambia cuál se ve. */
-.hero-sheet [data-layer] {
-  transition: opacity 0.9s cubic-bezier(.22,1,.36,1), transform 1.2s cubic-bezier(.22,1,.36,1);
-}
-.hero-sheet [data-layer][data-visible="false"] { opacity: 0; pointer-events: none; transform: scale(1.015); }
-.hero-sheet [data-layer][data-visible="true"] { opacity: 1; transform: none; }
-
-/* Escaneo de plano: una línea bronce recorre la lámina una vez cuando aparece la maqueta. */
-.plano-scan {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 1px;
-  background: var(--color-primary);
-  box-shadow: 0 0 18px 2px color-mix(in oklab, var(--color-primary) 55%, transparent);
-  animation: plano-scan 2.4s cubic-bezier(.65,0,.35,1) both;
-  pointer-events: none;
-}
-@keyframes plano-scan {
-  from { transform: translate3d(0, 0, 0); opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 1; }
-  to { transform: translate3d(var(--scan-w, 600px), 0, 0); opacity: 0; }
-}
-
-/* Cursor de cota: cruz de replanteo que sigue al mouse dentro de las láminas (solo escritorio). */
-.cota-cursor {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.35s ease;
-}
-.cota-cursor[data-on="true"] { opacity: 1; }
-.cota-cursor-h, .cota-cursor-v {
-  position: absolute;
-  background: color-mix(in oklab, var(--color-primary) 38%, transparent);
-}
-.cota-cursor-h { left: 0; right: 0; top: 0; height: 1px; transform: translate3d(0, var(--cy, -10px), 0); }
-.cota-cursor-v { top: 0; bottom: 0; left: 0; width: 1px; transform: translate3d(var(--cx, -10px), 0, 0); }
-.cota-cursor-tag {
-  position: absolute;
-  left: 0;
-  top: 0;
-  padding: 0.2rem 0.4rem;
-  background: color-mix(in oklab, var(--color-background) 86%, transparent);
-  border: 1px solid color-mix(in oklab, var(--color-primary) 45%, transparent);
-  color: var(--color-primary);
-  transform: translate3d(calc(var(--cx, -10px) + 14px), calc(var(--cy, -10px) + 14px), 0);
-  white-space: nowrap;
-}
-
-/* Índice de láminas (obras): fila que se ilumina al pasar. */
-.indice-row { transition: background-color 0.3s ease, color 0.3s ease; }
-.indice-row:hover, .indice-row:focus-within { background-color: color-mix(in oklab, var(--color-primary) 9%, transparent); }
-
-/* Lámina de obra: la imagen se acerca apenas al pasar; la ficha se mantiene fija. */
-.obra-sheet img { transition: transform 1.4s cubic-bezier(.22,1,.36,1); }
-.obra-sheet:hover img { transform: scale(1.025); }
+/* La foto de una obra es la misma tabla en la pared y en su página: pasa de un lugar al otro. */
+::view-transition-group(obra-foto) { animation-duration: 0.55s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+::view-transition-old(obra-foto), ::view-transition-new(obra-foto) { height: 100%; object-fit: cover; overflow: clip; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .cota-line, .hero-sheet [data-layer], .obra-sheet img, .indice-row { transition: none; }
-  .reveal[data-reveal="pending"] .cota-line { transform: none; }
-  .plano-scan, .cota-cursor { display: none; }
-  .obra-sheet:hover img { transform: none; }
+  html { scroll-behavior: auto; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .fade-up, .lightbox-in, .lightbox-photo { animation: none; }
+  .cargando > * { animation: none; }
+  .reveal, .tabla, .boton, .boton::before, .barras > *, .foto-tablas > i, .enlace { transition: none; }
+  .reveal[data-reveal="pending"] { opacity: 1; transform: none; }
 }
-
-/* Plano en SVG del hero (también es la alternativa sin WebGL): los trazos se dibujan una vez. */
-.plano-draw [pathLength] {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: plano-draw 1.8s cubic-bezier(.65,0,.35,1) both;
-  animation-delay: var(--d, 0ms);
-}
-@keyframes plano-draw { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .plano-draw [pathLength] { animation: none; stroke-dashoffset: 0; }
-}
-
-@utility scroll-cue-x {
-  animation: scroll-cue-x 2.2s cubic-bezier(.65,0,.35,1) 1.8s 3 both;
-}
-@keyframes scroll-cue-x {
-  0% { transform: translate3d(-100%, 0, 0); }
-  70%, 100% { transform: translate3d(200%, 0, 0); }
-}
-@media (prefers-reduced-motion: reduce) { .scroll-cue-x { animation: none; } }

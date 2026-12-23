@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Share2, MessageCircle } from "lucide-react";
+import { Copy, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WhatsAppIcon } from "@/components/home/socialLinks";
 import {
   configPrice,
   configWhatsAppText,
@@ -20,6 +21,7 @@ import { paintSurfacesOf } from "./paintSurfaces";
 import { resolveDeck } from "@/config/deckGeometry";
 import { detectRooms } from "@/config/geometry";
 import { designUrl, suggestedOpenings, useConfigurator } from "@/store/useConfigurator";
+import { medida } from "@/lib/texto";
 export function Summary({ full = false }: { full?: boolean }) {
   const { config: c, update } = useConfigurator(),
     [copied, setCopied] = useState(false),
@@ -79,14 +81,19 @@ export function Summary({ full = false }: { full?: boolean }) {
       }
     }
   };
+  // Lo último que se ve siempre: el total con los extras si hay, o el de la vivienda.
+  const conExtras = extrasOn && rows.totalConExtras !== null,
+    etiqueta = conExtras ? DECK_TEXTOS.totalConExtras : p.total === null ? "Inversión de la obra base" : "Inversión estimada",
+    cifra = conExtras ? (rows.totalConExtras ?? 0) : (p.total ?? p.obra);
   return (
-    <div className={full ? "space-y-5" : "border-t border-border pt-5"}>
+    <>
+    <div className={full ? "space-y-5" : "border-t border-border py-5 empty:hidden"}>
       {full && (
         <>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
             {[
-              ["Superficie", `${Number(c.m2.toFixed(2))} m²`],
-              ["Plantas", `${c.floors} · ${(c.m2 / c.floors).toFixed(1)} m² por planta`],
+              ["Superficie", `${medida(c.m2)} m²`],
+              ["Plantas", `${c.floors} · ${medida(c.m2 / c.floors)} m² por planta`],
               ["Sistema", SYSTEMS[systemOf(c.finish)].name],
               ["Precio por m²", `${formatUSD(p.rate)}/m²${p.bonus ? ` (-${p.bonus.discount}%)` : ""}`],
               ["Terminación", FINISH_NAMES[c.finish]],
@@ -105,12 +112,12 @@ export function Summary({ full = false }: { full?: boolean }) {
               ["Pintura", paintOn ? `${coatsLabel(c.paint.coats)} · ${[c.paint.exterior && "exterior", c.paint.interior && "interior"].filter(Boolean).join(" e ")}` : "No agregada"],
             ].map(([k, v]) => (
               <div key={k}>
-                <dt className="mb-1 text-xs text-foreground/60">{k}</dt>
+                <dt className="mb-1 text-xs text-muted-foreground">{k}</dt>
                 <dd>{v}</dd>
               </div>
             ))}
           </dl>
-          <label className="block text-xs text-foreground/75">
+          <label className="block text-xs text-muted-foreground">
             Zona de la obra
             <select
               className="config-input mt-2"
@@ -155,19 +162,6 @@ export function Summary({ full = false }: { full?: boolean }) {
           </dl>
         </>
       )}
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[10px] uppercase text-foreground/60">
-            {p.total === null ? "Inversión · obra base" : "Inversión estimada"}
-          </p>
-          <strong className="mt-1 block font-display text-3xl font-medium text-primary">
-            {formatUSD(p.total ?? p.obra)}
-          </strong>
-        </div>
-        <span className="mb-1 text-xs text-foreground/60">
-          {Number(c.m2.toFixed(2))} m² · {c.floors} planta{c.floors > 1 ? "s" : ""}
-        </span>
-      </div>
       {tradicional && (
         <div className="mb-4 space-y-3">
           {/* Bonificación por superficie (5% desde 65 m², 8% desde 90 m²), la misma que aplica el cotizador. */}
@@ -185,19 +179,19 @@ export function Summary({ full = false }: { full?: boolean }) {
           {detail && (
             <>
               {deck.enabled && (
-                <div className="flex justify-between gap-2 pl-3 text-xs text-foreground/70">
+                <div className="flex justify-between gap-2 pl-3 text-xs text-muted-foreground">
                   <dt>Deck y techado</dt>
                   <dd>{deckExtra(deck, c.logistics).total === null ? "A cotizar" : formatUSD(deckExtra(deck, c.logistics).total ?? 0)}</dd>
                 </div>
               )}
               {paintOn && (
-                <div className="flex justify-between gap-2 pl-3 text-xs text-foreground/70">
+                <div className="flex justify-between gap-2 pl-3 text-xs text-muted-foreground">
                   <dt>Pintura</dt>
                   <dd>{paintQuote && paintCounts(paintQuote) ? (paintQuote.total === null ? "A cotizar aparte" : formatUSD(paintQuote.total)) : PAINT_TEXTOS.aCotizar}</dd>
                 </div>
               )}
               {parrOn && (
-                <div className="flex justify-between gap-2 pl-3 text-xs text-foreground/70">
+                <div className="flex justify-between gap-2 pl-3 text-xs text-muted-foreground">
                   <dt>{PARRILLERO_TEXTOS.titulo}</dt>
                   <dd>{parrQuote.total === null || parrQuote.totalUyu === null ? "A cotizar" : `${formatUYU(parrQuote.totalUyu)} (ref. ${formatUSDRef(parrQuote.total)})`}</dd>
                 </div>
@@ -220,19 +214,10 @@ export function Summary({ full = false }: { full?: boolean }) {
             <dt>{DECK_TEXTOS.totalConExtras}</dt>
             <dd>{rows.totalConExtras === null ? "A cotizar" : formatUSD(rows.totalConExtras)}</dd>
           </div>
-          {paintPending && <p className="pt-1 text-[11px] font-normal leading-5 text-foreground/60">{PAINT_TEXTOS.revoque}</p>}
-          <p className="pt-1 text-[11px] font-normal leading-5 text-foreground/60">{paintOn ? PAINT_TEXTOS.letraChica : parrOn && !deck.enabled ? PARRILLERO_TEXTOS.letraChica : DECK_TEXTOS.letraChica}</p>
+          {paintPending && <p className="pt-1 text-xs font-normal leading-5 text-muted-foreground">{PAINT_TEXTOS.revoque}</p>}
+          <p className="pt-1 text-xs font-normal leading-5 text-muted-foreground">{paintOn ? PAINT_TEXTOS.letraChica : parrOn && !deck.enabled ? PARRILLERO_TEXTOS.letraChica : DECK_TEXTOS.letraChica}</p>
         </dl>
       )}
-      <Button
-        asChild
-        className="min-h-12 w-full gap-2 bg-whatsapp text-primary-foreground hover:bg-whatsapp/90"
-      >
-        <a href={configWhatsAppUrl(input)} target="_blank" rel="noopener noreferrer">
-          <MessageCircle size={17} />
-          Consultar por WhatsApp
-        </a>
-      </Button>
       {full && (
         <div className="mt-3 flex gap-2">
           <Button variant="outline" className="min-h-11 flex-1 gap-2" onClick={copy}>
@@ -259,9 +244,21 @@ export function Summary({ full = false }: { full?: boolean }) {
           onFocus={(e) => e.currentTarget.select()}
         />
       )}
-      <p className="mt-3 text-[11px] leading-5 text-foreground/60">
-        Valor estimativo. Presupuesto final a medida y sin cargo.
-      </p>
+      {full && <p className="text-xs text-muted-foreground">Valor estimativo. Presupuesto final a medida y sin cargo.</p>}
     </div>
+    <div className="taller-total">
+      <p className="min-w-0">
+        <span className="block text-xs text-muted-foreground">{etiqueta}</span>
+        <strong className="cifras block text-[1.7rem] font-semibold leading-tight text-primary" aria-live="polite">{formatUSD(cifra)}</strong>
+        <span className="block text-xs text-muted-foreground">{medida(c.m2)} m², {c.floors} planta{c.floors > 1 ? "s" : ""}. Valor estimativo.</span>
+      </p>
+      <Button asChild className="min-h-12 px-4">
+        <a href={configWhatsAppUrl(input)} target="_blank" rel="noopener noreferrer" aria-label="Consultar por WhatsApp este diseño">
+          <WhatsAppIcon size={20} className="!size-5" />
+          Consultar
+        </a>
+      </Button>
+    </div>
+    </>
   );
 }

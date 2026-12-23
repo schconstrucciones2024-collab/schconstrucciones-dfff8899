@@ -1,23 +1,23 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { SITE_URL, localBusinessJsonLd, publicPageHead } from "@/data/servicios";
-import { FAQSection } from "@/components/faq/FAQSection";
 import { faqJsonLd } from "@/data/faqs";
-import { Cotizador } from "@/components/cotizador/Cotizador";
-import { ConfiguratorEntry } from "@/components/configurator/ConfiguratorEntry";
-import { About, CoastBand } from "@/components/home/About";
-import { Contact } from "@/components/home/Contact";
-import { FloatingWhatsApp } from "@/components/home/FloatingWhatsApp";
+import { FAQSection } from "@/components/faq/FAQSection";
+import { SiteFooter } from "@/components/home/SiteFooter";
+import { SiteHeader } from "@/components/home/SiteHeader";
 import { ConversionEvents } from "@/components/home/ConversionEvents";
-import { Hero } from "@/components/home/Hero";
+import { Portada } from "@/components/portada/Portada";
+import { About } from "@/components/home/About";
+import { Services } from "@/components/home/Services";
+import { Sistemas } from "@/components/sistemas/Sistemas";
 import { Pillars } from "@/components/home/Pillars";
 import { Portfolio } from "@/components/home/Portfolio";
 import { Process } from "@/components/home/Process";
-import { Services } from "@/components/home/Services";
-import { SiteFooter } from "@/components/home/SiteFooter";
-import { SiteHeader } from "@/components/home/SiteHeader";
+import { EntradaDisenador } from "@/components/home/EntradaDisenador";
+import { EntradaCotizador } from "@/components/home/EntradaCotizador";
 import { Social } from "@/components/home/Social";
-import { Sistemas } from "@/components/sistemas/Sistemas";
-import { CotaCursor } from "@/components/plano/CotaCursor";
+import { Contact } from "@/components/home/Contact";
+import { FloatingWhatsApp } from "@/components/home/FloatingWhatsApp";
+import "@/components/home/home.css";
 
 const TITLE = "Cabañas y casas en todo Uruguay | SCH Construcciones";
 const DESCRIPTION = "Cabañas woodframe, casas tradicionales, reformas y mobiliario a medida en todo Uruguay, con base en Punta del Diablo (Rocha). Presupuesto sin costo.";
@@ -25,6 +25,11 @@ const SOCIAL_IMAGE = `${SITE_URL}/images/hero-obra-1280.webp`;
 
 export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
+  // Los diseños compartidos antes de que el diseñador tuviera su página llegan como `/?design=…#disenar`.
+  beforeLoad: ({ location }) => {
+    const { design } = location.search as { design?: unknown };
+    if (typeof design === "string") throw redirect({ to: "/disenar", search: { design }, hash: "disenar" });
+  },
   head: () => ({
     ...publicPageHead("/", TITLE, DESCRIPTION),
     meta: [
@@ -47,26 +52,24 @@ export const Route = createFileRoute("/")({
 function Index() {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader tema="claro" sobre />
       <ConversionEvents />
-      <main id="contenido" className="overflow-x-clip bg-background text-foreground">
-        <Hero />
+      <main id="contenido">
+        <Portada />
         <About />
-        <CoastBand />
         <Sistemas />
         <Services />
         <Pillars />
         <Portfolio />
         <Process />
-        <ConfiguratorEntry />
-        <Cotizador />
+        <EntradaDisenador />
+        <EntradaCotizador />
         <Social />
         <FAQSection />
         <Contact />
       </main>
       <SiteFooter />
       <FloatingWhatsApp />
-      <CotaCursor />
     </>
   );
 }

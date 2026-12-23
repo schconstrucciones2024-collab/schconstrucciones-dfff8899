@@ -1,0 +1,119 @@
+/* Secciones de la home. Los colores salen siempre de los tokens de la superficie o de los de la marca (src/styles.css). */
+
+/* ---------- Nosotros: la historia, apilada sobre sus cimientos ---------- */
+
+.historia { margin-top: clamp(3rem, 6vw, 6rem); overflow: hidden; }
+.historia-tabla {
+  display: grid;
+  gap: 0.35rem 2rem;
+  padding: clamp(1.4rem, 2.4vw, 2.4rem) var(--margen);
+}
+.historia-cuando { font-weight: 700; font-size: clamp(2.5rem, 1.6rem + 3.2vw, 5rem); line-height: 0.86; letter-spacing: -0.02em; font-stretch: 86%; }
+.historia-texto { max-width: 62ch; text-wrap: pretty; }
+.historia-enlaces { display: flex; flex-wrap: wrap; gap: 0 2rem; }
+
+.historia-hoy { background: var(--sol); color: oklch(0.2 0.03 240); }
+.historia-2015 { background: oklch(0.9 0.058 84); color: oklch(0.22 0.035 240); }
+.historia-2014 { background: var(--mar-vivo); color: oklch(0.17 0.035 240); }
+.historia-ayer { background: var(--mar); color: var(--marmol); }
+.historia-base { background: var(--mar-hondo); color: var(--marmol); position: relative; z-index: 1; }
+
+@media (min-width: 64rem) {
+  /* Escalonadas desde la derecha, como las barras del logo. */
+  .historia-tabla { grid-template-columns: 15rem minmax(0, 1fr); align-items: center; }
+  .historia-enlaces { grid-column: 2; margin-top: 0.2rem; }
+  .historia-hoy { margin-right: 28%; }
+  .historia-2015 { margin-right: 21%; }
+  .historia-2014 { margin-right: 14%; }
+  .historia-ayer { margin-right: 7%; }
+}
+
+/* ---------- Servicios: tres situaciones que se abren ---------- */
+
+.situacion { border-top: 1px solid var(--border); }
+.situacion-boton {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  width: 100%;
+  padding-block: clamp(1.6rem, 2.8vw, 2.8rem);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.35s var(--ease-tabla);
+}
+.situacion-boton::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--card);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.5s var(--ease-tabla);
+}
+@media (hover: hover) {
+  .situacion:not([data-abierta]) .situacion-boton:hover::before { transform: scaleY(1); }
+}
+.situacion-boton:focus-visible { outline-offset: -4px; }
+.situacion-boton .titulo-2 { transition: color 0.35s ease; }
+.situacion[data-abierta] .situacion-boton .titulo-2 { color: var(--primary); }
+.situacion-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.7s var(--ease-tabla); }
+.situacion[data-abierta] .situacion-panel { grid-template-rows: 1fr; }
+
+.servicio-pagina { display: block; height: 100%; overflow: hidden; transition: background-color 0.35s ease; }
+.servicio-pagina > img { transition: transform 0.9s var(--ease-tabla); }
+@media (hover: hover) {
+  .servicio-pagina:hover { background: var(--card); }
+  .servicio-pagina:hover > img { transform: scale(1.03); }
+}
+
+/* ---------- Pilares: el igual son dos tablas ---------- */
+
+.igual { display: grid; gap: clamp(0.4rem, 0.9vw, 0.95rem); margin-block: clamp(1.4rem, 2.6vw, 2.8rem); }
+.igual > i { display: block; height: clamp(0.3rem, 0.75vw, 0.8rem); background: var(--sol); transform-origin: left; transition: transform 1s var(--ease-tabla) 0.45s; }
+.igual > i + i { transition-delay: 0.6s; }
+.reveal[data-reveal="pending"] .igual > i { transform: scaleX(0); transition: none; }
+
+/* ---------- Proceso: cinco pilares que se levantan ---------- */
+
+.proceso-cabeza { max-width: 46rem; }
+.proceso { --p: 1; margin-top: clamp(3rem, 6vw, 5rem); display: grid; gap: 2.25rem; padding-bottom: var(--aire); }
+.proceso-pilar { position: relative; display: block; overflow: hidden; }
+.proceso-pilar::before { content: ""; position: absolute; inset: 0; background: var(--tono); }
+.proceso-pilar > i {
+  position: relative;
+  display: block;
+  padding: 0.5rem 0.75rem;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--tinta-pilar, var(--marmol));
+}
+.proceso > :nth-child(1) { --tono: oklch(0.39 0.088 240); }
+.proceso > :nth-child(2) { --tono: oklch(0.49 0.105 236); }
+.proceso > :nth-child(3) { --tono: var(--mar-vivo); --tinta-pilar: oklch(0.17 0.035 240); }
+.proceso > :nth-child(4) { --tono: oklch(0.88 0.06 84); --tinta-pilar: oklch(0.2 0.03 240); }
+.proceso > :nth-child(5) { --tono: var(--sol); --tinta-pilar: oklch(0.2 0.03 240); }
+
+@media (max-width: 63.999rem) {
+  /* En vertical, la misma escalera va acostada: cada tabla llega más lejos que la anterior. */
+  .proceso > li { display: flex; flex-direction: column-reverse; gap: 0.9rem; }
+  .proceso-pilar { width: calc(36% + var(--i) * 16%); }
+  .proceso-pilar::before { transform: scaleX(clamp(0.3, var(--p) * 2, 1)); transform-origin: left; }
+}
+
+@media (min-width: 64rem) {
+  .proceso-cabeza { position: absolute; top: 0; left: var(--margen); width: 56%; z-index: 1; }
+  .proceso { --paso: clamp(4.6rem, 11.5vh, 7rem); height: clamp(40rem, 92vh, 58rem); margin: 0; padding: 0; gap: 0; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; margin-inline: calc(var(--margen) * -1); }
+  .proceso > li { display: flex; flex-direction: column; justify-content: flex-end; }
+  .proceso-texto { padding: 0 1.5rem 1.4rem; }
+  .proceso > :first-child .proceso-texto { padding-left: var(--margen); }
+  .proceso > :last-child .proceso-texto { padding-right: var(--margen); }
+  .proceso-pilar { height: calc((var(--i) + 1) * var(--paso) * clamp(0.3, var(--p) * 1.9, 1)); }
+  .proceso-pilar > i { padding: 1rem 1.5rem; font-size: clamp(2.2rem, 3.6vw, 4rem); }
+  .proceso > :first-child .proceso-pilar > i { padding-left: var(--margen); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .situacion-panel, .situacion-boton::before, .servicio-pagina > img, .igual > i { transition: none; }
+}

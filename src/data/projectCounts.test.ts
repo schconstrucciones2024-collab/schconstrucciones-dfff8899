@@ -4,6 +4,7 @@ import { FAMILY_CONTINUITY, PRE_SCH_PROJECTS, PROJECTS, SCH_PROJECTS, SCH_PROJEC
 import { PROJECT_FACTS } from "./projectFacts";
 import { projectJsonLd, projectPageTitle } from "./projectSeo";
 import { PROJECT_STORIES } from "./projectStories";
+import { epocaDe } from "@/lib/obra";
 
 const read = (file: string) => readFileSync(`${process.cwd()}/${file}`, "utf8");
 
@@ -26,15 +27,14 @@ describe("cuántos proyectos tiene el sitio", () => {
     expect(SCH_PROJECTS.some((p) => p.preSCH)).toBe(false);
   });
 
-  it("el contador de la home usa esa cifra y no la cantidad de portadas", () => {
+  it("la home usa esa cifra y no la cantidad de portadas", () => {
     const pillars = read("src/components/home/Pillars.tsx");
-    expect(pillars).toContain("<CountUp to={SCH_PROJECT_COUNT}");
+    expect(pillars).toContain("{SCH_PROJECT_COUNT} proyectos de SCH en Punta del Diablo");
     expect(pillars).not.toContain("PROJECTS.length");
-    expect(pillars).toContain("proyectos de SCH en Punta del Diablo");
     expect(pillars).toContain("FAMILY_CONTINUITY");
     const portfolio = read("src/components/home/Portfolio.tsx");
-    expect(portfolio).toContain("SCH_PROJECT_COUNT");
-    expect(portfolio).toContain("Obras de la Familia Sánchez");
+    expect(portfolio).toContain("{SCH_PROJECT_COUNT} proyectos reales de SCH en Punta del Diablo");
+    expect(portfolio).toContain("dos obras de la Familia Sánchez anteriores a la marca");
     expect(portfolio).toContain("FAMILY_CONTINUITY");
   });
 });
@@ -90,9 +90,9 @@ describe("obras anteriores a SCH (Familia Sánchez)", () => {
   });
 
   it("la página de la obra, el visor y la home lo dicen", () => {
-    const page = read("src/components/home/ProjectExperience.tsx");
-    expect(page).toContain("Antes de SCH · Familia Sánchez");
-    expect(read("src/components/home/Lightbox.tsx")).toContain("Antes de SCH · Familia Sánchez");
+    for (const project of PRE_SCH_PROJECTS) expect(epocaDe(project), project.name).toBe("Antes de SCH, Familia Sánchez");
+    for (const project of SCH_PROJECTS) expect(epocaDe(project) ?? "", project.name).not.toContain("Antes");
+    for (const file of ["ProjectExperience", "Lightbox"]) expect(read(`src/components/home/${file}.tsx`), file).toContain("epocaDe(project)");
     expect(read("src/components/home/About.tsx")).toContain("Seguimos siendo la Familia Sánchez, ahora bajo el nombre de SCH Construcciones");
     expect(read("src/data/servicios.ts")).toContain("Obras de la Familia Sánchez anteriores a SCH Construcciones: Complejo Alvear");
   });

@@ -129,6 +129,21 @@ describe("entorno que rodea al lote", () => {
     expect(st().escenarioLoading).toBe(false);
     expect(st().notice).toMatch(/Entorno Costa: médanos/);
   });
+  it("al llegar a un entorno con mar la cámara busca la costa, salvo que se esté caminando", () => {
+    const { n } = st().preset;
+    st().setEscenario("punta");
+    expect(st().preset.n).toBe(n);
+    st().escenarioReady("punta");
+    expect(st().preset).toEqual({ n: n + 1, id: "mar" });
+    st().setEscenario("monte");
+    st().escenarioReady("monte");
+    expect(st().preset.n).toBe(n + 1);
+    st().setPaseo(true);
+    st().setEscenario("costa");
+    st().escenarioReady("costa");
+    expect(st().preset.n).toBe(n + 1);
+    expect(st().paseo).toBe(true);
+  });
   it("los árboles plantados siguen en su lugar en cualquier entorno", () => {
     const antes = st().trees;
     st().setEscenario("pradera");

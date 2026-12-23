@@ -1,0 +1,31 @@
+/* Página de una obra: la foto queda quieta al costado mientras se lee la ficha. */
+.obra { padding-top: var(--cabecera); }
+.obra-foto { position: relative; margin: 0; overflow: hidden; background: var(--muted); view-transition-name: obra-foto; }
+.obra-foto > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--foco); }
+.obra-ficha { padding: clamp(1.5rem, 3.4vw, 3.4rem) var(--margen) var(--aire); }
+
+@media (max-width: 63.999rem) {
+  .obra-foto { aspect-ratio: var(--r); max-height: 78svh; width: 100%; }
+}
+@media (min-width: 64rem) {
+  .obra { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .obra-foto { position: sticky; top: var(--cabecera); height: calc(100svh - var(--cabecera)); min-height: 28rem; }
+  .obra-ficha { padding-left: clamp(2.25rem, 4.4vw, 5rem); }
+}
+
+/* Superficies: un cuadro por metro cuadrado, todas a la misma escala. */
+.metros { display: grid; gap: 1.5rem; }
+.metros svg { display: block; height: auto; margin-top: 0.5rem; color: var(--mar); transition: clip-path 1.1s var(--ease-tabla); clip-path: inset(0); }
+.metros > [data-afuera] svg { color: var(--sol-hondo); }
+.reveal[data-reveal="pending"] .metros svg { clip-path: inset(0 100% 0 0); transition: none; }
+
+.obra-lista > li { border-top: 1px solid var(--border); padding-block: 0.7rem; }
+.obra-lista > li:last-child { border-bottom: 1px solid var(--border); }
+
+.obra-documento { display: block; width: 100%; overflow: hidden; cursor: zoom-in; background: var(--muted); }
+.obra-documento > img { display: block; width: 100%; height: auto; transition: transform 0.8s var(--ease-tabla); }
+@media (hover: hover) { .obra-documento:hover > img { transform: scale(1.025); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .metros svg, .obra-documento > img { transition: none; }
+}

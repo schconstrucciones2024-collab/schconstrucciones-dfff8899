@@ -101,6 +101,10 @@ const initial = {
   paseo: false,
 };
 
+/** Al llegar a un entorno con mar, la cámara busca el encuadre que lo muestra; caminando, se queda donde está. */
+const haciaElMar = (s: EntornoState, id: EscenarioId): Partial<EntornoState> =>
+  escenarioDe(id).mar && !s.paseo ? { preset: { n: s.preset.n + 1, id: "mar" } } : {};
+
 export const useEntorno = create<EntornoState>()((set, get) => ({
   ...initial,
   setHour: (hour, animate = true) => set({ hour: wrapHour(Number.isFinite(hour) ? hour : HOUR_DAY), animate }),
@@ -171,6 +175,7 @@ export const useEntorno = create<EntornoState>()((set, get) => ({
     // Volver al que sigue a la vista (se había pedido otro que no terminó de prepararse) es inmediato.
     const listo = id === st.escenarioVisto;
     set({
+      ...(listo ? haciaElMar(st, id) : {}),
       escenario: id,
       landscape: true,
       escenarioLoading: !listo,
@@ -181,6 +186,7 @@ export const useEntorno = create<EntornoState>()((set, get) => ({
     const { name, hint } = escenarioDe(id);
     if (get().escenario !== id || get().escenarioVisto === id) return;
     set({
+      ...haciaElMar(get(), id),
       escenarioVisto: id,
       escenarioLoading: false,
       notice: `Entorno ${name}: ${hint.toLowerCase()}.`,

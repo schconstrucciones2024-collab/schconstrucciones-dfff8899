@@ -10,12 +10,8 @@ import {
   Moon,
   Palette,
   RotateCw,
-  Square,
   Sun,
-  TreeDeciduous,
   TreePine,
-  Trees,
-  Waves,
   X,
 } from "lucide-react";
 import { useConfigurator, type ViewId } from "@/store/useConfigurator";
@@ -23,11 +19,11 @@ import { useEntorno, modeOf } from "@/store/useEntorno";
 import { useRenderFx } from "@/store/useRenderFx";
 import { PROFILES, QUALITY_IDS } from "@/lib/renderQuality";
 import { useEffectiveFx } from "./useEffectiveFx";
-import { PRESET_PARRILLERO, PRESETS, type PresetId } from "@/lib/cameraViews";
+import { PRESET_MAR, PRESET_PARRILLERO, PRESETS, type VistaId } from "@/lib/cameraViews";
 import { HOUR_DAY, HOUR_NIGHT, formatHour } from "@/lib/skyModel";
 import { TREE_KINDS, toWorld, treeInfo, type TreeKind } from "@/lib/vegetation";
 import { CATEGORIES } from "@/lib/cotizador";
-import { ESCENARIOS, GIROS, escenarioDe, type EscenarioId } from "@/config/escenarios";
+import { ESCENARIOS, GIROS, escenarioDe, fotoDeEntorno } from "@/config/escenarios";
 import { MaterialsSheet } from "./MaterialsSheet";
 import { useHouseVolume } from "./useHouseVolume";
 import { useParrilleroSpot, verParrillero } from "./useParrilleroSpot";
@@ -54,23 +50,17 @@ const VIEWS: { id: ViewId; name: string }[] = [
   { id: "planta", name: "Planta" },
   { id: "recorrido", name: "Recorrido" },
 ];
-const ESCENARIO_ICON: Record<EscenarioId, typeof Sun> = {
-  claro: Trees,
-  pradera: TreeDeciduous,
-  costa: Waves,
-  monte: TreePine,
-};
 /** Horas de los accesos directos: sol bajo de la mañana, sol bajo de la tarde y último resplandor, con las luces encendidas. */
 const HORA_AMANECER = 6.5,
   HORA_ATARDECER = 17,
   HORA_ANOCHECER = 19.2;
 const chip = (on: boolean) =>
-  `inline-flex min-h-11 items-center gap-2 border px-3 text-xs font-medium transition-[background-color,border-color,color] duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary hover:text-primary"}`;
+  `inline-flex min-h-11 items-center gap-2 border px-3 text-xs font-semibold transition-[background-color,border-color,color] duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary hover:text-primary"}`;
 
 function Switch({ label, on, onChange, hint, disabled = false }: { label: string; on: boolean; onChange: (v: boolean) => void; hint?: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on && !disabled} disabled={disabled} onClick={() => onChange(!on)} className={`${chip(on && !disabled)} w-full justify-between sm:w-auto ${disabled ? "cursor-not-allowed opacity-50" : ""}`}>
-      <span className="text-left">{label}{hint ? <span className="block text-[10px] font-normal opacity-80">{hint}</span> : null}</span>
+      <span className="text-left">{label}{hint ? <span className="block text-xs font-normal opacity-80">{hint}</span> : null}</span>
       <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full border ${on ? "border-primary-foreground/50 bg-primary-foreground/30" : "border-border bg-secondary"}`}>
         <span className={`absolute left-0.5 top-0.5 size-3.5 rounded-full transition-transform duration-200 motion-reduce:transition-none ${on ? "translate-x-[18px] bg-primary-foreground" : "translate-x-0 bg-foreground/60"}`} />
       </span>
@@ -82,7 +72,7 @@ function Slider({ label, value, min, max, step, onChange, shown }: { label: stri
   const id = useId();
   return (
     <div className="min-w-0 sm:min-w-[260px]">
-      <label htmlFor={id} className="flex items-center justify-between text-xs font-medium text-foreground"><span>{label}</span><output htmlFor={id} className="tabular-nums text-primary">{shown}</output></label>
+      <label htmlFor={id} className="flex items-center justify-between text-xs font-semibold text-foreground"><span>{label}</span><output htmlFor={id} className="tabular-nums text-primary">{shown}</output></label>
       <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-2 h-11 w-full cursor-pointer accent-primary" />
     </div>
   );
@@ -119,7 +109,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
     return () => document.removeEventListener("keydown", key);
   }, [open]);
 
-  const goPreset = (id: PresetId) => {
+  const goPreset = (id: VistaId) => {
     if (view !== "exterior") setView("exterior");
     e.goTo(id);
   };
@@ -143,6 +133,17 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
             {PRESETS.map((p) => (
               <button key={p.id} type="button" title={p.hint} className={chip(e.preset.id === p.id && view === "exterior")} aria-pressed={e.preset.id === p.id && view === "exterior"} onClick={() => goPreset(p.id)}>{p.name}</button>
             ))}
+            {entorno.mar && e.landscape && (
+              <button
+                type="button"
+                title={PRESET_MAR.hint}
+                className={chip(e.preset.id === "mar" && view === "exterior")}
+                aria-pressed={e.preset.id === "mar" && view === "exterior"}
+                onClick={() => goPreset("mar")}
+              >
+                {PRESET_MAR.name}
+              </button>
+            )}
             {parrillero && (
               <button
                 type="button"
@@ -167,8 +168,8 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
                 {e.paseo ? "Dejar de caminar" : "Caminar por el lugar"}
               </button>
             )}
-            <p className="basis-full text-xs text-foreground/65">En las vistas exteriores la cámara no atraviesa el suelo ni las paredes de la casa. En la vista interior se mantiene por encima del piso.</p>
-            <p className="basis-full text-xs text-foreground/65">
+            <p className="basis-full text-xs text-muted-foreground">En las vistas exteriores la cámara no atraviesa el suelo ni las paredes de la casa. En la vista interior se mantiene por encima del piso.</p>
+            <p className="basis-full text-xs text-muted-foreground">
               Con el teclado, con el visor seleccionado: flechas para girar e inclinar, + y − para
               acercar y alejar, 0 para volver a la vista inicial. Caminando: W, A, S y D para
               moverte, las flechas de los lados para girar y Escape para terminar.
@@ -190,13 +191,13 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
               Anochecer
             </button>
             <Slider label="Hora del día" value={e.hour} min={0} max={23.75} step={0.25} shown={formatHour(e.hour)} onChange={(v) => e.setHour(v, false)} />
-            <p className="basis-full text-xs text-foreground/65">{reduced ? "Tu sistema pide menos movimiento: el cambio de hora es directo." : `El cambio entre día y noche es progresivo (modo día ${formatHour(HOUR_DAY)}, modo noche ${formatHour(HOUR_NIGHT)}).`}</p>
+            <p className="basis-full text-xs text-muted-foreground">{reduced ? "Tu sistema pide menos movimiento: el cambio de hora es directo." : `El cambio entre día y noche es progresivo (modo día ${formatHour(HOUR_DAY)}, modo noche ${formatHour(HOUR_NIGHT)}).`}</p>
           </div>
         );
       case "materiales":
         return (
           <div>
-            <p className="text-xs text-foreground/75">Terminación elegida: <span className="font-semibold text-foreground">{finishName(finish)}</span></p>
+            <p className="text-xs text-muted-foreground">Terminación elegida: <span className="font-semibold text-foreground">{finishName(finish)}</span></p>
             <div className="max-w-md"><MaterialsSheet finish={finish} /></div>
             <button type="button" className={`${chip(false)} mt-4`} onClick={() => { onStep(3); setOpen(null); document.getElementById("config-title")?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" }); }}>Cambiar la terminación</button>
           </div>
@@ -207,26 +208,20 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
             <div>
               <p
                 id={`${panelId}-escenario`}
-                className="text-xs font-semibold uppercase tracking-wide text-foreground/70"
+                className="text-xs font-semibold text-muted-foreground"
               >
                 Alrededor de la casa
               </p>
-              <div role="group" aria-labelledby={`${panelId}-escenario`} className="mt-2 flex flex-wrap gap-2">
+              <div role="group" aria-labelledby={`${panelId}-escenario`} className="entornos mt-2">
                 {ESCENARIOS.map((x) => {
                   const on = e.landscape && e.escenario === x.id,
-                    loading = on && e.escenarioLoading,
-                    Icon = ESCENARIO_ICON[x.id];
+                    loading = on && e.escenarioLoading;
                   return (
-                    <button key={x.id} type="button" data-escenario={x.id} title={x.hint} className={chip(on)} aria-pressed={on} aria-busy={loading || undefined} onClick={() => e.setEscenario(x.id)}>
-                      {loading ? (
-                        <Loader2
-                          size={14}
-                          className="animate-spin motion-reduce:animate-none"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Icon size={14} aria-hidden="true" />
-                      )}
+                    <button key={x.id} type="button" data-escenario={x.id} title={x.hint} aria-pressed={on} aria-busy={loading || undefined} onClick={() => e.setEscenario(x.id)}>
+                      <span className="entornos-foto">
+                        <img src={fotoDeEntorno(x.id, 288)} alt="" width={288} height={192} decoding="async" />
+                        {loading && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                      </span>
                       {x.name}
                     </button>
                   );
@@ -234,21 +229,20 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
                 <button
                   type="button"
                   title="Solo el lote, sin paisaje alrededor"
-                  className={chip(!e.landscape)}
                   aria-pressed={!e.landscape}
                   onClick={() => e.setLandscape(false)}
                 >
-                  <Square size={14} aria-hidden="true" />
+                  <span className="entornos-foto"><img src={fotoDeEntorno("liso", 288)} alt="" width={288} height={192} decoding="async" /></span>
                   Terreno liso
                 </button>
               </div>
-              <p className="mt-2 text-xs text-foreground/75">
+              <p className="mt-2 text-xs text-muted-foreground">
                 {e.landscape
                   ? entorno.texto
                   : "Solo el lote, con el suelo que elegiste. Es lo más liviano para celulares y equipos modestos."}
               </p>
               {e.landscape && (
-                <p className="mt-1 text-xs text-foreground/65">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Es un ambiente ilustrativo: no representa tu terreno, un lugar real ni una obra de
                   SCH. El tipo de suelo que elegiste sigue valiendo para el presupuesto.
                 </p>
@@ -262,7 +256,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
                     aria-label="De qué lado queda el mar"
                     className="flex flex-wrap items-center gap-2"
                   >
-                    <span className="text-xs font-medium text-foreground">El mar queda</span>
+                    <span className="text-xs font-semibold text-foreground">El mar queda</span>
                     {GIROS.map((g) => (
                       <button
                         key={g.id}
@@ -313,7 +307,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
                 }
               />
             </div>
-            <p className="text-xs text-foreground/65">
+            <p className="text-xs text-muted-foreground">
               La hora se elige en Día y noche y vale para todos los entornos. En celulares y equipos
               modestos hay menos árboles y el cielo y el mar quedan quietos, para cuidar la batería.
             </p>
@@ -333,7 +327,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
             {selected && (
               <div className="border border-primary/40 p-3">
                 <p className="text-sm font-semibold text-foreground">{treeInfo(selected.kind).name} seleccionado</p>
-                <p className="mt-1 text-xs text-foreground/65">Arrastralo en el visor o movelo de a 1 m con estos botones (según el frente de la casa).</p>
+                <p className="mt-1 text-xs text-muted-foreground">Arrastralo en el visor o movelo de a 1 m con estos botones (según el frente de la casa).</p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button type="button" className={chip(false)} onClick={() => nudge(0, 1)}>Hacia el frente</button>
                   <button type="button" className={chip(false)} onClick={() => nudge(0, -1)}>Hacia el fondo</button>
@@ -346,13 +340,13 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
             <div className="flex flex-wrap items-center gap-2">
               <Switch label="Mostrar vegetación" on={e.showVegetation} onChange={e.setShowVegetation} />
               <button type="button" className={chip(false)} disabled={!e.trees.length} onClick={() => e.removeAll()}>Quitar toda la vegetación</button>
-              <span className="text-xs text-foreground/65">{e.trees.length} {e.trees.length === 1 ? "ejemplar" : "ejemplares"}</span>
+              <span className="text-xs text-muted-foreground">{e.trees.length} {e.trees.length === 1 ? "ejemplar" : "ejemplares"}</span>
             </div>
-            <p className="text-xs text-foreground/65">
+            <p className="text-xs text-muted-foreground">
               Los árboles que quedan justo entre la cámara y la casa se vuelven transparentes para
               no taparla. Al tocar uno para moverlo se ven enteros.
             </p>
-            <p className="text-xs text-foreground/65">
+            <p className="text-xs text-muted-foreground">
               Vegetación ilustrativa para ambientar: no forma parte del presupuesto ni de la obra.
               No se guarda en el enlace para compartir.
             </p>
@@ -379,13 +373,13 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
               <button type="button" className={chip(false)} onClick={() => { e.reset(house); setOpen(null); }}>Restaurar el entorno</button>
             </div>
             <div role="group" aria-label="Calidad de render" className="border-t border-border pt-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-foreground/70">Calidad de render</p>
+              <p className="text-xs font-semibold text-muted-foreground">Calidad de render</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {QUALITY_IDS.map((id) => (
                   <button key={id} type="button" data-quality={id} title={PROFILES[id].hint} className={chip(fx.quality === id)} aria-pressed={fx.quality === id} onClick={() => fx.setQuality(id)}>{PROFILES[id].label}</button>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-foreground/65">{profile.hint}</p>
+              <p className="mt-2 text-xs text-muted-foreground">{profile.hint}</p>
               <div className="mt-3 flex flex-wrap items-start gap-2">
                 <Switch label="Sombras suaves en esquinas" hint="Oclusión ambiental" on={fx.ao} disabled={!profile.ao} onChange={fx.setAo} />
                 <Switch label="Brillo de luces" hint="Se nota en el sol y las ventanas" on={fx.bloom} disabled={!profile.bloom} onChange={fx.setBloom} />
@@ -401,7 +395,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
                     : "Sin efectos de postproducción: render simple."}
               </p>
               {fx.failed && <button type="button" className={`${chip(false)} mt-2`} onClick={() => fx.retry()}>Reintentar los efectos</button>}
-              <p className="mt-2 text-xs text-foreground/65">La captura 4K y el video usan esta misma calidad. En celulares y equipos modestos arranca en Económico para cuidar la batería.</p>
+              <p className="mt-2 text-xs text-muted-foreground">La captura 4K y el video usan esta misma calidad. En celulares y equipos modestos arranca en Económico para cuidar la batería.</p>
             </div>
           </div>
         );
@@ -410,30 +404,26 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
   };
 
   return (
-    <div ref={root} className="border-b border-border py-3" data-testid="entorno-toolbar">
-      <div role="toolbar" aria-label="Herramientas del visor" className="flex gap-1 overflow-x-auto pb-1">
+    <div ref={root} className="taller-entorno" data-testid="entorno-toolbar">
+      <div role="toolbar" aria-label="Herramientas del visor" className="taller-grupos">
         {GROUPS.map(({ id, name, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            data-group={id}
-            aria-expanded={open === id}
-            aria-controls={`${panelId}-${id}`}
-            onClick={() => setOpen(open === id ? null : id)}
-            className={`${chip(open === id)} shrink-0 whitespace-nowrap`}
-          >
-            <Icon size={15} aria-hidden="true" />
+          <button key={id} type="button" data-group={id} aria-expanded={open === id} aria-controls={`${panelId}-${id}`} onClick={() => setOpen(open === id ? null : id)}>
+            <Icon size={17} aria-hidden="true" />
             {name}
           </button>
         ))}
       </div>
       {open && (
-        <div id={`${panelId}-${open}`} role="region" aria-label={GROUPS.find((g) => g.id === open)?.name} className="fade-up mt-2 border border-border bg-background p-4">
+        <div id={`${panelId}-${open}`} role="region" aria-label={GROUPS.find((g) => g.id === open)?.name} className="taller-ajustes fade-up">
+          <button type="button" aria-label="Cerrar" onClick={() => { root.current?.querySelector<HTMLButtonElement>(`[data-group="${open}"]`)?.focus(); setOpen(null); }} className="absolute right-1.5 top-1.5 grid size-11 place-items-center text-muted-foreground hover:text-foreground"><X size={18} aria-hidden="true" /></button>
+          <p className="titulo-4 mb-4 pr-10">{GROUPS.find((g) => g.id === open)?.name}</p>
           {panel(open)}
         </div>
       )}
-      <p role="status" aria-live="polite" data-testid="entorno-notice" className={`mt-2 text-xs text-foreground/80 ${e.notice ? "" : "sr-only"}`}>{e.notice}</p>
-      <p role="status" aria-live="polite" data-testid="render-notice" className={`mt-2 text-xs text-foreground/80 ${fx.notice ? "" : "sr-only"}`}>{fx.notice}</p>
+      <div className="taller-avisos">
+        <p role="status" aria-live="polite" data-testid="entorno-notice">{e.notice && <span key={e.notice}>{e.notice}</span>}</p>
+        <p role="status" aria-live="polite" data-testid="render-notice">{fx.notice && <span key={fx.notice}>{fx.notice}</span>}</p>
+      </div>
     </div>
   );
 }

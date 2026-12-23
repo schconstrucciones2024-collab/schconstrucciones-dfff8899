@@ -1,14 +1,17 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { NIVEL_MAR, RUMBO_MAR, desdeCosta, orilla } from "@/lib/biomas";
+import type { Escenario } from "@/config/escenarios";
+import { RUMBO_MAR, desdeCosta } from "@/lib/costa";
+import type { Bioma, CostaDelBioma } from "@/lib/landscape";
+import { rompienteDe, type Rompiente } from "@/lib/rocas";
 import { useEntorno } from "@/store/useEntorno";
 import { CIELO_GLSL, cieloUniforms } from "../cieloUniforms";
-import { giroRad, useEscenarioVisto } from "./Landscape";
+import { giroRad, useEscenarioVisto, useLandscapeData, useLandscapeLevel } from "./Landscape";
 
 /**
- * Mar de la costa: una lámina que sigue la orilla del terreno, con olas en las normales, el color según la profundidad, el
- * cielo de la hora reflejado y la espuma de las rompientes y de la resaca. Es un `MeshStandardMaterial` (el mismo sol, la
+ * El mar de los entornos de costa: una lámina que sigue la orilla del terreno, con olas en las normales, el color según la
+ * profundidad, el cielo de la hora reflejado y la espuma de las rompientes, de la resaca y, donde hay rocas, la que bulle a su pie. Es un `MeshStandardMaterial` (el mismo sol, la
  * misma niebla y la misma postproducción que el resto) con unas líneas propias en el shader.
  *
  * Se mueve solo si el cielo está animado y el sistema no pide menos movimiento; quieto se ve igual que en una foto.
@@ -22,7 +25,10 @@ const FILAS = [
 const LARGO = 1500;
 
 /** Malla del mar en las coordenadas del paisaje. `mar`: metros desde la orilla, posición a lo largo de ella y profundidad. */
-export function marGeometry(profundidad: (x: number, z: number) => number): THREE.BufferGeometry {
+export function marGeometry(
+  { nivel, orilla }: CostaDelBioma,
+  altura: Bioma["height"],
+): THREE.BufferGeometry {
   const cols: number[] = [];
   for (let t = 0; t < LARGO; t += t < 160 ? 5 : 5 + (t - 160) * 0.11) cols.push(t);
   cols.push(LARGO);
@@ -40,9 +46,9 @@ export function marGeometry(profundidad: (x: number, z: number) => number): THRE
   for (const off of FILAS)
     for (const t of ts) {
       const p = desdeCosta(orilla(t) + off, t);
-      pos.push(p.x, NIVEL_MAR, p.z);
+      pos.push(p.x, nivel, p.z);
       nor.push(0, 1, 0);
-      mar.push(off, t, off > 60 ? 6 : NIVEL_MAR - profundidad(p.x, p.z));
+      mar.push(off, t, off > 60 ? 6 : nivel - altura(p.x, p.z));
     }
   const n = ts.length;
   // El sentido de los triángulos mira hacia arriba: `s` crece mar adentro y `t`, a lo largo de la orilla.
@@ -70,6 +76,11 @@ varying vec3 vMarMundo;
 uniform float uTiempo;
 uniform vec3 uSomera;
 uniform vec3 uHonda;
+uniform float uOlas;
+#ifdef CON_ROCAS
+uniform sampler2D uRompiente;
+uniform vec3 uRompienteEn;
+#endif
 uniform vec3 zenith;
 uniform vec3 horizon;
 uniform vec3 sunDir;
@@ -115,7 +126,7 @@ float rompe = 0.0;
 {
   float viaje = ( mar_off + uTiempo * 1.7 ) / 15.0 + 0.9 * marRuido( vec2( mar_t * 0.016, 1.7 ) );
   float cresta = floor( viaje ), w = viaje - cresta;
-  float tramo = smoothstep( 0.44, 0.62, marFbm( vec2( mar_t * 0.035 + cresta * 5.3, cresta * 3.1 ) ) );
+  float tramo = smoothstep( 0.5 - 0.06 * uOlas, 0.68 - 0.06 * uOlas, marFbm( vec2( mar_t * 0.035 + cresta * 5.3, cresta * 3.1 ) ) );
   float zona = smoothstep( 3.0, 8.0, mar_off ) * ( 1.0 - smoothstep( 34.0, 58.0, mar_off ) );
   float burbujas = marFbm( vec2( mar_t * 0.7, mar_off * 0.9 + uTiempo * 0.7 ) );
   rompe = zona * tramo * ( smoothstep( 0.0, 0.05, w ) * ( 1.0 - smoothstep( 0.05, 0.55, w ) ) ) * smoothstep( 0.2, 0.62, burbujas + 0.42 * ( 1.0 - w ) );
@@ -123,7 +134,21 @@ float rompe = 0.0;
 float orla = marFbm( vec2( mar_t * 1.1, mar_off * 1.3 - uTiempo * 0.25 ) );
 float resaca = ( 1.0 - smoothstep( 0.0, 1.7, desde ) ) * smoothstep( 0.2, 0.55, orla + 0.35 * ( 1.0 - smoothstep( 0.0, 0.5, desde ) ) );
 float encaje = ( 1.0 - smoothstep( 1.5, 9.0, desde ) ) * smoothstep( 0.6, 0.72, orla ) * 0.55;
-float espuma = clamp( max( rompe, max( resaca, encaje ) ), 0.0, 1.0 );
+float contraRocas = 0.0;
+#ifdef CON_ROCAS
+{
+  // alrededor de cada roca: la espuma que bulle contra la piedra, que crece con cada golpe de mar, y las hilachas que quedan flotando
+  vec2 r = texture2D( uRompiente, ( vMarLocal.xz - uRompienteEn.xy ) / uRompienteEn.z ).rg;
+  float golpe = 0.5 + 0.5 * sin( uTiempo * 0.75 + 6.0 * marRuido( vMarLocal.xz * 0.05 ) );
+  float grano = marFbm( vMarLocal.xz * 0.9 + vec2( 0.0, uTiempo * 0.35 ) );
+  float hilachas = marFbm( vMarLocal.xz * vec2( 0.34, 0.42 ) + vec2( uTiempo * 0.06, 3.0 ) );
+  contraRocas = max(
+    smoothstep( 0.42, 0.78, r.x * ( 0.75 + 0.55 * golpe ) + 0.55 * ( grano - 0.5 ) ),
+    0.7 * smoothstep( 0.5, 0.66, hilachas * ( 0.55 + 0.7 * r.y ) ) * smoothstep( 0.05, 0.4, r.y ) * smoothstep( 0.3, 0.6, grano + 0.12 )
+  );
+}
+#endif
+float espuma = clamp( max( max( rompe, contraRocas ), max( resaca, encaje ) ), 0.0, 1.0 );
 diffuseColor.rgb = mix( aguaCol, vec3( 0.86, 0.89, 0.9 ), espuma );
 diffuseColor.a = smoothstep( 0.0, 0.35, desde ) * mix( 0.3 + 0.7 * ( 1.0 - exp( - max( vMar.z, 0.0 ) * 1.7 ) ), 0.96, espuma );
 if ( diffuseColor.a < 0.004 ) discard;`;
@@ -141,7 +166,7 @@ const NORMAL = /* glsl */ `
     + marOla( q, normalize( - mar - 1.7 * lado ), 1.25, 0.009, 1.0, 0.7 )
     + marOla( q, normalize( mar * 0.4 + lado ), 0.62, 0.0036, 0.8, 5.2 );
   // en la orilla el agua queda casi lisa
-  pend *= smoothstep( -1.0, 14.0, vMar.x ) * ( 1.0 - 0.7 * espuma );
+  pend *= uOlas * smoothstep( -1.0, 14.0, vMar.x ) * ( 1.0 - 0.7 * espuma );
   vec3 olaMundo = normalize( ( vec4( - pend.x, 1.0, - pend.y, 0.0 ) * marGiroInv ).xyz );
   normal = normalize( ( viewMatrix * vec4( olaMundo, 0.0 ) ).xyz );
 }`;
@@ -161,7 +186,20 @@ const REFLEJO = /* glsl */ `
   diffuseColor.rgb *= 1.0 - fresnel;
 }`;
 
-function createMar(): THREE.MeshStandardMaterial {
+function texturaDeRompiente({ n, data }: Rompiente): THREE.DataTexture {
+  const t = new THREE.DataTexture(data, n, n, THREE.RGFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  // el borde de la grilla queda lejos de las rocas: vale cero, y de ahí para afuera también
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+
+function createMar(
+  colores: NonNullable<Escenario["mar"]>,
+  rompiente: Rompiente | null,
+): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     color: "#ffffff",
     roughness: 0.2,
@@ -171,14 +209,22 @@ function createMar(): THREE.MeshStandardMaterial {
   });
   const uniforms = {
     uTiempo: { value: 12 },
-    uSomera: { value: new THREE.Color("#6f9486") },
-    uHonda: { value: new THREE.Color("#1d4a5a") },
+    uSomera: { value: new THREE.Color(colores.somera) },
+    uHonda: { value: new THREE.Color(colores.honda) },
+    uOlas: { value: colores.olas },
+    ...(rompiente
+      ? {
+          uRompiente: { value: texturaDeRompiente(rompiente) },
+          uRompienteEn: { value: new THREE.Vector3(rompiente.x, rompiente.z, rompiente.lado) },
+        }
+      : {}),
     uMarGiro: { value: new THREE.Matrix4() },
     zenith: cieloUniforms.zenith,
     horizon: cieloUniforms.horizon,
     sunDir: cieloUniforms.sunDir,
     day: cieloUniforms.day,
   };
+  if (rompiente) material.defines = { ...material.defines, CON_ROCAS: "" };
   material.userData.uniforms = uniforms;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -210,7 +256,7 @@ function createMar(): THREE.MeshStandardMaterial {
           ),
         );
   };
-  material.customProgramCacheKey = () => "mar";
+  material.customProgramCacheKey = () => (rompiente ? "mar con rocas" : "mar");
   return material;
 }
 
@@ -219,13 +265,50 @@ const CUADROS = 24;
 const SIN_OCLUSION = { noAO: true };
 
 export function Mar({ animado }: { animado: boolean }) {
-  const { bioma, giro } = useEscenarioVisto();
+  const { escenario, bioma, giro } = useEscenarioVisto();
+  return escenario.mar && bioma.mar ? (
+    <Lamina
+      key={bioma.id}
+      animado={animado}
+      colores={escenario.mar}
+      costa={bioma.mar}
+      bioma={bioma}
+      giro={giro}
+    />
+  ) : null;
+}
+
+function Lamina({
+  animado,
+  colores,
+  costa,
+  bioma,
+  giro,
+}: {
+  animado: boolean;
+  colores: NonNullable<Escenario["mar"]>;
+  costa: CostaDelBioma;
+  bioma: Bioma;
+  giro: ReturnType<typeof useEscenarioVisto>["giro"];
+}) {
+  const data = useLandscapeData(bioma, useLandscapeLevel());
   const animateSky = useEntorno((s) => s.animateSky);
   const invalidate = useThree((s) => s.invalidate);
-  const geometry = useMemo(() => marGeometry(bioma.height), [bioma]);
-  const material = useMemo(() => createMar(), []);
+  const geometry = useMemo(() => marGeometry(costa, bioma.height), [costa, bioma]);
+  const material = useMemo(
+    () => createMar(colores, data ? rompienteDe(data.rocas, bioma) : null),
+    [colores, data, bioma],
+  );
   useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
+  useEffect(
+    () => () => {
+      (
+        material.userData.uniforms as { uRompiente?: { value: THREE.Texture } }
+      ).uRompiente?.value.dispose();
+      material.dispose();
+    },
+    [material],
+  );
   const uniforms = material.userData.uniforms as {
     uTiempo: { value: number };
     uMarGiro: { value: THREE.Matrix4 };

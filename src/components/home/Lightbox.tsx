@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from "react";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { X } from "lucide-react";
+import { Barras } from "@/components/sitio/Barras";
 import type { Project } from "@/data/projects";
 import { responsive, thumbnail } from "@/lib/img";
+import { epocaDe } from "@/lib/obra";
 
 /**
  * Visor de galería. Se monta solo mientras está abierto.
  * Teclado: Esc cierra, ← → cambian de imagen, Tab queda dentro del visor y al cerrar el foco vuelve a la obra.
  * Táctil: deslizar a los costados cambia de imagen.
  */
-export function Lightbox({ project, onClose }: { project: Project; onClose: () => void }) {
-  const [index, setIndex] = useState(0);
+export function Lightbox({ project, inicial = 0, onClose }: { project: Project; inicial?: number; onClose: () => void }) {
+  const [index, setIndex] = useState(inicial);
   const dialogRef = useRef<HTMLDivElement>(null);
   const touchStart = useRef<number | null>(null);
   const total = project.images.length;
@@ -55,7 +57,8 @@ export function Lightbox({ project, onClose }: { project: Project; onClose: () =
   };
 
   const image = responsive(project.images[index]);
-  const arrow = "absolute top-1/2 z-10 inline-flex size-12 -translate-y-1/2 items-center justify-center border border-foreground/25 bg-background/70 text-foreground backdrop-blur-sm transition-colors hover:border-primary hover:text-primary";
+  const cuando = epocaDe(project);
+  const arrow = "absolute top-1/2 z-10 inline-flex size-12 -translate-y-1/2 items-center justify-center bg-card text-foreground transition-colors hover:bg-primary hover:text-primary-foreground";
 
   return (
     <div
@@ -63,18 +66,19 @@ export function Lightbox({ project, onClose }: { project: Project; onClose: () =
       role="dialog"
       aria-modal="true"
       aria-labelledby="galeria-titulo"
-      className="lightbox-in fixed inset-0 z-[100] flex flex-col bg-background/95 backdrop-blur-md"
+      data-tema="noche"
+      className="lightbox-in fixed inset-0 z-[100] flex flex-col"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
-      <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-8">
+      <div className="flex items-center justify-between gap-4 px-[var(--margen)] py-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-primary">{project.preSCH ? "Antes de SCH · Familia Sánchez" : project.year}</p>
-          <p id="galeria-titulo" className="truncate font-display text-lg font-medium sm:text-xl">{project.name}</p>
+          <p id="galeria-titulo" className="titulo-4 truncate">{project.name}</p>
+          {cuando && <p className="rotulo mt-1 text-muted-foreground">{cuando}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <p className="text-xs font-semibold tabular-nums text-foreground/70" aria-live="polite">{index + 1} / {total}</p>
-          <button type="button" data-autofocus onClick={onClose} aria-label="Cerrar galería" className="inline-flex size-12 items-center justify-center border border-foreground/25 text-foreground transition-colors hover:border-primary hover:text-primary">
-            <X aria-hidden="true" className="size-5" />
+          <p className="cifras text-muted-foreground" aria-live="polite">{index + 1} de {total}</p>
+          <button type="button" data-autofocus onClick={onClose} aria-label="Cerrar galería" className="-mr-3 inline-flex size-12 items-center justify-center transition-colors hover:text-primary">
+            <X aria-hidden="true" className="size-7" />
           </button>
         </div>
       </div>
@@ -91,8 +95,8 @@ export function Lightbox({ project, onClose }: { project: Project; onClose: () =
         />
         {total > 1 && (
           <>
-            <button type="button" onClick={() => go(-1)} aria-label="Imagen anterior" className={`${arrow} left-2 sm:left-6`}><ArrowLeft aria-hidden="true" className="size-5" /></button>
-            <button type="button" onClick={() => go(1)} aria-label="Imagen siguiente" className={`${arrow} right-2 sm:right-6`}><ArrowRight aria-hidden="true" className="size-5" /></button>
+            <button type="button" onClick={() => go(-1)} aria-label="Imagen anterior" className={`${arrow} left-2 sm:left-6`}><Barras hacia="izquierda" className="text-lg" /></button>
+            <button type="button" onClick={() => go(1)} aria-label="Imagen siguiente" className={`${arrow} right-2 sm:right-6`}><Barras className="text-lg" /></button>
           </>
         )}
       </div>
@@ -106,7 +110,7 @@ export function Lightbox({ project, onClose }: { project: Project; onClose: () =
               onClick={() => setIndex(i)}
               aria-label={`Ver imagen ${i + 1} de ${total}`}
               aria-current={i === index ? "true" : undefined}
-              className={`h-16 w-12 overflow-hidden border transition-opacity ${i === index ? "border-primary opacity-100" : "border-foreground/20 opacity-55 hover:opacity-100"}`}
+              className={`h-16 w-12 overflow-hidden border-b-4 transition-opacity ${i === index ? "border-primary opacity-100" : "border-transparent opacity-55 hover:opacity-100"}`}
             >
               <img src={thumbnail(url)} alt="" width={48} height={64} loading="lazy" decoding="async" className="size-full object-cover" />
             </button>

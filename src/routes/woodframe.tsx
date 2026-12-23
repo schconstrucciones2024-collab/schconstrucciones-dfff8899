@@ -1,8 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { List, Section, ServicePage, WhatsAppButton } from "@/components/servicios/ServicePage";
-import { LogisticsTable } from "@/components/servicios/LogisticsTable";
+import { PieDeObra } from "@/components/servicios/PieDeObra";
+import { Alcance, Distancia, Franja, ObrasReales, Opciones, PagoPorAvance, Plazos } from "@/components/servicios/Secciones";
+import { ServicePage } from "@/components/servicios/ServicePage";
+import { BotonPagina } from "@/components/sitio/Boton";
+import { fotoDeObra } from "@/data/projectStories";
 import { SERVICE_EXCLUDED, serviceHead, woodframeCategories, type ServiceFaq } from "@/data/servicios";
 import { EXTERIOR_REVESTIMIENTO, formatUSD, type Category } from "@/lib/cotizador";
+import { whatsappUrl } from "@/lib/contactInquiry";
+import { capital } from "@/lib/texto";
 
 const [rustica, moderna, allwood] = woodframeCategories as [Category, Category, Category];
 const faqs: ServiceFaq[] = [
@@ -20,33 +25,62 @@ export const Route = createFileRoute("/woodframe")({
   component: WoodframePage,
 });
 
+const [{ price: desde }] = [...woodframeCategories].sort((a, b) => a.price - b.price) as [Category];
+const whatsapp = whatsappUrl("Hola SCH, quiero consultar por una cabaña woodframe.");
+
 function WoodframePage() {
   return (
-    <ServicePage eyebrow="Woodframe" title="Cabañas de madera woodframe llave en mano en Uruguay" faqs={faqs}
-      intro="En SCH Construcciones construimos cabañas woodframe llave en mano con madera 100% curada y tratada, desde USD 850 por m². Estamos en Av. Central, Punta del Diablo (Rocha) desde 2015 y construimos en todo Uruguay con más de 40 años de trayectoria. Una cabaña de 48 a 60 m² se entrega en 3 a 5 meses.">
-      <Section title="Tres opciones por m²">
-        <div className="grid gap-4 md:grid-cols-3">
-          {woodframeCategories.map((c) => <div key={c.id} className="rounded-sm border border-border p-5"><h3 className="font-display text-xl font-semibold">{c.name}</h3><p className="mt-2 text-2xl font-semibold text-primary">{formatUSD(c.price)}/m²</p><p className="mt-3 text-sm">{c.description}</p><p className="mt-3 text-xs font-semibold uppercase text-primary">Revestimientos interiores</p><p className="mt-1 text-sm">{c.interior}</p></div>)}
+    <ServicePage
+      ruta="/woodframe"
+      title="Cabañas de madera woodframe llave en mano en Uruguay"
+      lineas={["Cabañas woodframe", "llave en mano"]}
+      alto={7}
+      celular={{ lineas: ["Cabañas", "woodframe", "llave en mano"], alto: 15 }}
+      desde={desde}
+      sistema="woodframe"
+      whatsapp={whatsapp}
+      faqs={faqs}
+      intro="En SCH Construcciones construimos cabañas woodframe llave en mano con madera 100% curada y tratada, desde USD 850 por m². Estamos en Av. Central, Punta del Diablo (Rocha) desde 2015 y construimos en todo Uruguay con más de 40 años de trayectoria. Una cabaña de 48 a 60 m² se entrega en 3 a 5 meses."
+      foto={{ ...fotoDeObra("proyecto-2021"), pie: <PieDeObra slug="proyecto-2021" /> }}
+      cierre={{
+        titulo: "Presupuesto a medida gratis",
+        lineas: ["Presupuesto", "a medida gratis"],
+        alto: 8,
+        celular: { lineas: ["Presupuesto", "a medida", "gratis"], alto: 13 },
+        texto: "Pasanos los m² que querés construir y te enviamos el presupuesto sin costo.",
+      }}
+    >
+      <Opciones
+        titulo="Tres opciones por m²"
+        bajada="Las tres incluyen lo mismo. Lo que cambia son los revestimientos de adentro y el precio."
+        sistema="woodframe"
+        nota={EXTERIOR_REVESTIMIENTO}
+        opciones={woodframeCategories.map((c) => ({
+          id: c.id,
+          nombre: capital(c.name),
+          precio: c.price,
+          descripcion: c.description,
+          detalle: <><b className="block font-semibold text-foreground">Revestimientos interiores</b>{c.interior}</>,
+          foto: { src: `/images/disenador/interior-${c.id}.webp`, ancho: 720, alto: 600, alt: `Interior ilustrativo con terminación ${capital(c.name)}` },
+        }))}
+      />
+      <Franja id="por-dentro" src="/images/servicios/woodframe.webp" alt="Interior de una cabaña con el entramado de madera a la vista: tirantes en el techo, montantes con aislación en una pared y piso de placas" titulo="Así es antes de cerrar las paredes">
+        <p className="bajada">Montantes y soleras de madera sostienen la pared, la lana de vidrio rellena los huecos entre ellos y los revestimientos que elijas cierran todo.</p>
+        <div className="mt-8 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
+          <BotonPagina to="/" hash="sistemas">Ver la pared capa por capa</BotonPagina>
+          <BotonPagina aspecto="linea" to="/disenar">Diseñar mi casa en 3D</BotonPagina>
         </div>
-        <p>{EXTERIOR_REVESTIMIENTO}</p>
-      </Section>
-      <Section title="Qué incluye">
-        <List checked items={["Madera 100% curada y tratada", "Eléctrica interior completa con firma de UTE", "Sanitaria completa hasta la primera cámara", "Mesada de cocina y mesada de baño"]} />
-      </Section>
-      <Section title="Qué no incluye"><List checked={false} items={SERVICE_EXCLUDED} /></Section>
-      <Section title="Plazos orientativos llave en mano">
-        <ul className="list-disc space-y-2 pl-5"><li>48 a 60 m²: entre 3 y 5 meses.</li><li>80 a 100 m²: entre 4 y 8 meses.</li></ul>
-        <p>El woodframe reduce entre 30% y 50% el tiempo de obra.</p>
-      </Section>
-      <Section title="Pago por avance de obra"><p>No cobramos por adelantado: cobramos lo ejecutado.</p></Section>
-      <Section title="Obras fuera de Punta del Diablo">
-        <p>Se suma un costo logístico extra sobre el total de la obra:</p>
-        <LogisticsTable />
-      </Section>
-      <Section title="Presupuesto a medida gratis">
-        <p>Pasanos los m² que querés construir y te enviamos el presupuesto sin costo.</p>
-        <WhatsAppButton label="Pedir presupuesto por WhatsApp" />
-      </Section>
+      </Franja>
+      <Alcance
+        incluye={["Madera 100% curada y tratada", "Eléctrica interior completa con firma de UTE", "Sanitaria completa hasta la primera cámara", "Mesada de cocina y mesada de baño"]}
+        noIncluye={SERVICE_EXCLUDED}
+      />
+      <Plazos sistema="woodframe" titulo="Plazos orientativos llave en mano">
+        <p className="bajada">El woodframe reduce entre 30% y 50% el tiempo de obra.</p>
+      </Plazos>
+      <PagoPorAvance />
+      <Distancia sistema="woodframe" />
+      <ObrasReales titulo="Cabañas woodframe que hicimos" bajada="Obras reales de SCH en Punta del Diablo. Entrá a cada una para ver sus medidas y su ficha." slugs={["lo-de-cata", "proyecto-2021", "laslu", "mi-sueno"]} />
     </ServicePage>
   );
 }

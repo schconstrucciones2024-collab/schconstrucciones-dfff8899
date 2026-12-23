@@ -5,6 +5,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescripti
 import { bounds, detectRooms, stairGeometry, distance, exteriorSegments, magnet, polygonArea, presetPolygon, validateContour, type Footprint, type Point } from '@/config/geometry';
 import { endpointAtLength, followContour, moveCorner, pencilPoint, resizeExterior } from '@/config/wallEditing';
 import { designWalls, roomName, suggestedLayout, useConfigurator } from '@/store/useConfigurator';
+import { num } from "@/lib/texto";
 
 type Mode = 'edit' | 'draw' | 'erase' | 'pan';
 type Gesture = { pointer: number; start: Point; corner: number | undefined; pan: Point | undefined; moved: boolean; stair?: { id: string; x: number; z: number } };
@@ -121,14 +122,14 @@ export default function PlanEditor({ resetKey }: { resetKey: number }) {
           <defs><pattern id={`metric-grid-${resetKey}`} width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" className="plan-grid" fill="none" strokeWidth="0.012" /></pattern></defs>
           <rect x={cx - size / 2} y={cz - size / 2} width={size} height={size} fill={`url(#metric-grid-${resetKey})`} />
           <polygon points={contour.map(p => `${p.x},${p.z}`).join(' ')} className="plan-floor" />
-          {rooms.map((r, i) => <g key={r.id} className="plan-label" pointerEvents="none"><title>{roomName(c, s.activeFloor, r, i)} · {r.area.toFixed(2)} m²</title></g>)}
+          {rooms.map((r, i) => <g key={r.id} className="plan-label" pointerEvents="none"><title>{roomName(c, s.activeFloor, r, i)} · {num(r.area)} m²</title></g>)}
           {[...exteriorSegments(contour), ...(c.walls[s.activeFloor] ?? [])].map((w, i) => {
             const active = selected?.id === w.id, outer = w.id.startsWith('edge-');
             return <g key={w.id} className={active ? 'plan-wall-selected' : 'plan-wall'}>
               <line x1={w.a.x} y1={w.a.z} x2={w.b.x} y2={w.b.z} strokeWidth={active ? 0.14 : 0.09} />
               <line data-wall={w.id} x1={w.a.x} y1={w.a.z} x2={w.b.x} y2={w.b.z} stroke="transparent" strokeWidth={size * 0.07}
                 onPointerDown={e => { if (mode === 'draw' || mode === 'pan') return; choose(w.id); if (mode === 'erase') { if (outer) s.setContour(c.contour.filter((_, n) => n !== (i + 1) % c.contour.length)); else s.deleteObject(w.id); } }} />
-              <text x={(w.a.x + w.b.x) / 2} y={(w.a.z + w.b.z) / 2 - size * 0.025} textAnchor="middle" fontSize={size * 0.025} pointerEvents="none" className="plan-dimension">{distance(w.a, w.b).toFixed(2)} m</text>
+              <text x={(w.a.x + w.b.x) / 2} y={(w.a.z + w.b.z) / 2 - size * 0.025} textAnchor="middle" fontSize={size * 0.025} pointerEvents="none" className="plan-dimension">{num(distance(w.a, w.b))} m</text>
             </g>;
           })}
           {c.stairs.filter(v => !v.exterior && v.floor === s.activeFloor - 1).map(v => <polygon key={`hole-${v.id}`} points={stairGeometry(v, 2.85).hole.map(p => `${p.x},${p.z}`).join(' ')} className="plan-stair-hole" fill="none" strokeWidth="0.05" strokeDasharray="0.12 0.08" pointerEvents="none" />)}
@@ -142,9 +143,9 @@ export default function PlanEditor({ resetKey }: { resetKey: number }) {
             </g>;
           })}
           {exterior && mode === 'edit' && contour.map((p, i) => <circle key={i} data-corner={i} cx={p.x} cy={p.z} r={size * 0.026} className="plan-corner" />)}
-          {drawCandidate.length > 0 && <g className="plan-draft" pointerEvents="none"><polyline points={drawCandidate.map(p => `${p.x},${p.z}`).join(' ')} fill="none" strokeWidth="0.08" strokeDasharray="0.15 0.08" />{draft.map((p, i) => <circle key={i} cx={p.x} cy={p.z} r={size * 0.016} />)}{drawCandidate.length > 1 && (() => { const a = drawCandidate.at(-2), v = drawCandidate.at(-1); if (!a || !v) return null; return <text x={(a.x + v.x) / 2} y={(a.z + v.z) / 2 - size * 0.04} textAnchor="middle" fontSize={size * 0.03}>{distance(a, v).toFixed(2)} m</text>; })()}</g>}
+          {drawCandidate.length > 0 && <g className="plan-draft" pointerEvents="none"><polyline points={drawCandidate.map(p => `${p.x},${p.z}`).join(' ')} fill="none" strokeWidth="0.08" strokeDasharray="0.15 0.08" />{draft.map((p, i) => <circle key={i} cx={p.x} cy={p.z} r={size * 0.016} />)}{drawCandidate.length > 1 && (() => { const a = drawCandidate.at(-2), v = drawCandidate.at(-1); if (!a || !v) return null; return <text x={(a.x + v.x) / 2} y={(a.z + v.z) / 2 - size * 0.04} textAnchor="middle" fontSize={size * 0.03}>{num(distance(a, v))} m</text>; })()}</g>}
         </svg>
-        <div className="pointer-events-none absolute bottom-2 left-3 text-xs text-foreground/70">1 cuadrícula = 1 m · {polygonArea(c.contour).toFixed(2)} m²</div>
+        <div className="pointer-events-none absolute bottom-2 left-3 text-xs text-muted-foreground">Cada cuadro mide 1 m. Superficie: {num(polygonArea(c.contour))} m²</div>
         <div className="absolute right-2 top-2 flex flex-col gap-1">
           <Button size="icon" variant="secondary" className="h-11 w-11" aria-label="Acercar plano" title="Acercar plano" onClick={() => setZoom(Math.min(3, zoom * 1.2))}><Plus size={16} /></Button>
           <Button size="icon" variant="secondary" className="h-11 w-11" aria-label="Alejar plano" title="Alejar plano" onClick={() => setZoom(Math.max(0.5, zoom / 1.2))}>−</Button>
@@ -157,12 +158,12 @@ export default function PlanEditor({ resetKey }: { resetKey: number }) {
       </div>
       <div className="border-t border-border px-3 py-2">
         {mode === 'draw' ? <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-foreground/70">{exterior ? `${draft.length} esquinas` : draft.length ? 'Inicio marcado' : 'Pared interior'}</span>
+          <span className="text-xs text-muted-foreground">{exterior ? `${draft.length} esquinas` : draft.length ? 'Inicio marcado' : 'Pared interior'}</span>
           {exterior && <Button className="min-h-11 gap-1 text-xs" disabled={draft.length < 3} onClick={finishShape}><Check size={16} />Cerrar forma</Button>}
           <Button variant="outline" size="icon" className="h-11 w-11" disabled={!draft.length} aria-label="Deshacer trazo" title="Deshacer trazo" onClick={() => setDraft(draft.slice(0, -1))}><Undo2 size={16} /></Button>
           <Button variant="outline" size="icon" className="h-11 w-11" aria-label="Cancelar dibujo" title="Cancelar dibujo" onClick={() => changeMode('edit')}><X size={16} /></Button>
         </div> : <>
-          <label className="flex items-center gap-2 text-xs">Pared<select className="config-input min-w-0 flex-1" aria-label="Elegir pared" value={selected?.id ?? ''} onChange={e => choose(e.target.value)}><option value="">Elegir pared</option>{walls.map((w, i) => <option key={w.id} value={w.id}>{w.id.startsWith('edge-') ? `Exterior ${i + 1}` : `Interior ${i - c.contour.length + 1}`} · {distance(w.a, w.b).toFixed(2)} m</option>)}</select></label>
+          <label className="flex items-center gap-2 text-xs">Pared<select className="config-input min-w-0 flex-1" aria-label="Elegir pared" value={selected?.id ?? ''} onChange={e => choose(e.target.value)}><option value="">Elegir pared</option>{walls.map((w, i) => <option key={w.id} value={w.id}>{w.id.startsWith('edge-') ? `Exterior ${i + 1}` : `Interior ${i - c.contour.length + 1}`} · {num(distance(w.a, w.b))} m</option>)}</select></label>
           {selected && <div className="mt-2 flex flex-wrap items-end gap-2"><label className="min-w-0 flex-1 text-xs">Largo (m)<input className="config-input mt-1" type="number" inputMode="decimal" min={index >= 0 ? 1.5 : 0.2} step="0.01" value={length} onChange={e => setLength(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveLength(); }} /></label><Button className="h-11 gap-1 px-3 text-xs" onClick={saveLength}><Check size={16} />Aplicar</Button><Button variant="outline" size="icon" className="h-11 w-11" aria-label="Quitar pared seleccionada" title="Quitar pared seleccionada" onClick={erase}><Trash2 size={16} /></Button>{index >= 0 && <Button variant="outline" size="icon" className="h-11 w-11" aria-label="Agregar esquina en pared" title="Agregar esquina en pared" onClick={() => { const next = [...c.contour]; next.splice(index + 1, 0, { x: (selected.a.x + selected.b.x) / 2, z: (selected.a.z + selected.b.z) / 2 }); s.setContour(next); }}><Plus size={16} /></Button>}</div>}
           {exterior && !selected && <label className="mt-2 flex items-center gap-2 text-xs">Forma<select className="config-input min-w-0 flex-1" aria-label="Forma inicial" value="" onChange={e => { if (e.target.value) setConfirm(presetPolygon(e.target.value as Footprint, c.m2 / c.floors)); }}><option value="">Elegir forma inicial</option>{(['rectangular', 'L', 'U', 'T', 'escalonada'] as Footprint[]).map(v => <option key={v} value={v}>{v === 'rectangular' ? 'Rectangular' : v === 'escalonada' ? 'Escalonada' : `En ${v}`}</option>)}</select></label>}
         </>}

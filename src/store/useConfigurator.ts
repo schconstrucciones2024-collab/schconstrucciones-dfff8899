@@ -508,7 +508,9 @@ function buildClassicProposal(current: HouseConfig, proposal: LayoutProposal): H
     if (r.kind === "bed") c.fixtures.push({ id: `fixture-proposal-bed-${i}`, kind: "cama", floor: 0, ...p(r.x + r.w / 2, r.z + 1.15), rotation: 0 });
     else {
       c.fixtures.push({ id: `fixture-proposal-wc-${i}`, kind: "wc", floor: 0, ...p(r.x + 0.5, r.z + 0.5), rotation: 0 }, { id: `fixture-proposal-shower-${i}`, kind: "ducha", floor: 0, ...p(r.x + r.w - 0.6, r.z + 0.6), rotation: 0 });
-      c.counters.push({ id: `counter-proposal-bath-${i}`, kind: "bano", material: "pino", floor: 0, ...p(r.x + 0.35, r.z + r.d - 0.75), rotation: Math.PI / 2, length: 0.9, depth: 0.5, height: 0.85, shape: "lineal" });
+      // La mesada va contra la pared de la izquierda; si ahí está la puerta, contra la del fondo, para no taparla.
+      const enElFondo = r.door?.x === r.x;
+      c.counters.push({ id: `counter-proposal-bath-${i}`, kind: "bano", material: "pino", floor: 0, ...(enElFondo ? p(r.x + r.w / 2, r.z + r.d - 0.35) : p(r.x + 0.35, r.z + r.d - 0.75)), rotation: enElFondo ? Math.PI : Math.PI / 2, length: 0.9, depth: 0.5, height: 0.85, shape: "lineal" });
     }
   }
   c.counters.push({ id: "counter-proposal-kitchen", kind: "cocina", material: "pino", floor: 0, ...p(width - 0.4, depth - 1.6), rotation: Math.PI / 2, length: 2.4, depth: 0.6, height: 0.9, shape: "lineal" });

@@ -6,6 +6,8 @@ finas que nacen juntas, se arquean y se afinan hacia la punta.
   0  pasto de médano, verde grisáceo      1  pasto de médano, seco
   2  pasto de campo con espigas, verde    3  pasto de campo con espigas, seco
 
+Aparte, `cortadera.webp`: una mata de cortadera (hojas largas y arqueadas, penachos claros peinados por el viento).
+
 Uso:  python3 -I tools/paisaje/pastos_finos.py public/paisaje
 """
 import math
@@ -79,7 +81,60 @@ def mata(azar: random.Random, o: dict) -> Image.Image:
     return im.resize((CELDA, CELDA), Image.BOX)
 
 
-MEDANO = dict(hojas=230, ancho=0.05, alto=(0.42, 0.93), arco=0.34, doblado=0.55, grosor=(0.0026, 0.0048), secas=0.24, espigas=0.05,
+def cortadera(azar: random.Random) -> Image.Image:
+    """Hojas largas que se abren en arco y, por encima, los penachos: varas finas con miles de pelos claros."""
+    n = CELDA * ESCALA
+    im = Image.new("RGBA", (n, n), (150, 150, 100, 0))
+    d = ImageDraw.Draw(im)
+    pie = n * 0.985
+    acotar = lambda v: max(n * 0.02, min(n * 0.98, v))
+
+    def hoja(k, total):
+        x0 = n / 2 + azar.gauss(0, 0.045) * n
+        abre = azar.uniform(-1, 1)
+        alto = n * azar.uniform(0.3, 0.56) * (1 - 0.25 * abs(abre))
+        lejos = n * 0.46 * abre * azar.uniform(0.6, 1.05)
+        cae = azar.uniform(0.25, 0.8) * abs(abre)
+        seca = azar.random() < 0.28
+        raiz, punta = ((132, 112, 66), (198, 178, 124)) if seca else ((74, 84, 44), (138, 152, 96))
+        luz = (0.62 + 0.46 * k / total) * azar.uniform(0.88, 1.12)
+        pts = [(acotar(x0 + lejos * (i / 16) ** 1.35), pie - alto * (math.sin(math.pi * min(1, i / 16 * (0.52 + 0.4 * cae))) / math.sin(math.pi * min(0.5, 0.52 + 0.4 * cae)))) for i in range(17)]
+        for i in range(16):
+            t = i / 16
+            w = n * 0.0034 * (1 - t**2) + ESCALA * 0.35
+            c = mezcla(raiz, punta, min(1, t * 1.3))
+            d.line([pts[i], pts[i + 1]], fill=(*[min(255, round(v * luz)) for v in c], 255), width=max(1, round(w * 2)))
+
+    def penacho(k, total):
+        x0 = n / 2 + azar.gauss(0, 0.03) * n
+        ladeo = azar.gauss(0.03, 0.12)
+        alto = n * azar.uniform(0.66, 0.96)
+        largo = n * azar.uniform(0.2, 0.27)
+        eje = lambda t: (acotar(x0 + ladeo * n * t**1.6), pie - alto * t)
+        for i in range(20):
+            d.line([eje(i / 20 * 0.86), eje((i + 1) / 20 * 0.86)], fill=(168, 152, 104, 255), width=round(ESCALA * 1.5))
+        t0 = 1 - largo / alto
+        luz = azar.uniform(0.9, 1.06)
+        for i in range(1500):
+            q = azar.random()
+            x, y = eje(t0 + (1 - t0) * q)
+            # más ancho al medio, en punta arriba, y todo volcado hacia el lado del viento
+            ancho = n * 0.03 * math.sin(math.pi * (0.12 + 0.88 * q) ** 0.8) ** 0.8
+            a = azar.gauss(0, 0.5)
+            px, py = x + a * ancho + n * 0.006, y - n * azar.uniform(0.004, 0.03) + abs(a) * n * 0.006
+            tono = luz * (0.86 + 0.16 * (a > 0) + azar.uniform(-0.05, 0.05))
+            d.line([(x + a * ancho * 0.25, y), (px, py)], fill=(*[min(255, round(v * tono)) for v in (238, 228, 204)], 255), width=round(ESCALA * 0.75))
+
+    for k in range(90):
+        hoja(k, 230)
+    for k in range(11):
+        penacho(k, 11)
+    for k in range(90, 230):
+        hoja(k, 230)
+    return im.resize((CELDA, CELDA), Image.BOX)
+
+
+MEDANO = dict(hojas=120, ancho=0.06, alto=(0.26, 0.95), arco=0.36, doblado=0.6, grosor=(0.0024, 0.0044), secas=0.3, espigas=0.04,
               raiz=(108, 96, 58), punta=(156, 166, 112), raiz_seca=(142, 118, 74), seca=(208, 186, 134), grano=(196, 172, 118))
 CAMPO = dict(hojas=250, ancho=0.085, alto=(0.3, 0.86), arco=0.2, doblado=0.4, grosor=(0.0026, 0.0052), secas=0.16, espigas=0.16,
              raiz=(78, 84, 34), punta=(138, 156, 66), raiz_seca=(128, 108, 58), seca=(196, 170, 100), grano=(182, 152, 92))
@@ -112,6 +167,11 @@ def main() -> None:
     for lado, nombre in ((LADO, "pastos-finos.webp"), (LADO // 2, "pastos-finos-512.webp")):
         im = atlas if lado == LADO else atlas.resize((lado, lado), Image.LANCZOS)
         im.save(carpeta / nombre, "WEBP", quality=82, alpha_quality=92, method=6, exact=True)
+        print(nombre, (carpeta / nombre).stat().st_size // 1024, "KB")
+    mata_alta = sangrar(cortadera(random.Random(1888)))
+    for lado, nombre in ((CELDA, "cortadera.webp"), (CELDA // 2, "cortadera-512.webp")):
+        im = mata_alta if lado == CELDA else mata_alta.resize((lado, lado), Image.LANCZOS)
+        im.save(carpeta / nombre, "WEBP", quality=82, alpha_quality=90, method=6, exact=True)
         print(nombre, (carpeta / nombre).stat().st_size // 1024, "KB")
 
 

@@ -30,6 +30,7 @@ import {
   type Stair,
   wallHeightFor,
 } from "@/config/geometry";
+import { barandaDelHueco } from "@/config/huecoEscalera";
 import { PLATEA_HEIGHT, exteriorThickness, systemOf } from "@/config/systems";
 import { TraditionalEnvelope } from "./TraditionalEnvelope";
 import { buildRoofGeometry, buildRoofTrim, woodframeRoof } from "./roofGeometry";
@@ -83,6 +84,7 @@ import {
   type Opening,
   type WallId,
 } from "@/store/useConfigurator";
+import { num } from "@/lib/texto";
 
 export type ScenePalette = {
   sky: string;
@@ -723,10 +725,7 @@ function StairRotateHandle({rotation,invalid,onPreview,onCommit,label="Rotar esc
     {deg!==null&&<span className="mt-1 block rounded bg-background px-1 text-center text-xs text-foreground">{deg}°</span>}
   </Html></group>;
 }
-/**
- * Baranda del hueco de la escalera en la planta de arriba. Rodea todo el hueco menos el carril por donde se llega a la planta
- * (el último escalón): en una escalera en U el otro carril del mismo borde es el arranque, o sea un vacío, y también lleva baranda.
- */
+/** Baranda del hueco de la escalera en la planta de arriba (qué tramos la llevan, en `barandaDelHueco`). */
 function HoleRail({
   ring,
   stair,
@@ -738,35 +737,12 @@ function HoleRail({
   madera: boolean;
   palette: ScenePalette;
 }) {
-  const g=stair?stairGeometry(stair,FLOOR_STEP):null,last=g?.steps.at(-1);
-  const local=last&&stair?{x:stair.x+last.x*Math.cos(stair.rotation)-last.z*Math.sin(stair.rotation),z:stair.z+last.x*Math.sin(stair.rotation)+last.z*Math.cos(stair.rotation)}:null;
-  const arrival=local?ring.map((a,i)=>({i,d:distance(project(local,a,ring[(i+1)%ring.length]??a).point,local)})).sort((a,b)=>a.d-b.d)[0]?.i:-1;
-  const lane=(stair?.width??0.9)/2;
-  const tramos = ring.flatMap((a, i): [Point, Point][] => {
-    const b = ring[(i + 1) % ring.length];
-    if (!b) return [];
-    const len = distance(a, b);
-    // Partes de este borde que llevan baranda (desde `a`, en metros).
-    let pieces: [number, number][] = [[0, len]];
-    if (i === arrival && local) {
-      const at = distance(a, project(local, a, b).point),
-        lo = Math.max(0, at - lane - 0.02),
-        hi = Math.min(len, at + lane + 0.02);
-      pieces = [];
-      if (lo > 0.1) pieces.push([0, lo]);
-      if (len - hi > 0.1) pieces.push([hi, len]);
-    }
-    const at = (t: number): Point => ({
-      x: a.x + ((b.x - a.x) * t) / len,
-      z: a.z + ((b.z - a.z) * t) / len,
-    });
-    return pieces.map(([t0, t1]) => [at(t0), at(t1)]);
-  });
-  // La planta se vuelve a calcular en cada cuadro: las piezas solo se rearman si cambió algún tramo.
-  const clave = tramos
-    .flat()
-    .map((p) => `${p.x.toFixed(3)},${p.z.toFixed(3)}`)
-    .join(" ");
+  const tramos = barandaDelHueco(ring, stair, FLOOR_STEP),
+    // La planta se vuelve a calcular en cada cuadro: las piezas solo se rearman si cambió algún tramo.
+    clave = tramos
+      .flat()
+      .map((p) => `${p.x.toFixed(3)},${p.z.toFixed(3)}`)
+      .join(" ");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `clave` resume los tramos
   const fijos = useMemo(() => tramos, [clave]);
   return <BarandaModelo tramos={fijos} madera={madera} palette={palette} />;
@@ -1103,10 +1079,10 @@ export function House({
                   center
                   className="pointer-events-none"
                 >
-                  <span className="block whitespace-nowrap bg-background/85 px-2 py-1 text-center text-[10px] text-foreground">
+                  <span className="block whitespace-nowrap bg-background/85 px-2 py-1 text-center text-xs text-foreground">
                     {roomName(c, floor, r, i)}
                     <br />
-                    {r.area.toFixed(2)} m²
+                    {num(r.area)} m²
                   </span>
                 </Html>
               ))}

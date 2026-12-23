@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { rng, smoothstep, type ForestKind } from "@/lib/landscape";
 import {
+  CORTADERA_PIVOT,
   EUCALYPTUS_PIVOT,
   GRASS_FILL,
   GRASS_PIVOT,
@@ -992,6 +993,99 @@ export function plantGeometry(
     col[i * 3] = (col[i * 3] as number) * k;
     col[i * 3 + 1] = (col[i * 3 + 1] as number) * k;
     col[i * 3 + 2] = (col[i * 3 + 2] as number) * k;
+  }
+  return b.build();
+}
+
+/** Cortadera: la mata entera en cuatro planos cruzados, de `h` m de alto. Las normales, hacia arriba y afuera: el penacho toma el sol. */
+export function cortaderaGeometry(h: number): THREE.BufferGeometry {
+  const b = new GeoBuilder(),
+    n = V();
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 4 + 0.2,
+      dx = Math.cos(a),
+      dz = Math.sin(a),
+      escala = 1 - 0.08 * (k % 2),
+      start = b.count;
+    for (const [u, v] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ] as const) {
+      const x = (u - CORTADERA_PIVOT[0]) * h * escala,
+        luz = 0.5 + 0.5 * v;
+      n.set(dx * (u - 0.5) * 1.1, 1, dz * (u - 0.5) * 1.1).normalize();
+      b.v(new THREE.Vector3(dx * x, (v - CORTADERA_PIVOT[1]) * h * escala, dz * x), n, u, v, luz);
+    }
+    b.tri(start, start + 1, start + 2);
+    b.tri(start, start + 2, start + 3);
+  }
+  return b.build();
+}
+
+/**
+ * Mata de médano: varias champas de distinto tamaño que nacen juntas, cada una con su giro y algo volcada hacia afuera, verdes y secas
+ * mezcladas (`celdas` de `pastos-finos`). De cerca se ve como una mata con cuerpo y no como un abanico.
+ */
+export function mataGeometry(
+  celdas: readonly [number, number],
+  secas: number,
+  w: number,
+  h: number,
+  tono: readonly [number, number, number],
+  semilla: number,
+  champas = 7,
+): THREE.BufferGeometry {
+  const b = new GeoBuilder(),
+    azar = rng(semilla),
+    n = V();
+  for (let k = 0; k < champas; k++) {
+    const hacia = k * 2.4 + azar() * 0.9,
+      lejos = k === 0 ? 0 : 0.35 + 0.65 * azar(),
+      escala = (1 - 0.38 * lejos) * (0.78 + 0.3 * azar()),
+      ox = Math.cos(hacia) * lejos * w * 0.34,
+      oz = Math.sin(hacia) * lejos * w * 0.34,
+      giro = azar() * Math.PI,
+      dx = Math.cos(giro),
+      dz = Math.sin(giro),
+      ancho = w * escala,
+      alto = (h * escala) / TUFT_FILL,
+      vuelco = 0.3 * lejos * alto,
+      celda = azar() < secas ? celdas[1] : celdas[0],
+      brillo = 0.82 + 0.3 * azar(),
+      start = b.count;
+    for (const [u, v] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ] as const) {
+      const x = (u - TUFT_PIVOT[0]) * ancho,
+        y = v - TUFT_PIVOT[1],
+        luz = (0.42 + 0.66 * v) * brillo,
+        [cu, cv] = cellUV(celda, u, v);
+      n.set(
+        Math.cos(hacia) * lejos * 0.5 + dx * (u - 0.5) * 0.5,
+        1,
+        Math.sin(hacia) * lejos * 0.5 + dz * (u - 0.5) * 0.5,
+      ).normalize();
+      b.v(
+        new THREE.Vector3(
+          ox + dx * x + Math.cos(hacia) * vuelco * v,
+          y * alto,
+          oz + dz * x + Math.sin(hacia) * vuelco * v,
+        ),
+        n,
+        cu,
+        cv,
+        luz * tono[0],
+        luz * tono[1],
+        luz * tono[2],
+      );
+    }
+    b.tri(start, start + 1, start + 2);
+    b.tri(start, start + 2, start + 3);
   }
   return b.build();
 }

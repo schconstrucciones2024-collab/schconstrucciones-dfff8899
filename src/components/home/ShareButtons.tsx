@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Link2, MessageCircle, Share2 } from "lucide-react";
+import { Link2, Share2 } from "lucide-react";
 import { conversionEvent } from "./ConversionEvents";
-import { FacebookIcon } from "./socialLinks";
+import { FacebookIcon, WhatsAppIcon } from "./socialLinks";
 
 type Props = { url: string; title: string; text: string; item: string };
 
-const button = "inline-flex min-h-12 items-center justify-center gap-2.5 border border-foreground/25 px-5 text-xs font-semibold uppercase tracking-[0.14em] text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+const button = "boton boton--linea boton--chico";
 
 /** Enlaces para compartir una obra: WhatsApp, Facebook, copiar el enlace y (si el dispositivo lo ofrece) el menú del sistema. */
 export function ShareButtons({ url, title, text, item }: Props) {
@@ -32,17 +32,17 @@ export function ShareButtons({ url, title, text, item }: Props) {
   };
 
   return (
-    <div>
-      <ul className="flex flex-wrap gap-3" aria-label="Compartir esta obra">
+    <div className="mt-4">
+      <ul className="flex flex-wrap gap-2.5" aria-label="Compartir esta obra">
         <li>
           {/* api.whatsapp.com (y no wa.me) para que compartir no se cuente como una consulta comercial. */}
           <a data-share="whatsapp" href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${title} ${url}`)}`} target="_blank" rel="noopener noreferrer" onClick={() => track("whatsapp")} className={button}>
-            <MessageCircle aria-hidden="true" className="size-4" /> WhatsApp
+            <WhatsAppIcon size={18} /> WhatsApp
           </a>
         </li>
         <li>
           <a data-share="facebook" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer" onClick={() => track("facebook")} className={button}>
-            <FacebookIcon size={16} /> Facebook
+            <FacebookIcon size={18} /> Facebook
           </a>
         </li>
         <li>
@@ -54,7 +54,7 @@ export function ShareButtons({ url, title, text, item }: Props) {
           </li>
         )}
       </ul>
-      <p role="status" className="mt-3 min-h-5 text-sm text-primary">{status}</p>
+      <p role="status" className="mt-3 min-h-6 text-primary">{status}</p>
     </div>
   );
 }

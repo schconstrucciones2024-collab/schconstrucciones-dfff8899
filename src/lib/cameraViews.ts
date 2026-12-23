@@ -9,8 +9,11 @@ export type Vec3 = [number, number, number];
 export type CameraPose = { position: Vec3; target: Vec3 };
 /** Vistas de la casa entera. */
 export type PresetId = "frontal" | "lateral" | "aerea" | "fachada" | "auto";
-/** Todo lo que se le puede pedir a la cámara: las vistas de la casa y la del parrillero, que existe solo si el diseño lo tiene. */
-export type VistaId = PresetId | "parrillero";
+/**
+ * Todo lo que se le puede pedir a la cámara: las vistas de la casa, la del parrillero, que existe solo si el diseño lo tiene, y la que
+ * pone el mar de fondo, en los entornos que lo tienen.
+ */
+export type VistaId = PresetId | "parrillero" | "mar";
 
 export const PRESETS: { id: PresetId; name: string; hint: string }[] = [
   { id: "frontal", name: "Frontal", hint: "La casa completa, de frente" },
@@ -24,6 +27,13 @@ export const PRESET_PARRILLERO = {
   id: "parrillero",
   name: "Parrillero",
   hint: "El parrillero de cerca, a la altura de los ojos",
+} as const;
+
+/** Solo se ofrece cuando el entorno tiene mar. */
+export const PRESET_MAR = {
+  id: "mar",
+  name: "Con el mar de fondo",
+  hint: "La casa y, detrás, la costa",
 } as const;
 
 export type HouseVolume = HouseFrame & { height: number };
@@ -117,6 +127,35 @@ export function parrilleroPose(
     eye = free(outer) >= 1 || free(outer) >= free(inner) ? outer : inner,
     c = constrainCamera([eye.x, y + 0.06, eye.z], house, "exterior");
   return { position: c.position, target: [target.x, y, target.z] };
+}
+
+/**
+ * La casa en su paisaje: la cámara se para del lado de tierra y mira hacia `mirada` (unitario), con la casa en un tercio del cuadro y
+ * la costa en el resto. En una pantalla parada no entran las dos a lo ancho: se sube un poco y la costa queda por encima del techo.
+ */
+export function marPose(mirada: Point, house: HouseVolume, aspect: number): CameraPose {
+  const ring = footprintWorld(house),
+    // la planta vista desde ahí: a lo ancho (hacia la derecha) y a lo hondo
+    a = ring.map((p) => -p.x * mirada.z + p.z * mirada.x),
+    f = ring.map((p) => p.x * mirada.x + p.z * mirada.z),
+    [a0, a1, f0, f1] = [Math.min(...a), Math.max(...a), Math.min(...f), Math.max(...f)],
+    en = (costado: number, hondo: number): Point => ({
+      x: -costado * mirada.z + hondo * mirada.x,
+      z: costado * mirada.x + hondo * mirada.z,
+    }),
+    parada = aspect < 1,
+    d = Math.max(
+      12,
+      fitDistance((a1 - a0 + (f1 - f0) * 0.45) * (parada ? 1.25 : 1.75), house.height * (parada ? 3 : 2.3), aspect),
+    ),
+    hasta = d + (f1 - f0) / 2,
+    // media pantalla mide `tan(FOV/2) · aspecto` por metro de distancia: la casa va corrida hacia la derecha
+    corre = parada ? 0 : hasta * tan(FOV) * aspect * 0.4,
+    ojo = en((a0 + a1) / 2 - corre, f0 - d),
+    blanco = en((a0 + a1) / 2 - corre, (f0 + f1) / 2),
+    alto = parada ? house.height * 1.9 + 0.6 : Math.min(6.4, Math.max(3.8, house.height * 1.25)),
+    c = constrainCamera([ojo.x, alto, ojo.z], house, "exterior");
+  return { position: c.position, target: [blanco.x, alto - hasta * (parada ? 0.2 : 0.115), blanco.z] };
 }
 
 /** Encuadra la casa y toda la vegetación, mirando de tres cuartos. */

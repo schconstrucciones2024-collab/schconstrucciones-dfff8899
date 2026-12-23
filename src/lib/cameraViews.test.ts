@@ -7,6 +7,7 @@ import {
   constrainCamera,
   fitDistance,
   frameAll,
+  marPose,
   parrilleroPose,
   presetPose,
   type HouseVolume,
@@ -45,6 +46,21 @@ describe("vistas predefinidas", () => {
       });
     }
   }
+  it("con el mar de fondo, la cámara queda del lado de tierra, afuera de la casa y mirando hacia la costa", () => {
+    for (const rotation of [0, 0.7, Math.PI / 2])
+      for (const aspect of [0.5, 1.8])
+        for (const [x, z] of [[0, -1], [1, 0], [-0.6, 0.8]] as const) {
+          const h = { ...house, rotation, position: { x: 3, z: -2 } },
+            p = marPose({ x, z }, h, aspect),
+            mira = [p.target[0] - p.position[0], p.target[2] - p.position[2]] as const,
+            largo = Math.hypot(...mira);
+          expect((mira[0] * x + mira[1] * z) / largo).toBeCloseTo(1, 6);
+          expect(signedDistance({ x: p.position[0], z: p.position[2] }, footprintWorld(h)).d).toBeGreaterThan(5);
+          // apenas hacia abajo: el horizonte entra en el cuadro
+          expect(p.target[1]).toBeLessThan(p.position[1]);
+          expect((p.position[1] - p.target[1]) / largo).toBeLessThan(Math.tan(((FOV / 2) * Math.PI) / 180) * 0.6);
+        }
+  });
   it("frontal mira desde +z y lateral desde +x", () => {
     const f = presetPose("frontal", house, 1.6), l = presetPose("lateral", house, 1.6);
     expect(f.position[2]).toBeGreaterThan(f.target[2] + 5);

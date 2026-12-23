@@ -26,9 +26,9 @@ export function BonusNote({ bonus, hint, variant = "card", compact = false, clas
           <BadgePercent aria-hidden="true" size={compact ? 16 : 18} className={`mt-0.5 shrink-0 ${card ? "text-(--tone)" : "text-primary"}`} />
           <div className="min-w-0">
             <p className={`font-semibold text-foreground ${compact ? "text-xs leading-5" : "text-sm leading-5"}`}>{TRADICIONAL_TEXTOS.bonificacion(bonus.discount)}</p>
-            <p className="mt-1 text-xs leading-5 text-foreground/75">
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
               {TRADICIONAL_TEXTOS.precioEfectivo}: <strong className="whitespace-nowrap font-semibold text-foreground">{formatUSD(bonus.rate)}/m²</strong>{" "}
-              <s className="whitespace-nowrap text-foreground/55">{formatUSD(bonus.baseRate)}/m²</s>
+              <s className="whitespace-nowrap text-muted-foreground">{formatUSD(bonus.baseRate)}/m²</s>
               {!compact && (
                 <>
                   {" "}
@@ -39,7 +39,7 @@ export function BonusNote({ bonus, hint, variant = "card", compact = false, clas
           </div>
         </div>
       ) : hint ? (
-        <p className="text-xs leading-5 text-foreground/60">{hint}</p>
+        <p className="text-xs leading-5 text-muted-foreground">{hint}</p>
       ) : null}
     </div>
   );
@@ -54,17 +54,17 @@ export function IncluyeAccordion({ option, variant = "card", className = "" }: {
           <Check aria-hidden="true" size={15} className={variant === "card" ? "text-(--tone)" : "text-primary"} />
           {TRADICIONAL_TEXTOS.verIncluye}
         </span>
-        <ChevronDown aria-hidden="true" size={16} className="shrink-0 text-foreground/60 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+        <ChevronDown aria-hidden="true" size={16} className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" />
       </summary>
       <div className="border-t border-border px-3 py-4">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-foreground/60">{TRADICIONAL_TEXTOS.incluyeTitulo}</p>
+        <p className="text-xs font-semibold text-muted-foreground">{TRADICIONAL_TEXTOS.incluyeTitulo}</p>
         <ul className="mt-3 space-y-3">
           {items.map((item) => (
             <li key={item.id} className="flex gap-2.5">
               <Check aria-hidden="true" size={14} className={`mt-1 shrink-0 ${variant === "card" ? "text-(--tone)" : "text-primary"}`} />
               <div className="min-w-0">
                 <p className="text-sm font-semibold leading-5 text-foreground">{item.titulo}</p>
-                <p className="mt-0.5 text-xs leading-5 text-foreground/70">{item.texto}</p>
+                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{item.texto}</p>
               </div>
             </li>
           ))}
@@ -76,8 +76,8 @@ export function IncluyeAccordion({ option, variant = "card", className = "" }: {
 
 export function ExclusionNote({ className = "" }: { className?: string }) {
   return (
-    <p className={`flex gap-2 border-l-2 border-foreground/25 bg-foreground/5 px-3 py-2.5 text-[11px] leading-5 text-foreground/70 ${className}`}>
-      <Info aria-hidden="true" size={14} className="mt-0.5 shrink-0 text-foreground/60" />
+    <p className={`flex gap-2 border-l-2 border-foreground/25 bg-foreground/5 px-3 py-2.5 text-xs leading-5 text-muted-foreground ${className}`}>
+      <Info aria-hidden="true" size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
       <span>{TRADICIONAL_TEXTOS.exclusiones}</span>
     </p>
   );

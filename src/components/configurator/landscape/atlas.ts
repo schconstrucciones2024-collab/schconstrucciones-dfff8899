@@ -28,6 +28,9 @@ export const TUFT_PIVOT: Pivot = px(256, 504);
 /** Hasta qué altura de la variante llegan las puntas. */
 export const TUFT_FILL = 0.93;
 
+/** La cortadera ocupa toda su textura, al pie abajo al centro. */
+export const CORTADERA_PIVOT: Pivot = px(256, 504);
+
 /** Coordenadas de textura de un punto (u, v) de la variante `cell` del atlas de 2 × 2. */
 export function cellUV(cell: number, u: number, v: number): [number, number] {
   const cx = cell % 2,
@@ -42,9 +45,10 @@ export type FoliageTexture =
   | "follaje-nativo"
   | "pastos"
   | "pastos-finos"
+  | "cortadera"
   | "hoja-palmera";
 export type BarkTexture = "corteza-pino" | "corteza-eucalipto" | "corteza-palmera";
-export type SoilTexture = "suelo-bosque" | "suelo-arena";
+export type SoilTexture = "suelo-bosque" | "suelo-arena" | "granito";
 
 export const foliageUrl = (name: FoliageTexture, small: boolean) =>
   `/paisaje/${name}${small ? "-512" : ""}.webp`;
@@ -61,4 +65,5 @@ export const TEXTURE_TILE_M: Record<BarkTexture | SoilTexture, number> = {
   "corteza-palmera": 1.3,
   "suelo-bosque": 2,
   "suelo-arena": 2,
+  granito: 1.5,
 };

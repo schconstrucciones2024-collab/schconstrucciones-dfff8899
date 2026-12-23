@@ -43,7 +43,6 @@ export function ParrilleroPanel({
   onExpandDeck,
   onView,
   utileria,
-  embedded = false,
 }: {
   parrillero: ParrilleroConfig;
   onChange: (patch: Partial<ParrilleroConfig>) => void;
@@ -58,25 +57,20 @@ export function ParrilleroPanel({
   onView?: () => void;
   /** Diseñador: parrilla, brasero y leña ilustrativos en el 3D (no son parte de lo cotizado). */
   utileria?: { on: boolean; onChange: (on: boolean) => void };
-  /** Dentro de «Extras y opcionales»: sin título ni margen propios (los pone la sección). */
-  embedded?: boolean;
 }) {
   const page = variant === "page",
     T = PARRILLERO_TEXTOS;
   return (
-    <section aria-labelledby={`${idPrefix}-title`} className={page && !embedded ? "mt-16" : ""}>
-      <h4 id={`${idPrefix}-title`} className="sr-only">
+    <section aria-labelledby={`${idPrefix}-title`}>
+      <h3 id={`${idPrefix}-title`} className="sr-only">
         {T.titulo}
-      </h4>
-      <p className="text-xs leading-5 text-foreground/70">{T.descripcion}</p>
-      <p
-        role="note"
-        className="mt-4 border border-primary/30 bg-primary/5 px-4 py-3 text-xs font-medium leading-5 text-foreground sm:text-sm"
-      >
+      </h3>
+      <p className={page ? "max-w-[68ch]" : "text-xs leading-5 text-muted-foreground"}>{T.descripcion}</p>
+      <p role="note" className="mt-3 text-sm font-semibold">
         {T.aviso}
       </p>
 
-      <div className={page ? "mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]" : "mt-4 space-y-4"}>
+      <div className={page ? "mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]" : "mt-4 space-y-4"}>
         <div className="min-w-0 space-y-3">
           <FinishSelector idPrefix={idPrefix} parrillero={parrillero} onChange={onChange} />
           <ToggleRow
@@ -88,19 +82,19 @@ export function ParrilleroPanel({
           />
 
           {parrillero.enabled && (
-            <div className="space-y-4 border border-border bg-card p-4">
+            <div className="space-y-4 bg-card p-4">
               {onView && (
                 <div>
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-auto min-h-11 w-full whitespace-normal rounded-none"
+                    className="h-auto min-h-11 w-full whitespace-normal"
                     data-testid="parrillero-ver"
                     onClick={onView}
                   >
                     {T.verDeCerca}
                   </Button>
-                  <p className="mt-2 text-xs text-foreground/60">{T.verDeCercaAyuda}</p>
+                  <p className="mt-2 text-xs text-muted-foreground">{T.verDeCercaAyuda}</p>
                 </div>
               )}
               {utileria && (
@@ -138,10 +132,10 @@ export function ParrilleroPanel({
               )}
               {onExpandDeck && (
                 <div>
-                  <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal rounded-none" onClick={onExpandDeck}>
+                  <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={onExpandDeck}>
                     {T.ampliarDeck}
                   </Button>
-                  <p className="mt-2 text-xs text-foreground/60">{T.ampliarDeckAyuda}</p>
+                  <p className="mt-2 text-xs text-muted-foreground">{T.ampliarDeckAyuda}</p>
                 </div>
               )}
             </div>
@@ -175,10 +169,10 @@ function MoverYGirar({ parrillero, onChange }: { parrillero: ParrilleroConfig; o
     mover = (ddx: number, ddz: number) =>
       onChange({ dx: redondear(parrillero.dx + ddx), dz: redondear(parrillero.dz + ddz) }),
     girar = (grados: number) => onChange({ rot: normalizeRot(parrillero.rot + grados) }),
-    boton = "h-auto min-h-11 whitespace-normal rounded-none px-2 text-sm";
+    boton = "h-auto min-h-11 whitespace-normal px-2 text-sm";
   return (
     <fieldset className="min-w-0">
-      <legend className="text-xs uppercase tracking-[0.15em] text-foreground/60">{T.mover}</legend>
+      <legend className="text-xs text-muted-foreground">{T.mover}</legend>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <Button type="button" variant="outline" className={boton} data-testid="parrillero-izquierda" onClick={() => mover(-paso, 0)}>
           ← {T.izquierda}
@@ -202,14 +196,14 @@ function MoverYGirar({ parrillero, onChange }: { parrillero: ParrilleroConfig; o
       <Button
         type="button"
         variant="ghost"
-        className="mt-2 h-auto min-h-11 w-full whitespace-normal rounded-none text-sm"
+        className="mt-2 h-auto min-h-11 w-full whitespace-normal text-sm"
         data-testid="parrillero-volver"
         disabled={parrilleroEnSuLugar(parrillero)}
         onClick={() => onChange({ dx: 0, dz: 0, rot: 0 })}
       >
         {T.volverLugar}
       </Button>
-      <p className="mt-1 text-xs text-foreground/60">{T.moverAyuda}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{T.moverAyuda}</p>
     </fieldset>
   );
 }
@@ -226,7 +220,7 @@ function FinishSelector({
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="text-xs uppercase tracking-[0.15em] text-foreground/60">{PARRILLERO_TEXTOS.terminacion}</legend>
+      <legend className="text-xs text-muted-foreground">{PARRILLERO_TEXTOS.terminacion}</legend>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         {PARRILLERO_FINISHES.map((f) => {
           const id = `${idPrefix}-terminacion-${f}`,
@@ -243,22 +237,22 @@ function FinishSelector({
                 onChange={() => onChange({ finish: f, enabled: true })}
                 className="peer sr-only"
               />
-              <span className="flex h-full flex-col border border-border bg-card p-4 transition-colors hover:border-primary/60 peer-checked:border-primary peer-checked:bg-primary/5 peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+              <span className="flex h-full flex-col pieza pieza--elegible p-4">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="text-base font-semibold text-foreground">{PARRILLERO_NOMBRES[f]}</span>
                   {selected && (
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">Elegido</span>
+                    <span className="text-xs font-semibold text-primary">Elegido</span>
                   )}
                 </span>
-                <span className="mt-1 text-xs leading-5 text-foreground/70">{FINISH_RESUMEN[f]}</span>
+                <span className="mt-1 text-xs leading-5 text-muted-foreground">{FINISH_RESUMEN[f]}</span>
                 <span className="mt-3 block text-lg font-semibold text-foreground">{formatUYU(price.uyu)}</span>
-                <span className="block text-xs text-foreground/60">Referencia {formatUSDRef(price.usd)}</span>
+                <span className="block text-xs text-muted-foreground">Referencia {formatUSDRef(price.usd)}</span>
               </span>
             </label>
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-foreground/60">{PARRILLERO_TEXTOS.terminacionAyuda}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{PARRILLERO_TEXTOS.terminacionAyuda}</p>
     </fieldset>
   );
 }
@@ -267,7 +261,7 @@ function FinishSelector({
 function SideSelector({ idPrefix, value, onChange }: { idPrefix: string; value: ParrilleroSide; onChange: (side: ParrilleroSide) => void }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="text-xs uppercase tracking-[0.15em] text-foreground/60">{PARRILLERO_TEXTOS.ubicacion}</legend>
+      <legend className="text-xs text-muted-foreground">{PARRILLERO_TEXTOS.ubicacion}</legend>
       <div className="mt-2 grid grid-cols-2 gap-3">
         {PARRILLERO_SIDES.map((s) => {
           const id = `${idPrefix}-lado-${s}`;
@@ -282,14 +276,14 @@ function SideSelector({ idPrefix, value, onChange }: { idPrefix: string; value: 
                 onChange={() => onChange(s)}
                 className="peer sr-only"
               />
-              <span className="flex min-h-11 items-center justify-center border border-border bg-background px-3 py-2 text-center text-sm font-semibold text-foreground transition-colors hover:border-primary/60 peer-checked:border-primary peer-checked:bg-primary/5 peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+              <span className="flex min-h-11 items-center justify-center pieza pieza--elegible px-3 py-2 text-center text-sm font-semibold text-foreground">
                 {PARRILLERO_LADOS[s]}
               </span>
             </label>
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-foreground/60">{PARRILLERO_TEXTOS.ubicacionAyuda}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{PARRILLERO_TEXTOS.ubicacionAyuda}</p>
     </fieldset>
   );
 }
@@ -300,12 +294,12 @@ function PriceBlock({ parrillero, logistics }: { parrillero: ParrilleroConfig; l
     q = parrilleroExtra(parrillero, logistics),
     desde = PARRILLERO_PRECIOS.ladrillo;
   return (
-    <div className="border border-border bg-card p-5" aria-live="polite" aria-atomic="true">
+    <div className="bg-card p-5" aria-live="polite" aria-atomic="true">
       {!parrillero.enabled ? (
         <>
-          <p className="text-xs uppercase tracking-[0.15em] text-foreground/60">Precio del extra</p>
+          <p className="text-xs text-muted-foreground">Precio del extra</p>
           <p className="mt-2 text-2xl font-semibold text-primary">Desde {formatUYU(desde.uyu)}</p>
-          <p className="mt-1 text-xs leading-5 text-foreground/70">
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
             Referencia {formatUSDRef(desde.usd)}. Elegí una terminación para sumarlo a tu presupuesto.
           </p>
         </>
@@ -322,13 +316,13 @@ function PriceBlock({ parrillero, logistics }: { parrillero: ParrilleroConfig; l
             )}
           </dl>
           <div className="mt-4 border-t border-border pt-4">
-            <p className="text-xs uppercase tracking-[0.15em] text-foreground/60">{T.totalExtra}</p>
+            <p className="text-xs text-muted-foreground">{T.totalExtra}</p>
             <p className="mt-1 text-3xl font-semibold text-primary">{q.totalUyu === null ? "A cotizar aparte" : formatUYU(q.totalUyu)}</p>
-            {q.total !== null && <p className="mt-1 text-xs text-foreground/60">Referencia {formatUSDRef(q.total)}</p>}
+            {q.total !== null && <p className="mt-1 text-xs text-muted-foreground">Referencia {formatUSDRef(q.total)}</p>}
           </div>
         </>
       )}
-      <p className="mt-4 text-[11px] leading-5 text-foreground/60">{T.letraChica}</p>
+      <p className="mt-4 text-xs leading-5 text-muted-foreground">{T.letraChica}</p>
     </div>
   );
 }

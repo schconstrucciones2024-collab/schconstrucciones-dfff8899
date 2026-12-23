@@ -1,0 +1,228 @@
+/*
+ * Portada. Las capas van apiladas: cielo, letras del día, casa recortada, secuencia (canvas), letras de la noche y casa de
+ * noche. Todas las imágenes cubren la pantalla igual (`cover`, centradas), así que encajan entre sí en cualquier proporción.
+ */
+.portada {
+  position: relative;
+  height: 340vh;
+  color: var(--foreground);
+}
+.portada[data-quieta] { height: 100lvh; }
+
+.portada-fija {
+  position: sticky;
+  top: 0;
+  height: 100lvh;
+  overflow: hidden;
+  contain: paint;
+}
+
+.portada-escena { position: absolute; inset: 0; }
+
+/* Qué parte del sobrante vertical se recorta arriba: en pantallas muy anchas conviene guardar el suelo, donde va el texto. */
+.portada-escena { --ancla: 0.5; }
+.portada-imagen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% calc(var(--ancla) * 100%);
+}
+
+/* Las letras apoyan siempre a la misma altura de la escena (--linea: fracción del alto de la imagen), detrás de la casa. */
+.portada-letras {
+  --linea: 0.43;
+  --alto-escena: max(100lvh, 56.25vw);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - (100lvh - var(--alto-escena)) * var(--ancla) - var(--linea) * var(--alto-escena));
+  width: 100%;
+  max-width: 100rem;
+  margin-inline: auto;
+  padding-inline: var(--margen);
+  --junta: 0.115em;
+}
+
+.portada-letras .tabla {
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  /* La caja del renglón es justa: se agranda para que el recorte del fondo no coma tildes ni bordes. */
+  padding-block: 0.2em 0.06em;
+  margin-block: -0.2em -0.06em;
+}
+.portada-letras .tabla + .tabla { margin-top: calc(var(--junta) - 0.2em); }
+.portada-letras .tabla[data-tilde="true"]:not(:first-child) { margin-top: calc(var(--junta) - 0.1em); }
+
+/* Azul del mar, un poco lavado por la bruma cerca del horizonte. */
+.portada-letras--dia {
+  transform: translate3d(0, calc(var(--sube, 0) * -9vh), 0);
+  opacity: calc(1 - var(--sube, 0) * 0.6);
+}
+.portada-letras--dia .tabla { background-image: linear-gradient(var(--mar-hondo) 55%, oklch(0.46 0.075 238)); }
+.portada-letras--noche .tabla { background-image: linear-gradient(oklch(0.9 0.09 86), var(--sol) 70%); }
+
+.portada-lema--angosta { display: none; }
+
+.portada-letras--noche { opacity: 0; transition: opacity 0.6s ease; }
+.portada-letras--noche:not([data-ve]) .tabla { --w: 50 !important; }
+.portada-letras--noche[data-ve] { opacity: 1; }
+
+.portada-noche .portada-imagen { opacity: 0; transition: opacity 0.25s ease; }
+.portada-noche--ve .portada-imagen { opacity: 1; }
+
+/* Desde la segunda etapa los textos pasan a claro: un velo arriba y abajo asegura el contraste sin tocar la casa. */
+.portada-velo {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  background:
+    linear-gradient(to top, oklch(0.17 0.03 240 / 82%), oklch(0.17 0.03 240 / 66%) 17%, transparent 34%),
+    linear-gradient(to bottom, oklch(0.17 0.03 240 / 55%), transparent 20%);
+}
+.portada-velo[data-ve] { opacity: 1; }
+
+/* ---------- Textos ---------- */
+
+.portada-texto {
+  position: relative;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: clamp(0.75rem, 1.8svh, 1.75rem);
+  padding-bottom: max(1.1rem, env(safe-area-inset-bottom));
+  transition: color 0.5s ease;
+}
+
+.portada-mensajes { display: grid; align-items: end; }
+.portada-mensaje {
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 0.35s ease, transform 0.5s var(--ease-tabla), visibility 0s linear 0.35s;
+}
+.portada-mensaje[data-ve] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.5s ease 0.12s, transform 0.6s var(--ease-tabla) 0.12s, visibility 0s;
+}
+
+.portada-parrafo { max-width: 42rem; font-size: 1.0625rem; line-height: 1.45; text-wrap: pretty; }
+.portada-acciones { display: flex; flex-direction: column; gap: 0.6rem; }
+.portada-acciones .boton { white-space: nowrap; }
+.portada-fila { display: flex; flex-direction: column; gap: 1.1rem; }
+/* Lo primero que se lee está desde el primer cuadro: sube a su lugar, sin aparecer de a poco. */
+.portada-primera { animation: portada-primera 0.9s var(--ease-tabla) both; }
+@keyframes portada-primera { from { transform: translate3d(0, 18px, 0); } }
+.portada-fila--etapa { gap: 0.6rem; }
+
+/* En horizontal el texto va en una sola fila sobre el suelo, así la casa queda siempre entera. */
+@media (min-aspect-ratio: 19/20) {
+  .portada-fila { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: clamp(1.5rem, 3vw, 4rem); }
+  .portada-fila--etapa { justify-content: flex-start; align-items: center; }
+  .portada-fila--etapa > .titulo-2 { white-space: nowrap; }
+  .portada-fila--etapa > .portada-parrafo { max-width: 34rem; }
+  .portada-acciones { flex-direction: row; }
+}
+@media (min-aspect-ratio: 19/20) and (max-width: 79.999rem) {
+  .portada-extra { display: none; }
+}
+
+/* Pie: una tabla por etapa, que se va llenando. También sirven para ir directo a cada una. */
+.portada-pie ol {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.35rem;
+}
+.portada-pie button {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 2.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+.portada-pie button > i {
+  position: relative;
+  display: block;
+  height: 0.4rem;
+  margin-top: 0.55rem;
+  background: color-mix(in oklab, currentColor 24%, transparent);
+  overflow: hidden;
+}
+.portada-pie button > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--primary);
+  transform: scaleX(var(--llena));
+  transform-origin: left;
+}
+.portada-etapa { opacity: 0.78; transition: opacity 0.3s ease; }
+.portada-pie button:hover .portada-etapa, .portada-pie button[aria-current] .portada-etapa { opacity: 1; }
+.portada-pie button[aria-current] .portada-etapa { font-weight: 700; }
+
+.portada-pie { position: relative; display: grid; align-items: end; gap: 0.35rem 2rem; }
+.portada-nota { text-align: right; }
+@media (min-width: 48rem) {
+  .portada-pie { grid-template-columns: minmax(0, 1fr) auto; }
+  .portada-nota { line-height: 0.75; }
+}
+/* Al empezar, la invitación a bajar ocupa el lugar de los nombres de las etapas. */
+.portada-baja { position: absolute; left: 0; top: 0.1rem; opacity: 0; transition: opacity 0.4s ease; pointer-events: none; }
+.portada-pie[data-inicio] .portada-baja { opacity: 1; }
+.portada-pie[data-inicio] .portada-etapa { opacity: 0; }
+.portada-flecha { display: inline-block; margin-left: 0.4em; vertical-align: -0.05em; animation: portada-baja 2.4s var(--ease-tabla) 1.5s 3; }
+@keyframes portada-baja { 0%, 100% { transform: none; } 45% { transform: translateY(0.35em); } }
+
+/* ---------- Pantallas verticales ---------- */
+
+@media (max-aspect-ratio: 19/20) {
+  .portada { height: 300vh; }
+  .portada-letras { --linea: 0.492; --alto-escena: max(100lvh, 200vw); }
+}
+
+@media (min-aspect-ratio: 39/20) {
+  .portada-escena { --ancla: 0.75; }
+  .portada-letras { --linea: 0.412; }
+}
+
+@media (max-aspect-ratio: 13/20) {
+  .portada-extra { display: none; }
+  .portada-fila { gap: 0.9rem; }
+  .portada-acciones { gap: 0.5rem; }
+  .portada-acciones .boton { min-height: 3rem; }
+  .portada-lema--ancha { display: none; }
+  .portada-lema--angosta { display: block; }
+  .portada-letras { --junta: 0.1em; }
+}
+/* Celulares bajos: un solo botón, para que el texto no tape la casa. */
+@media (max-aspect-ratio: 13/20) and (max-height: 43rem) {
+  .portada-segundo { display: none; }
+  .portada-parrafo { font-size: 0.9688rem; line-height: 1.35; font-stretch: 86%; }
+}
+
+@media (max-width: 47.999rem) {
+  /* En el celular solo se nombra la etapa que se ve: las tablas quedan como índice. */
+  .portada-etapa { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .portada-pie button { min-height: 2.5rem; }
+  .portada-pie button > i { margin-top: 0; }
+  /* La nota comparte renglón con la invitación a bajar; después pasa a la izquierda, lejos del botón de WhatsApp. */
+  .portada-nota { position: absolute; top: 0.1rem; left: 0; pointer-events: none; }
+  .portada-pie[data-inicio] .portada-nota { left: auto; right: 0; }
+  .portada-baja > span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portada-flecha, .portada-primera { animation: none; }
+  .portada-mensaje, .portada-mensaje[data-ve], .portada-letras--noche, .portada-velo { transition: none; }
+  .portada-letras--dia { transform: none; }
+}

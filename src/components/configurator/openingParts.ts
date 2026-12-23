@@ -1,4 +1,5 @@
 import { OPENINGS_CATALOG, type OpeningType } from "@/config/openingsCatalog";
+import type { Mecanismo } from "@/lib/aberturas";
 
 /**
  * Piezas de una abertura (puerta o ventana) armadas como cajas, para el visor 3D. Es geometría pura (sin three) para poder
@@ -9,8 +10,11 @@ import { OPENINGS_CATALOG, type OpeningType } from "@/config/openingsCatalog";
  */
 
 export type Vec3 = [number, number, number];
-/** Una caja: tamaño y centro, en metros. */
-export type PartBox = { size: Vec3; pos: Vec3 };
+/**
+ * Una caja: tamaño y centro, en metros. `hoja`: a cuál de las hojas acompaña cuando se abre (en las corredizas, 0 es la de afuera y
+ * 1 la de adentro; las puertas tienen una sola); `manija`: además gira al apretar el picaporte.
+ */
+export type PartBox = { size: Vec3; pos: Vec3; hoja?: 0 | 1; manija?: true };
 
 export type OpeningParts = {
   /** Marco fijo de aluminio de las ventanas y del ventanal, y el umbral de las puertas exteriores. */
@@ -93,6 +97,8 @@ export const OPENING_PARTS = {
 } as const;
 
 const P = OPENING_PARTS;
+/** La pieza que acompaña a una hoja cuando se abre. */
+const enHoja = (b: PartBox, hoja: 0 | 1 = 0): PartBox => ({ ...b, hoja });
 
 /** Caja a partir de sus rangos en x, y y z. */
 function span(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): PartBox {
@@ -102,8 +108,8 @@ function span(x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
   };
 }
 
-/** Ventanas, ventanal y puertas: todas las piezas en el marco de la abertura. */
-export function openingParts(type: OpeningType, setting: OpeningSetting): OpeningParts {
+/** Medidas que comparten el dibujo de la abertura y su movimiento. */
+function medidas(type: OpeningType, setting: OpeningSetting) {
   const spec = OPENINGS_CATALOG[type],
     W = spec.width,
     sill = Math.max(0, spec.sill),
@@ -115,7 +121,99 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
     // Con un tabique interior se toma un lado cualquiera como "afuera" solo para ordenar los rieles; no hay contramarco exterior.
     e = setting.exterior === 0 ? 1 : setting.exterior,
     masonry = setting.masonry && outside,
-    L = masonry ? 0 : P.lining;
+    L = masonry ? 0 : P.lining,
+    // Profundidad que ocupa la carpintería (marco u hoja de puerta), en coordenadas de la calle.
+    depth = masonry ? P.masonryFrameDepth : swing ? P.leaf : P.frameDepth,
+    front = masonry ? h - P.masonryRecess : outside ? h - P.frameRecess : depth / 2,
+    back = front - depth,
+    mid = (front + back) / 2,
+    // Luz libre dentro del revestimiento, a lo largo del muro.
+    cx0 = -W / 2 + L,
+    cx1 = W / 2 - L,
+    // Hoja de puerta: de la bisagra a la cerradura.
+    marco = masonry ? P.frameFace : L,
+    lx0 = -W / 2 + marco + P.leafGap,
+    lx1 = W / 2 - marco - P.leafGap,
+    // Hojas corredizas: tramo útil entre las jambas del marco y ancho de cada una, con su solape.
+    ix0 = cx0 + P.frameFace,
+    ix1 = cx1 - P.frameFace,
+    sw = (ix1 - ix0 + P.meet) / 2;
+  return {
+    spec,
+    W,
+    sill,
+    top,
+    floorLevel,
+    swing,
+    h,
+    outside,
+    e: e as 1 | -1,
+    masonry,
+    L,
+    front,
+    back,
+    mid,
+    cx0,
+    cx1,
+    lx0,
+    lx1,
+    ix0,
+    ix1,
+    sw,
+  };
+}
+
+/** Lo que queda de luz entre la hoja corrediza abierta y la otra jamba, para que el tirador no se la lleve por delante (m). */
+const RESTO_CORREDIZA = 0.02;
+/** Cómo se mueve la hoja, en el marco de la abertura (z del muro, no de la calle). */
+export function openingMotion(type: OpeningType, setting: OpeningSetting): Mecanismo {
+  const m = medidas(type, setting);
+  if (m.swing) {
+    const caras = [m.e * m.front, m.e * m.back];
+    return {
+      tipo: "gira",
+      x: m.lx0,
+      z: { [1]: Math.max(...caras), [-1]: Math.min(...caras) },
+      largo: m.lx1 - m.lx0,
+      grueso: m.front - m.back,
+    };
+  }
+  return {
+    tipo: "corre",
+    recorrido: m.ix1 - m.ix0 - m.sw - RESTO_CORREDIZA,
+    hojas: [
+      [m.ix0, m.ix0 + m.sw],
+      [m.ix1 - m.sw, m.ix1],
+    ],
+    z: m.e * m.mid,
+    grueso: P.frameDepth,
+  };
+}
+
+/** Ventanas, ventanal y puertas: todas las piezas en el marco de la abertura. */
+export function openingParts(type: OpeningType, setting: OpeningSetting): OpeningParts {
+  const {
+    W,
+    sill,
+    top,
+    floorLevel,
+    swing,
+    h,
+    outside,
+    e,
+    masonry,
+    L,
+    front,
+    back,
+    mid,
+    cx0,
+    cx1,
+    lx0,
+    lx1,
+    ix0,
+    ix1,
+    sw,
+  } = medidas(type, setting);
   // z en "coordenadas de la calle" (positivo = hacia afuera) a z del muro.
   const box = (x0: number, x1: number, y0: number, y1: number, a: number, b: number) =>
     span(x0, x1, y0, y1, e * a, e * b);
@@ -133,12 +231,6 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
   // Las puertas que se abren llevan marco de madera (o pintado, como la hoja); el vano de las ventanas, el material de la pared.
   const jambs = swing ? parts.doorFrame : parts.lining;
 
-  // Profundidad que ocupa la carpintería (marco u hoja de puerta), en coordenadas de la calle.
-  const depth = masonry ? P.masonryFrameDepth : swing ? P.leaf : P.frameDepth,
-    front = masonry ? h - P.masonryRecess : outside ? h - P.frameRecess : depth / 2,
-    back = front - depth,
-    mid = (front + back) / 2;
-
   // Revestimiento del vano: jambas y dintel en todo el espesor; abajo, en las ventanas, la repisa interior.
   const bottom = floorLevel ? sill : sill + L,
     inner = -h - (outside ? P.liningLip : 0);
@@ -153,10 +245,8 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
       parts.lining.push(box(-W / 2, W / 2, sill, sill + L, inner, outside ? front : h));
   }
 
-  // Luz libre dentro del revestimiento.
-  const cx0 = -W / 2 + L,
-    cx1 = W / 2 - L,
-    cy0 = bottom,
+  // Alto libre dentro del revestimiento.
+  const cy0 = bottom,
     cy1 = top - L;
 
   if (!swing) {
@@ -170,17 +260,15 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
       box(cx1 - F, cx1, cy0 + low, cy1 - F, back, front),
     );
     // Dos hojas corredizas en rieles distintos, que se solapan al centro.
-    const ix0 = cx0 + F,
-      ix1 = cx1 - F,
-      iy0 = cy0 + low,
+    const iy0 = cy0 + low,
       iy1 = cy1 - F,
-      sw = (ix1 - ix0 + P.meet) / 2,
       S = P.sashFace;
     const sashes = [
       { x0: ix0, x1: ix0 + sw, z: mid + P.rail },
       { x0: ix1 - sw, x1: ix1, z: mid - P.rail },
     ];
     for (const s of sashes) {
+      const tag = (b: PartBox) => enHoja(b, s === sashes[1] ? 1 : 0);
       const z0 = s.z - P.sashDepth / 2,
         z1 = s.z + P.sashDepth / 2,
         // Contra el marco entra en el canal; el montante del centro no toca el marco.
@@ -189,19 +277,21 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
         ya = iy0 - P.sashBite,
         yb = iy1 + P.sashBite;
       parts.sash.push(
-        box(xa, s.x0 + S, ya, yb, z0, z1),
-        box(s.x1 - S, xb, ya, yb, z0, z1),
-        box(s.x0 + S, s.x1 - S, ya, iy0 + S, z0, z1),
-        box(s.x0 + S, s.x1 - S, iy1 - S, yb, z0, z1),
+        tag(box(xa, s.x0 + S, ya, yb, z0, z1)),
+        tag(box(s.x1 - S, xb, ya, yb, z0, z1)),
+        tag(box(s.x0 + S, s.x1 - S, ya, iy0 + S, z0, z1)),
+        tag(box(s.x0 + S, s.x1 - S, iy1 - S, yb, z0, z1)),
       );
       parts.glass.push(
-        box(
-          s.x0 + S - P.glassBite,
-          s.x1 - S + P.glassBite,
-          iy0 + S - P.glassBite,
-          iy1 - S + P.glassBite,
-          s.z - P.glass / 2,
-          s.z + P.glass / 2,
+        tag(
+          box(
+            s.x0 + S - P.glassBite,
+            s.x1 - S + P.glassBite,
+            iy0 + S - P.glassBite,
+            iy1 - S + P.glassBite,
+            s.z - P.glass / 2,
+            s.z + P.glass / 2,
+          ),
         ),
       );
     }
@@ -211,16 +301,14 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
         x = inside.x0 + S / 2,
         face = inside.z - P.sashDepth / 2;
       parts.hardware.push(
-        box(x - 0.007, x + 0.007, P.handleY - 0.11, P.handleY + 0.11, face - 0.02, face),
+        enHoja(box(x - 0.007, x + 0.007, P.handleY - 0.11, P.handleY + 0.11, face - 0.02, face), 1),
       );
     }
   } else {
     // Puerta: hoja maciza con luz a los costados y arriba; picaportes a los dos lados, del lado de la cerradura (+x).
     const g = P.leafGap,
-      lx0 = cx0 + g,
-      lx1 = cx1 - g,
-      ly1 = cy1 - g;
-    parts.leaf.push(box(lx0, lx1, P.leafFloor, ly1, back, front));
+      ly1 = (masonry ? top - P.frameFace : cy1) - g;
+    parts.leaf.push(enHoja(box(lx0, lx1, P.leafFloor, ly1, back, front)));
     if (!masonry) {
       const j0 = back + P.leafGroove,
         j1 = front - P.leafGroove;
@@ -238,9 +326,16 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
     ] as const) {
       parts.hardware.push(
         // roseta, cuello y manija (apunta hacia las bisagras)
-        box(hx - 0.0225, hx + 0.0225, y - 0.0225, y + 0.0225, face, face + dir * 0.01),
-        box(hx - 0.009, hx + 0.009, y - 0.009, y + 0.009, face + dir * 0.01, face + dir * 0.05),
-        box(hx - 0.12, hx + 0.009, y - 0.009, y + 0.009, face + dir * 0.05, face + dir * 0.068),
+        enHoja(box(hx - 0.0225, hx + 0.0225, y - 0.0225, y + 0.0225, face, face + dir * 0.01)),
+        enHoja(
+          box(hx - 0.009, hx + 0.009, y - 0.009, y + 0.009, face + dir * 0.01, face + dir * 0.05),
+        ),
+        {
+          ...enHoja(
+            box(hx - 0.12, hx + 0.009, y - 0.009, y + 0.009, face + dir * 0.05, face + dir * 0.068),
+          ),
+          manija: true,
+        },
       );
     }
     if (masonry) {
@@ -251,7 +346,6 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
         box(-W / 2, -W / 2 + F, 0, top - F, back, front),
         box(W / 2 - F, W / 2, 0, top - F, back, front),
       );
-      parts.leaf[0] = box(-W / 2 + F + g, W / 2 - F - g, P.leafFloor, top - F - g, back, front);
     }
   }
 
@@ -303,6 +397,12 @@ export function openingParts(type: OpeningType, setting: OpeningSetting): Openin
 
   return parts;
 }
+
+/** Eje del picaporte, a lo largo del muro y en altura (el de las cajas `manija`). */
+export const ejeDelPicaporte = (type: OpeningType, setting: OpeningSetting) => ({
+  x: medidas(type, setting).lx1 - 0.065,
+  y: P.handleY,
+});
 
 /** Todas las cajas de una abertura, en una sola lista (para la vista previa al colocarla). */
 export function allParts(parts: OpeningParts): PartBox[] {

@@ -126,7 +126,7 @@ export type Despeje = {
   plantados: FadeUniform;
 };
 
-function patchFade(
+export function patchFade(
   shader: THREE.WebGLProgramParametersWithUniforms,
   despeje: Despeje,
   alto: number,
@@ -158,6 +158,8 @@ export function createFoliageMaterial(
     color?: THREE.ColorRepresentation;
     /** Alto de la especie, si la persona la puede plantar delante de la casa (m). */
     alto?: number;
+    /** Cuánto se rellena el follaje a la distancia: una copa no se tiene que vaciar; un pasto, sí. */
+    lleno?: number;
   } = {},
 ) {
   const material = new THREE.MeshStandardMaterial({
@@ -174,7 +176,8 @@ export function createFoliageMaterial(
   const image = map.image as { width?: number; height?: number } | undefined;
   const mapSize = new THREE.Vector2(image?.width ?? 1024, image?.height ?? 1024);
   const wrap = o.wrap ?? 0.5,
-    trans = o.translucency ?? 0.32;
+    trans = o.translucency ?? 0.32,
+    lleno = (o.lleno ?? 0.12).toFixed(3);
   material.onBeforeCompile = (shader) => {
     patchFade(shader, despeje, o.alto ?? 0);
     shader.uniforms.uMapSize = { value: mapSize };
@@ -193,7 +196,7 @@ export function createFoliageMaterial(
           // cuadrado opaco) y se compensa un poco, para que la copa no se vacíe.
           vec2 mdx = dFdx( vMapUv * uMapSize ), mdy = dFdy( vMapUv * uMapSize );
           float cutLod = min( 3.0, max( 0.0, 0.5 * log2( max( dot( mdx, mdx ), dot( mdy, mdy ) ) ) ) );
-          diffuseColor.a = textureLod( map, vMapUv, cutLod ).a * opacity * ( 1.0 + 0.12 * cutLod );
+          diffuseColor.a = textureLod( map, vMapUv, cutLod ).a * opacity * ( 1.0 + ${lleno} * cutLod );
         #endif
         #include <alphatest_fragment>`,
       )
@@ -218,7 +221,7 @@ export function createFoliageMaterial(
         ),
       );
   };
-  material.customProgramCacheKey = () => `follaje-${wrap}-${trans}`;
+  material.customProgramCacheKey = () => `follaje-${wrap}-${trans}-${lleno}`;
   return material;
 }
 
@@ -275,7 +278,8 @@ uniform float uFarStart;
 uniform vec3 uFarColor;
 uniform vec3 uMeadowTint;
 uniform vec4 uBaseTint;
-uniform vec3 uSoilTint;
+uniform vec2 uGris;
+uniform vec4 uSoilTint;
 uniform float uSombra;
 #ifdef OTRO_SUELO
 uniform sampler2D uLugarMap;
@@ -283,6 +287,9 @@ uniform sampler2D uLugarNormal;
 uniform sampler2D uLugarOrm;
 uniform vec4 uLugarTint;
 uniform vec3 uCasa;
+#ifdef POR_MANCHAS
+uniform float uDonde;
+#endif
 #endif
 #ifdef CON_MAR
 uniform float uMar;
@@ -328,9 +335,9 @@ const mat2 terrainRot = mat2( 0.8, -0.6, 0.6, 0.8 );
   #define PREPARAR prepararLectura( vMapUv );
 #endif
 // Pasto de campo y no de cancha (tinte.a = 1): algo menos saturado, con manchones secos y otros más verdes y oscuros.
-vec3 entonarSuelo( vec3 c, vec4 tinte, float mancha ) {
+vec3 entonarSuelo( vec3 c, vec4 tinte, float gris, float mancha ) {
   c *= tinte.rgb;
-  c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 1.0 - 0.24 * tinte.a );
+  c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, ( 1.0 - 0.24 * tinte.a ) * ( 1.0 - gris ) );
   c = mix( c, c * vec3( 1.34, 1.13, 0.6 ), smoothstep( 0.5, 0.8, mancha ) * 0.8 * tinte.a );
   return mix( c, c * vec3( 0.8, 0.9, 0.74 ), ( 1.0 - smoothstep( 0.16, 0.42, mancha ) ) * 0.6 * tinte.a );
 }`;
@@ -353,6 +360,11 @@ float lugar = 0.0;
 #ifdef OTRO_SUELO
   // el suelo elegido queda alrededor de la casa, con un borde irregular; más allá, el del lugar
   lugar = smoothstep( uCasa.z + 3.0, uCasa.z + 9.0, length( wxz - uCasa.xy ) + ( n1 - 0.5 ) * 11.0 );
+  #ifdef POR_MANCHAS
+    // detrás de la playa se reparten: el pasto donde hay pastizal y la arena donde no
+    float cubre = smoothstep( 0.12, 0.88, masks.b * 0.95 + ( n1 - 0.5 ) * 0.9 + ( n2 - 0.5 ) * 0.5 );
+    lugar *= mix( 1.0 - cubre, cubre, uDonde );
+  #endif
   // el borde no es un degradé: el pasto avanza sobre la arena en manchas y briznas
   lugar += ( ( terrainNoise( wxz * 1.7 ) - 0.5 ) * 1.1 + ( terrainNoise( wxz * 7.3 ) - 0.5 ) * 0.8 ) * 4.0 * lugar * ( 1.0 - lugar );
   lugar = smoothstep( 0.24, 0.76, lugar );
@@ -362,14 +374,15 @@ float lugar = 0.0;
   float mancha = terrainFbm( wxz * 0.11 + 11.0 ) + ( n2 - 0.5 ) * 0.4;
   // segunda lectura girada y a otra escala: suma variación amplia
   vec3 baseCol = mix( LEER( map, vMapUv ).rgb, texture2D( map, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 );
-  baseCol = entonarSuelo( baseCol, uBaseTint, mancha );
+  baseCol = entonarSuelo( baseCol, uBaseTint, uGris.x, mancha );
   #ifdef OTRO_SUELO
     vec3 lugarCol = mix( LEER( uLugarMap, vMapUv ).rgb, texture2D( uLugarMap, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 );
-    baseCol = mix( baseCol, entonarSuelo( lugarCol, uLugarTint, mancha ), lugar );
+    baseCol = mix( baseCol, entonarSuelo( lugarCol, uLugarTint, uGris.y, mancha ), lugar );
   #endif
   vec3 soilCol = texture2D( uSoilMap, soilUv ).rgb;
   soilCol = mix( soilCol, texture2D( uSoilMap, terrainRot * soilUv * 0.41 + 0.17 ).rgb, 0.25 + 0.3 * n1 );
-  terrainCol = mix( baseCol, soilCol * uSoilTint, litter );
+  soilCol = mix( soilCol, vec3( dot( soilCol, vec3( 0.2126, 0.7152, 0.0722 ) ) ), uSoilTint.a );
+  terrainCol = mix( baseCol, soilCol * uSoilTint.rgb, litter );
 #endif
 // pastizal alto (más seco), variación amplia de tono y sombra de las copas
 terrainCol *= mix( vec3( 1.0 ), uMeadowTint, masks.b * ( 0.45 + 0.4 * n1 ) );
@@ -393,7 +406,7 @@ type SueloMapas = {
   aoMap?: THREE.Texture;
 };
 /** Tinte de un suelo: color y cuánto varía como pasto de campo (0 = nada, 1 = manchones secos y verdes). */
-export type TinteSuelo = { color: THREE.Color; verde: number };
+export type TinteSuelo = { color: THREE.Color; verde: number; gris?: number };
 
 /**
  * Terreno: `base` es el pasto o la arena del lote (los mismos mapas del suelo de siempre, con su repetición en metros),
@@ -413,8 +426,11 @@ export function createTerrainMaterial(
     meadowTint: THREE.Color;
     baseTint: TinteSuelo;
     lugarTint: TinteSuelo;
-    /** Color de la hojarasca y cuánto oscurecen el suelo las copas (0–1). */
+    /** Los dos suelos se reparten por manchas: 1 = el del lugar va donde hay pastizal, 0 = donde no lo hay. `null`: el del lugar rodea al del lote. */
+    manchas?: 0 | 1 | null;
+    /** Color de la hojarasca, cuánto se apaga hacia el gris (0–1) y cuánto oscurecen el suelo las copas (0–1). */
     soilTint: THREE.Color;
+    soilGris?: number;
     sombra: number;
     /** Centro (x, z) y radio de la casa en el paisaje: hasta ahí, y unos metros más, llega el suelo del lote. */
     casa: THREE.Vector3;
@@ -449,7 +465,10 @@ export function createTerrainMaterial(
     uFarColor: { value: o.farColor },
     uMeadowTint: { value: o.meadowTint },
     uBaseTint: { value: tinte(o.baseTint) },
-    uSoilTint: { value: o.soilTint },
+    uGris: { value: new THREE.Vector2(o.baseTint.gris ?? 0, o.lugarTint.gris ?? 0) },
+    uSoilTint: {
+      value: new THREE.Vector4(o.soilTint.r, o.soilTint.g, o.soilTint.b, o.soilGris ?? 0),
+    },
     uSombra: { value: o.sombra },
   };
   const defines: Record<string, string> = {};
@@ -461,6 +480,10 @@ export function createTerrainMaterial(
     uniforms.uLugarOrm = { value: lugar.roughnessMap ?? lugar.map };
     uniforms.uLugarTint = { value: tinte(o.lugarTint) };
     uniforms.uCasa = { value: o.casa };
+    if (o.manchas != null) {
+      defines.POR_MANCHAS = "";
+      uniforms.uDonde = { value: o.manchas };
+    }
   }
   if (o.mar !== null) {
     defines.CON_MAR = "";

@@ -1,15 +1,15 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Barras, Cargando } from "@/components/sitio/Barras";
+import { Resguardo } from "@/components/sitio/Resguardo";
+import { hayWebgl } from "@/lib/webgl";
 import { EditorToolbar, EditorPanel } from "./EditorTools";
 import PlanEditor from './PlanEditor';
 import { EntornoToolbar } from "./EntornoToolbar";
 import { useConfigurator } from "@/store/useConfigurator";
 import { useDesignLibrary } from "@/store/useDesignLibrary";
-import { SYSTEMS } from "@/lib/cotizador";
-import { systemOf } from "@/config/systems";
 import { Panels, STEPS } from "./Panels";
-import { DesignerIntro } from "./DesignerIntro";
 import { SystemSelector } from "./SystemSelector";
 import { SavedDesigns } from "./SavedDesigns";
 import { Summary } from "./Summary";
@@ -17,21 +17,14 @@ import { VisorAlternativo } from "./VisorAlternativo";
 import "./configurator.css";
 const Viewer3D = lazy(() => import("./Viewer3D"));
 const PlanStudio = lazy(() => import("./PlanStudio"));
-class ViewerBoundary extends Component<
-  { children: ReactNode; onFail: () => void },
-  { failed: boolean }
-> {
-  override state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  override componentDidCatch() {
-    this.props.onFail();
-  }
-  override render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
+
+const MODOS = [
+  { id: "3d", name: "Diseñar en 3D", text: "Armá tu casa y recorrela" },
+  { id: "plano", name: "Dibujar plano 1:1", text: "Paredes, puertas y ventanas en medidas reales" },
+] as const;
+/** Nombre corto de un paso, para que los ocho entren a la vista. */
+const PASO_CORTO: Record<string, string> = { "Extras y opcionales": "Extras" };
+
 export default function Configurator() {
   const [step, setStep] = useState(0),
     [failed, setFailed] = useState(false),
@@ -44,8 +37,7 @@ export default function Configurator() {
     // navegador (autoguardado) y, si no hay ninguno, se abre con la distribución sugerida (Compacta abierta).
     // Después, todo cambio se autoguarda solo (ver store/useDesignLibrary.ts).
     const stopSaving = useDesignLibrary.getState().init();
-    const canvas = document.createElement("canvas");
-    if (!canvas.getContext("webgl2") && !canvas.getContext("webgl")) setFailed(true);
+    if (!hayWebgl()) setFailed(true);
     const key = (e: KeyboardEvent) => {
       if (
         !(e.ctrlKey || e.metaKey) ||
@@ -76,106 +68,84 @@ export default function Configurator() {
     // El deck se ve desde afuera.
     if (n === 6 && s.view !== "exterior") s.setView("exterior");
   };
+  const planta = s.view === "planta" && (s.tool === "contour" || s.tool === "wall");
   return (
-    <section
-      id="disenar-3d"
-      className="scroll-mt-28 border-y border-border bg-secondary py-14 sm:py-20"
-      aria-labelledby="config-title"
-    >
-      <div className="mx-auto max-w-7xl px-4 sm:px-8">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="mb-3 text-[10px] font-semibold uppercase text-primary">
-              SCH Construcciones · {SYSTEMS[systemOf(s.config.finish)].name}
-            </p>
-            <h2 id="config-title" className="font-display text-4xl font-medium sm:text-5xl">
-              Diseñá tu casa
-            </h2>
-          </div>
-          {mode === "3d" && (
-            <span className="text-xs text-foreground/60">
-              {Number(s.config.m2.toFixed(2))} m² · {s.config.openings.length} aberturas
-            </span>
-          )}
-        </div>
-        <DesignerIntro />
-        <div role="tablist" aria-label="Modo del diseñador" className="mb-6 grid gap-1 border border-border bg-background p-1 sm:grid-cols-2">
-          {([
-            { id: "3d", name: "Diseñar en 3D", text: "Armá tu casa y recorrela" },
-            { id: "plano", name: "Dibujar plano 1:1", text: "Paredes, puertas y ventanas en medidas reales" },
-          ] as const).map((m) => (
+    <section id="disenar-3d" className="taller" aria-labelledby="config-title">
+      <div className="taller-barra">
+        <h1 id="config-title" className="titulo-4">Diseñá tu casa</h1>
+        <div role="tablist" aria-label="Modo del diseñador" className="taller-modos">
+          {MODOS.map((m) => (
             <button
               key={m.id}
               type="button"
               role="tab"
               id={`modo-${m.id}`}
+              title={m.text}
               aria-selected={mode === m.id}
               aria-controls="modo-panel"
               onClick={() => { setMode(m.id); if (m.id === "plano") setHandoff(null); }}
-              className={`flex min-h-14 flex-col items-start justify-center px-4 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${mode === m.id ? "bg-primary text-primary-foreground" : "hover:bg-secondary"}`}
             >
-              <span className="text-sm font-semibold">{m.name}</span>
-              <span className={`text-[11px] ${mode === m.id ? "text-primary-foreground/85" : "text-foreground/65"}`}>{m.text}</span>
+              {m.name}
             </button>
           ))}
         </div>
-        <div id="modo-panel" role="tabpanel" aria-labelledby={`modo-${mode}`}>
+        <SavedDesigns />
+        <a href="#guia" className="enlace inline-flex min-h-11 items-center text-sm max-sm:hidden">Cómo se usa</a>
+      </div>
+      <div id="modo-panel" role="tabpanel" aria-labelledby={`modo-${mode}`}>
         {mode === "plano" ? (
-          <Suspense fallback={<div className="border-y border-border py-10 text-sm text-foreground/70" role="status">Preparando el plano…</div>}>
+          <Suspense fallback={<div className="grid min-h-[60svh] place-items-center"><Cargando texto="Preparando el plano" /></div>}>
             <PlanStudio
               onShow3D={(message) => {
                 setHandoff(message);
                 setMode("3d");
                 setStep(0);
-                document.getElementById("modo-panel")?.scrollIntoView({ block: "start", behavior: "smooth" });
+                document.getElementById("config-title")?.scrollIntoView({ block: "center", behavior: "smooth" });
               }}
             />
           </Suspense>
         ) : (
-        <>
-        {handoff && (
-          <div role="status" className="mb-4 flex items-start justify-between gap-3 border border-primary/50 bg-primary/5 p-3 text-sm leading-6">
-            <p>{handoff}</p>
-            <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Cerrar aviso" onClick={() => setHandoff(null)}>×</Button>
-          </div>
-        )}
-        <SavedDesigns />
-        <SystemSelector />
-        <EditorToolbar />
-        {!failed && <EntornoToolbar onStep={changeStep} />}
-          <div className="grid min-w-0 gap-0 border-y border-border lg:grid-cols-[minmax(0,1fr)_380px]">
-            {s.view === "planta" && (s.tool === "contour" || s.tool === "wall") ? (
-              <div className="config-viewer">
-                <PlanEditor key={s.tool} resetKey={0} />
-              </div>
-            ) : failed ? (
-              <VisorAlternativo
-                onRetry={() => {
-                  setFailed(false);
-                  setViewerAttempt((v) => v + 1);
-                }}
-              />
-            ) : (
-              <ViewerBoundary key={viewerAttempt} onFail={() => setFailed(true)}>
-              <Suspense
-                fallback={
-                  <div
-                    className="config-viewer flex items-center justify-center bg-secondary text-sm text-foreground/70"
-                    role="status"
-                  >
-                    Preparando tu casa…
-                  </div>
-                }
-              >
-                <Viewer3D onFail={() => setFailed(true)} />
-              </Suspense>
-              </ViewerBoundary>
-            )}
-            <div className="config-panel min-w-0 border-border bg-background px-4 py-5 sm:px-6 lg:border-l">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase text-primary">
-                  {String(step + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
-                </span>
+          <div className="taller-mesa">
+            <EditorToolbar />
+            <div className="taller-visor">
+              {!failed && <EntornoToolbar onStep={changeStep} />}
+              {planta ? (
+                <div className="config-viewer">
+                  <PlanEditor key={s.tool} resetKey={0} />
+                </div>
+              ) : failed ? (
+                <VisorAlternativo
+                  onRetry={() => {
+                    setFailed(false);
+                    setViewerAttempt((v) => v + 1);
+                  }}
+                />
+              ) : (
+                <Resguardo key={viewerAttempt} alFallar={() => setFailed(true)}>
+                  <Suspense fallback={<div className="config-viewer grid place-items-center"><Cargando texto="Preparando tu casa" /></div>}>
+                    <Viewer3D onFail={() => setFailed(true)} />
+                  </Suspense>
+                </Resguardo>
+              )}
+            </div>
+            <div className="config-panel">
+              {handoff && (
+                <div role="status" className="flex items-start justify-between gap-3 bg-card p-3 text-sm leading-6">
+                  <p>{handoff}</p>
+                  <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Cerrar aviso" onClick={() => setHandoff(null)}><X size={18} /></Button>
+                </div>
+              )}
+              <SystemSelector />
+              <nav aria-label="Pasos de configuración" className="taller-pasos">
+                {STEPS.map((name, i) => (
+                  <button key={name} type="button" aria-label={`${i + 1}. ${name}`} aria-current={step === i ? "step" : undefined} onClick={() => changeStep(i)}>
+                    {PASO_CORTO[name] ?? name}
+                  </button>
+                ))}
+              </nav>
+              <EditorPanel />
+              <div className="flex items-center justify-between gap-3 pt-6">
+                <h2 className="titulo-3">{STEPS[step]}</h2>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -190,51 +160,23 @@ export default function Configurator() {
                   <RotateCcw size={16} />
                 </Button>
               </div>
-              <nav aria-label="Pasos de configuración" className="mb-6 grid grid-cols-8 gap-1">
-                {STEPS.map((name, i) => (
-                  <Button
-                    key={name}
-                    variant="ghost"
-                    className="h-11 min-h-11 rounded-none p-0"
-                    aria-label={`${i + 1}. ${name}`}
-                    aria-current={step === i ? "step" : undefined}
-                    title={name}
-                    onClick={() => changeStep(i)}
-                  >
-                    <span className={`h-1 w-full ${i <= step ? "bg-primary" : "bg-secondary"}`} />
-                  </Button>
-                ))}
-              </nav>
-              <EditorPanel />
-              <h3 className="mt-5 font-display text-2xl font-medium">{STEPS[step]}</h3>
               <Panels step={step} />
-              <div className="mb-6 flex items-center justify-between gap-2">
-                <Button
-                  variant="ghost"
-                  className="min-h-11"
-                  disabled={step === 0}
-                  onClick={() => changeStep(step - 1)}
-                >
-                  <ArrowLeft size={16} />
+              <div className="flex items-center justify-between gap-2 pb-6">
+                <Button variant="ghost" className="-ml-3 min-h-11 px-3" disabled={step === 0} onClick={() => changeStep(step - 1)}>
+                  <Barras hacia="izquierda" />
                   Anterior
                 </Button>
                 {step < STEPS.length - 1 && (
-                  <Button
-                    variant="outline"
-                    className="min-h-11"
-                    onClick={() => changeStep(step + 1)}
-                  >
-                    Siguiente
-                    <ArrowRight size={16} />
+                  <Button variant="outline" className="min-h-11" onClick={() => changeStep(step + 1)}>
+                    Siguiente: {(PASO_CORTO[STEPS[step + 1]] ?? STEPS[step + 1]).toLocaleLowerCase("es")}
+                    <Barras />
                   </Button>
                 )}
               </div>
               {step !== STEPS.length - 1 && <Summary />}
             </div>
           </div>
-        </>
         )}
-        </div>
       </div>
     </section>
   );

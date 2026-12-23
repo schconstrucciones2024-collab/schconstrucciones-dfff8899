@@ -1,3 +1,4 @@
+import { enCosta, fueraDelLote, loma, marAdentro } from "./costa";
 import {
   CLARO,
   LANDSCAPE,
@@ -8,23 +9,18 @@ import {
   smoothstep,
   type Bioma,
   type BiomaId,
+  type CostaDelBioma,
 } from "./landscape";
+import { PUNTA } from "./punta";
 
 /**
- * Los otros paisajes del visor, además del claro entre lomas (`CLARO`, en `landscape.ts`): pradera, costa y monte. Cada uno
- * dice cómo es su relieve, dónde crecen árboles, arbustos y pastos y qué cubre el suelo; el reparto de plantas es el mismo
+ * Los otros paisajes del visor, además del claro entre lomas (`CLARO`, en `landscape.ts`): pradera, costa y monte, acá, y la punta
+ * de rocas, en `punta.ts`. Cada uno dice cómo es su relieve, dónde crecen árboles, arbustos y pastos y qué cubre el suelo; el reparto de plantas es el mismo
  * para todos. Son funciones puras: las usan la malla del terreno, la cámara (que no atraviesa las lomas), el paseo a pie y
  * las pruebas.
  *
  * Son ilustrativos: no representan un terreno, una playa ni un lugar reales.
  */
-
-/** 1 fuera del lote, 0 adentro, con una transición de `ancho` metros: el lote queda siempre plano. */
-const fueraDelLote = (x: number, z: number, ancho: number) =>
-  smoothstep(LANDSCAPE.flat, LANDSCAPE.flat + ancho, clearingDistance(x, z));
-
-/** Lo que asoma de `v` por encima de cero, con el arranque redondeado: una loma sale del llano sin quiebre. */
-const loma = (v: number, suave = 0.05) => (v + Math.sqrt(v * v + suave * suave)) / 2;
 
 /* --------------------------------------------------------------------------------------------- pradera */
 
@@ -99,23 +95,11 @@ const PRADERA: Bioma = {
 
 /* --------------------------------------------------------------------------------------------- costa */
 
-/** Hacia dónde queda el mar (unitario): al fondo de la vista de entrada, un poco a la derecha. */
-export const RUMBO_MAR = { x: 0.342, z: -0.9397 } as const;
 /** Nivel del mar respecto del lote (m). */
 export const NIVEL_MAR = -2.4;
 /** Ancho de la playa entre el pie del médano y el agua (m). */
 const PLAYA = 36;
 
-/** Coordenadas de la costa: `s`, distancia hacia el mar, y `t`, a lo largo de la orilla. */
-export const enCosta = (x: number, z: number) => ({
-  s: x * RUMBO_MAR.x + z * RUMBO_MAR.z,
-  t: -x * RUMBO_MAR.z + z * RUMBO_MAR.x,
-});
-/** Punto del terreno que está en (`s`, `t`). */
-export const desdeCosta = (s: number, t: number) => ({
-  x: s * RUMBO_MAR.x - t * RUMBO_MAR.z,
-  z: s * RUMBO_MAR.z + t * RUMBO_MAR.x,
-});
 /** Dónde está la orilla (distancia `s`) a lo largo de la costa: ondas suaves y, hacia un lado, una punta que cierra la bahía. */
 export function orilla(t: number): number {
   return (
@@ -126,11 +110,8 @@ export function orilla(t: number): number {
     70 * smoothstep(320, 900, t)
   );
 }
-/** Metros mar adentro (positivo) o tierra adentro (negativo). */
-export function marAdentro(x: number, z: number): number {
-  const { s, t } = enCosta(x, z);
-  return s - orilla(t);
-}
+const MAR_COSTA: CostaDelBioma = { nivel: NIVEL_MAR, orilla };
+const adentroDelMar = (x: number, z: number) => marAdentro(MAR_COSTA, x, z);
 /** Cuánto médano hay en un lugar (0–1): un cordón a lo largo de la playa y otro más bajo detrás. */
 function medano(x: number, z: number): number {
   const { s, t } = enCosta(x, z),
@@ -149,7 +130,7 @@ function medano(x: number, z: number): number {
 /** Médanos, playa que baja al mar y, tierra adentro, lomas fijadas con pinos. */
 function alturaCosta(x: number, z: number): number {
   const { t } = enCosta(x, z),
-    off = marAdentro(x, z),
+    off = adentroDelMar(x, z),
     playa =
       NIVEL_MAR * Math.pow(clamp((off + PLAYA) / PLAYA, 0, 1), 1.25) - Math.max(0, off) * 0.083,
     k = fueraDelLote(x, z, 15);
@@ -178,7 +159,7 @@ const COSTA: Bioma = {
     const d = clearingDistance(x, z),
       r = Math.hypot(x, z);
     if (d < COSTA.edge(x, z)) return 0;
-    const tierra = 1 - smoothstep(-112, -80, marAdentro(x, z)),
+    const tierra = 1 - smoothstep(-112, -80, adentroDelMar(x, z)),
       pinar = smoothstep(0.36, 0.6, fbm(x * 0.021 - 3, z * 0.021 + 7, 4, 251));
     return clamp((0.04 + 0.96 * pinar) * tierra * (1 - smoothstep(180, 250, r)), 0, 1);
   },
@@ -189,7 +170,7 @@ const COSTA: Bioma = {
   palmGroups: 5,
   shrubs: (x, z) => {
     if (clearingDistance(x, z) < LANDSCAPE.flat + 2) return 0;
-    const off = marAdentro(x, z);
+    const off = adentroDelMar(x, z);
     return (
       (1 - smoothstep(-70, -52, off)) *
       (0.1 + 0.4 * Math.exp(-(((off + 78) / 16) ** 2))) *
@@ -199,24 +180,26 @@ const COSTA: Bioma = {
   grassStart: 30,
   grass: (x, z, shade) => {
     // Pasto de médano: tupido en el cordón y su lomo, ralo hacia el lote, nada en la playa.
-    const off = marAdentro(x, z),
+    const off = adentroDelMar(x, z),
       m = Math.min(1, medano(x, z) * 1.6),
       seco = 1 - smoothstep(-27, -19, off);
     return { density: seco * (0.07 + 0.93 * m) * (1 - 0.6 * shade), dry: 0.42 + 0.35 * m };
   },
   litter: (x, z) =>
-    (1 - smoothstep(-104, -76, marAdentro(x, z))) *
+    (1 - smoothstep(-104, -76, adentroDelMar(x, z))) *
     smoothstep(LANDSCAPE.flat, LANDSCAPE.flat + 16, clearingDistance(x, z)) *
     (0.25 + 0.5 * fbm(x * 0.05, z * 0.05, 3, 263)),
   meadow: (x, z) => 0.7 * Math.min(1, medano(x, z)),
   far: (x, z) => ({
     canopy:
-      (1 - smoothstep(-128, -88, marAdentro(x, z))) *
+      (1 - smoothstep(-128, -88, adentroDelMar(x, z))) *
       (0.45 + 0.55 * smoothstep(0.36, 0.6, fbm(x * 0.021 - 3, z * 0.021 + 7, 4, 251))),
     start: 205,
   }),
   amount: { trees: 0.62, shrubs: 0.45, tufts: 1.15, ferns: 0 },
   lod: 0.9,
+  mar: MAR_COSTA,
+  matas: { cuantas: [2, 9], radio: 1.1 },
 };
 
 /* --------------------------------------------------------------------------------------------- monte */
@@ -296,5 +279,6 @@ export const BIOMAS: Record<BiomaId, Bioma> = {
   claro: CLARO,
   pradera: PRADERA,
   costa: COSTA,
+  punta: PUNTA,
   monte: MONTE,
 };
