@@ -1,0 +1,56 @@
+/* La superficie se elige sobre una regla: una marca cada 10 m². */
+.regla { display: grid; grid-template-columns: 3rem minmax(0, 1fr) 3rem; align-items: start; gap: 0.6rem; }
+.regla-boton { display: grid; place-items: center; height: 3.5rem; border: 1px solid var(--input); cursor: pointer; transition: background-color 0.25s ease, color 0.25s ease; }
+.regla-boton:disabled { opacity: 0.35; cursor: default; }
+@media (hover: hover) { .regla-boton:not(:disabled):hover { background: var(--foreground); color: var(--background); } }
+
+.regla-cuerpo {
+  --mango: 5.5rem;
+  --recorrido: calc(100% - var(--mango));
+  position: relative;
+  height: 5.6rem;
+}
+.regla-cuerpo::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3.5rem;
+  background: var(--card);
+}
+.regla-lleno { position: absolute; top: 0; left: 0; height: 3.5rem; width: calc(var(--mango) / 2 + var(--recorrido) * var(--v)); background: var(--primary); }
+.regla-mango {
+  position: absolute;
+  top: -0.35rem;
+  left: calc(var(--recorrido) * var(--v));
+  width: var(--mango);
+  height: 4.2rem;
+  display: grid;
+  place-items: center;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 1.15rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+.regla input { position: absolute; inset: 0 0 auto; z-index: 1; width: 100%; height: 3.5rem; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.regla input::-webkit-slider-thumb { width: var(--mango); height: 3.5rem; }
+.regla input::-moz-range-thumb { width: var(--mango); height: 3.5rem; }
+.regla input:focus-visible ~ .regla-mango { outline: 2px solid var(--ring); outline-offset: 3px; }
+
+.regla-marcas {
+  position: absolute;
+  inset: 4.1rem calc(var(--mango) / 2) 0;
+  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px calc(100% / var(--partes))) 0 0 / 100% 0.45rem no-repeat;
+  border-right: 1px solid transparent;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.regla-marcas > i { position: absolute; top: 0; left: calc(100% * var(--v)); padding-top: 0.6rem; font-style: normal; line-height: 1; transform: translateX(-50%); }
+.regla-marcas > i::before { content: ""; position: absolute; top: 0; left: 50%; width: 2px; height: 0.45rem; margin-left: -1px; background: var(--foreground); }
+
+@media (max-width: 30rem) {
+  .regla { grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; gap: 0.3rem; }
+  .regla-cuerpo { --mango: 4.5rem; }
+  .regla-mango { font-size: 1.05rem; }
+  .regla-marcas { font-size: 0.8125rem; font-stretch: 80%; }
+}

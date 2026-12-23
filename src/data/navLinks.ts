@@ -4,6 +4,8 @@
  * Proyectos, Nuestro proceso y Contacto. Las herramientas (3D, cotizador, preguntas) quedan dentro de "Servicios".
  */
 export type NavLink = { label: string; id: string };
+/** Una herramienta puede tener su propia página; en la home queda además una entrada resumida con ese id. */
+export type ToolLink = NavLink & { to?: "/disenar" | "/cotizar"; detail: string };
 
 export const MAIN_NAV: NavLink[] = [
   { label: "Inicio", id: "inicio" },
@@ -16,10 +18,10 @@ export const MAIN_NAV: NavLink[] = [
 ];
 
 /** Herramientas de la web: se ofrecen dentro del menú "Servicios" y en el pie. */
-export const TOOL_NAV: NavLink[] = [
-  { label: "Diseñá tu casa en 3D", id: "disenar" },
-  { label: "Cotizá tu casa", id: "cotizar" },
-  { label: "Preguntas frecuentes", id: "preguntas-frecuentes" },
+export const TOOL_NAV: ToolLink[] = [
+  { label: "Diseñá tu casa en 3D", id: "disenar", to: "/disenar", detail: "Forma, medidas, materiales y precio" },
+  { label: "Cotizá tu casa", id: "cotizar", to: "/cotizar", detail: "Precio por metro cuadrado y extras" },
+  { label: "Preguntas frecuentes", id: "preguntas-frecuentes", detail: "Plazos, pagos y qué incluye" },
 ];
 
 /** Ids de las secciones de la home, en el orden en que aparecen en la página (para marcar la sección activa). */

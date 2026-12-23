@@ -1,214 +1,114 @@
-import { useCallback, useState } from "react";
+import { useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDownRight, ArrowUpRight, Expand, MessageCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { FAMILY_CONTINUITY, SCH_PROJECT_COUNT } from "@/data/projects";
 import { PROJECT_STORIES, type ProjectStory } from "@/data/projectStories";
 import { whatsappUrl } from "@/lib/contactInquiry";
-import { responsive } from "@/lib/img";
+import { EN_CELULAR, responsive } from "@/lib/img";
 import { Reveal } from "@/lib/motion";
-import { Cota, SheetMarks } from "@/components/plano/Plano";
-import { sheetNumber } from "@/components/plano/sheet";
-import { Lightbox } from "./Lightbox";
-import { SectionHeading } from "./SectionHeading";
+import { ultimaObra } from "@/lib/obra";
+import { Barras } from "@/components/sitio/Barras";
+import { BotonEnlace, BotonPagina } from "@/components/sitio/Boton";
+import "./pared.css";
 
-/** Número de lámina de cada obra dentro de la sección Proyectos (Lámina 05): 05.01, 05.02… */
-const SECTION_SHEET = "05";
-const sheetOf = (index: number) => `${SECTION_SHEET}.${sheetNumber(index + 1)}`;
-const anchorOf = (project: ProjectStory) => `obra-${project.slug}`;
-const yearOf = (project: ProjectStory) => (project.preSCH ? "Antes de SCH" : project.year);
-const placeOf = (project: ProjectStory) => project.location?.split(",")[0];
+/** La tabla que está abierta al llegar, en escritorio. En el celular arranca abierta la primera (ver pared.css). */
+const INICIAL = PROJECT_STORIES.findIndex((p) => p.slug === "lo-de-cata");
 
-/** Las portadas son afiches 4:5 con el título de la obra incluido: se muestran enteras, sin recortar. */
-function Poster({ project, sizes, onOpen, priority = false }: { project: ProjectStory; sizes: string; onOpen: () => void; priority?: boolean }) {
-  const image = responsive(project.src);
-  return (
-    <Button variant="ghost" type="button" onClick={onOpen} aria-label={`Ver galería de ${project.name}`} className="group block h-auto w-full whitespace-normal rounded-none p-0 text-left hover:bg-transparent">
-      <span className="relative block aspect-[1600/1987] overflow-hidden bg-card">
-        <img
-          src={image.src}
-          srcSet={image.srcSet}
-          sizes={sizes}
-          alt={project.alt}
-          width={1600}
-          height={1987}
-          loading={priority ? "eager" : "lazy"}
-          decoding="async"
-          className="size-full object-cover"
-        />
-        <span className="plano-label absolute bottom-3 right-3 inline-flex items-center gap-1.5 bg-background/85 px-2.5 py-1.5 text-foreground opacity-0 backdrop-blur-sm transition-opacity duration-500 group-hover:opacity-100 group-focus-visible:opacity-100">
-          <Expand aria-hidden="true" className="size-3.5" /> {project.images.length} imágenes
-        </span>
-      </span>
-    </Button>
-  );
+/** Lo que entra debajo de una tabla angosta: el año, o que es de antes de SCH. */
+const marca = (p: ProjectStory) => (p.preSCH ? "Antes" : /^\d/.test(p.year) ? p.year : "");
+const cuando = (p: ProjectStory) => (p.preSCH ? "Antes de SCH" : /^\d/.test(p.year) ? p.year : null);
+
+function Datos({ obra, className = "" }: { obra: ProjectStory; className?: string }) {
+  const datos = [cuando(obra), obra.location, obra.area].filter(Boolean);
+  return <p className={`rotulo flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground ${className}`}>{datos.map((d) => <span key={d}>{d}</span>)}</p>;
 }
 
-/** Ficha técnica en HTML, con los datos de src/data/projectFacts.ts (los mismos de la ficha original). */
-function Ficha({ project, limit }: { project: ProjectStory; limit?: number }) {
+function Acciones({ obra }: { obra: ProjectStory }) {
   return (
-    <dl className="text-sm">
-      {project.data.slice(0, limit).map(([label, value]) => (
-        <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-dashed border-border py-2.5 first:border-t first:border-solid">
-          <dt className="text-foreground/65">{label}</dt>
-          <dd className="plano-label text-right text-[0.75rem] text-foreground">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** Rótulo de la lámina: número, año y lugar, como el bloque de título de un plano. */
-function Rotulo({ project, sheet }: { project: ProjectStory; sheet: string }) {
-  return (
-    <div className="rotulo text-foreground [grid-template-columns:minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.6fr)]">
-      <p className="plano-label"><span className="block text-foreground/50">Lámina</span>{sheet}</p>
-      <p className="plano-label"><span className="block text-foreground/50">Año</span>{yearOf(project)}</p>
-      <p className="plano-label truncate"><span className="block text-foreground/50">Lugar</span>{placeOf(project) ?? "—"}</p>
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:gap-3">
+      <BotonPagina to="/proyectos/$slug" params={{ slug: obra.slug }}>Conocer la obra</BotonPagina>
+      <BotonEnlace aspecto="linea" hacia={null} href={whatsappUrl(`Hola SCH, vi el proyecto ${obra.name} y quiero consultar por mi obra.`)}>Quiero algo así</BotonEnlace>
     </div>
   );
 }
 
-/** Índice de láminas: la lista de obras con año y superficie, para leer todo de un vistazo y saltar a cada una. */
-function Indice({ projects }: { projects: ProjectStory[] }) {
-  return (
-    <Reveal className="mt-14">
-      <div className="flex items-baseline justify-between gap-4 border-b border-foreground/25 pb-3">
-        <h3 className="plano-label text-primary">Índice de láminas</h3>
-        <p className="plano-label text-foreground/55">{SCH_PROJECT_COUNT} proyectos · Punta del Diablo</p>
-      </div>
-      <ol className="divide-y divide-border">
-        {projects.map((project, i) => (
-          <li key={project.slug} className="indice-row">
-            <a href={`#${anchorOf(project)}`} className="group grid min-h-12 grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-4 py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_7rem_minmax(0,14rem)_1.5rem]">
-              <span className="plano-label text-foreground/55">{sheetOf(i)}</span>
-              <span className="truncate font-display text-lg font-medium transition-colors group-hover:text-primary">{project.name}</span>
-              <span className="plano-label text-right text-foreground/70 sm:text-left">{project.year}</span>
-              <span className="plano-label col-start-2 truncate text-foreground/55 sm:col-start-auto">{project.area ?? project.subtitle}</span>
-              <ArrowDownRight aria-hidden="true" className="hidden size-4 text-foreground/40 transition-colors group-hover:text-primary sm:block" />
-            </a>
-          </li>
-        ))}
-      </ol>
-    </Reveal>
-  );
-}
-
-/** Obra más reciente, a gran formato: portada, ficha completa, ambientes y acciones. */
-function Featured({ project, onOpen }: { project: ProjectStory; onOpen: () => void }) {
-  return (
-    <Reveal as="article" id={anchorOf(project)} aria-labelledby={`${anchorOf(project)}-t`} data-cota={`Lámina ${sheetOf(0)}`} className="obra-sheet sheet mt-16 scroll-mt-24 bg-background/50">
-      <SheetMarks />
-      <div className="grid lg:grid-cols-12">
-        <div className="border-b border-border p-4 sm:p-6 lg:col-span-5 lg:border-b-0 lg:border-r">
-          <Poster project={project} sizes="(min-width: 1024px) 38vw, 92vw" onOpen={onOpen} priority />
-        </div>
-        <div className="flex flex-col p-5 sm:p-8 lg:col-span-7 lg:p-10">
-          <p className="plano-label text-primary">Obra más reciente · {project.year}</p>
-          <h3 id={`${anchorOf(project)}-t`} className="mt-4 font-display text-3xl font-semibold leading-tight tracking-[-0.01em] sm:text-5xl">{project.name}</h3>
-          <p className="mt-2 text-sm uppercase tracking-[0.18em] text-foreground/60">{project.subtitle}</p>
-          {project.area && <Cota className="mt-8 max-w-md text-foreground" label={project.area} />}
-          <p className="mt-6 max-w-2xl text-base leading-8 text-foreground/80">{project.description}</p>
-          <div className="mt-8 grid gap-8 sm:grid-cols-2">
-            <div>
-              <p className="plano-label mb-3 text-foreground/55">Ficha</p>
-              <Ficha project={project} />
-            </div>
-            {project.spaces.length > 0 && (
-              <div>
-                <p className="plano-label mb-3 text-foreground/55">Espacios</p>
-                <ul className="space-y-2 text-sm leading-6 text-foreground/80">
-                  {project.spaces.map((space) => <li key={space} className="flex gap-3"><span aria-hidden="true" className="mt-3 h-px w-3 shrink-0 bg-primary" />{space}</li>)}
-                </ul>
-              </div>
-            )}
-          </div>
-          <div className="mt-auto flex flex-col gap-3 pt-10 sm:flex-row">
-            <Button asChild className="h-auto min-h-12 rounded-none px-6 py-3 text-xs uppercase tracking-[0.14em]">
-              <Link to="/proyectos/$slug" params={{ slug: project.slug }}>Conocer la obra <ArrowUpRight aria-hidden="true" /></Link>
-            </Button>
-            <Button asChild variant="outline" className="h-auto min-h-12 rounded-none bg-transparent px-6 py-3 text-xs uppercase tracking-[0.14em]">
-              <a href={whatsappUrl(`Hola SCH, vi el proyecto ${project.name} y quiero consultar por mi obra.`)} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden="true" /> Quiero algo así</a>
-            </Button>
-          </div>
-        </div>
-      </div>
-      <Rotulo project={project} sheet={sheetOf(0)} />
-    </Reveal>
-  );
-}
-
-/** Lámina de obra: portada entera, título, ficha (primeras filas) y rótulo. */
-function Sheet({ project, sheet, index, onOpen }: { project: ProjectStory; sheet: string; index: number; onOpen: () => void }) {
-  return (
-    <Reveal as="li" id={anchorOf(project)} delay={(index % 3) * 90} data-cota={`Lámina ${sheet}`} className="obra-sheet sheet flex scroll-mt-24 flex-col bg-background/50">
-      <SheetMarks />
-      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-        <span className="plano-label text-primary">{sheet}</span>
-        <span className="plano-label truncate text-foreground/55">{project.area ?? project.subtitle}</span>
-      </div>
-      <div className="p-3 sm:p-4">
-        <Poster project={project} sizes="(min-width: 1280px) 28vw, (min-width: 640px) 45vw, 92vw" onOpen={onOpen} />
-      </div>
-      <div className="flex flex-1 flex-col px-4 pb-5 sm:px-5">
-        <h3 className="font-display text-xl font-semibold leading-snug">{project.name}</h3>
-        <p className="mt-1 text-sm leading-6 text-foreground/65">{project.subtitle}</p>
-        <div className="mt-4"><Ficha project={project} limit={3} /></div>
-        <Link to="/proyectos/$slug" params={{ slug: project.slug }} className="group mt-auto inline-flex min-h-11 items-center gap-2 self-start pt-4 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-          <span className="border-b border-primary/50 transition-colors group-hover:border-primary">Conocer la obra</span>
-          <ArrowUpRight aria-hidden="true" className="size-4 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transition-none" />
-          <span className="sr-only">: {project.name}</span>
-        </Link>
-      </div>
-      <Rotulo project={project} sheet={sheet} />
-    </Reveal>
-  );
-}
-
+/**
+ * Obras reales como una pared de tablas: cada tabla es una foto, sin texto encima. Al pasar, enfocar o tocar una, se abre y
+ * abajo aparece qué es. En el celular la pared va acostada y cada obra se abre en su lugar.
+ */
 export function Portfolio() {
-  const [selected, setSelected] = useState<ProjectStory | null>(null);
-  const close = useCallback(() => setSelected(null), []);
-  const schProjects = PROJECT_STORIES.filter((project) => !project.preSCH);
-  const history = PROJECT_STORIES.filter((project) => project.preSCH);
-  const [featured, ...rest] = schProjects;
+  // Al volver de una obra, la pared queda abierta en esa.
+  const [elegida, setElegida] = useState<number | null>(() => {
+    const vista = PROJECT_STORIES.findIndex((p) => p.slug === ultimaObra());
+    return vista < 0 ? null : vista;
+  });
+  const activa = elegida ?? INICIAL;
+  const obra = PROJECT_STORIES[activa];
+
+  // Con el dedo, el primer toque abre la tabla y el segundo entra a la obra. Con mouse o teclado ya está abierta al llegar.
+  const alTocar = (i: number) => (event: MouseEvent<HTMLAnchorElement>) => {
+    const abierta = event.currentTarget.parentElement?.getAttribute("data-abierta") === "true" || (elegida === null && event.currentTarget.offsetHeight > 200 && event.currentTarget.offsetWidth > 200);
+    if (abierta || event.metaKey || event.ctrlKey) return;
+    event.preventDefault();
+    setElegida(i);
+  };
 
   return (
-    <>
-      <section id="proyectos" aria-labelledby="proyectos-title" className="surface-dark">
-        <div aria-hidden="true" className="plano-grid absolute inset-0 -z-10 text-foreground opacity-60" />
-        <div className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-36">
-          <Reveal>
-            <SectionHeading sheet={SECTION_SHEET} eyebrow="Proyectos" title="Resultados que perduran" id="proyectos-title">
-              <p className="mt-8 max-w-xl text-base leading-8 text-foreground/75 sm:text-lg">{SCH_PROJECT_COUNT} proyectos reales de SCH en Punta del Diablo, cada uno con su lámina: portada, ficha con las superficies documentadas y la historia de la obra. Tocá una portada para ver la galería.</p>
-            </SectionHeading>
-          </Reveal>
+    <section id="proyectos" data-tema="papel" aria-labelledby="proyectos-title" className="pt-[var(--aire)]">
+      <div className="lienzo grid items-end gap-x-16 gap-y-6 lg:grid-cols-12">
+        <Reveal as="h2" id="proyectos-title" className="titulo-1 lg:col-span-7">Resultados que perduran</Reveal>
+        <Reveal as="p" delay={120} className="bajada lg:col-span-5">
+          {SCH_PROJECT_COUNT} proyectos reales de SCH en Punta del Diablo y, al final, dos obras de la Familia Sánchez anteriores a la marca.
+          <span className="hidden lg:inline"> Pasá por la pared y se abre cada una.</span>
+          <span className="lg:hidden"> Tocá una foto para abrirla.</span>
+        </Reveal>
+      </div>
 
-          <Indice projects={schProjects} />
+      <Reveal as="ul" entrada="interior" className="pared" data-elegida={elegida !== null || undefined} aria-label="Obras">
+        {PROJECT_STORIES.map((p, i) => {
+          const foto = responsive(p.photo);
+          const abierta = elegida === i;
+          return (
+            <li
+              key={p.slug}
+              data-abierta={abierta || undefined}
+              style={{ "--i": i, "--r": (p.size[0] / p.size[1]).toFixed(3), "--fx": p.focus[0] / 100, "--fy": `${p.focus[1]}%` } as CSSProperties}
+              onPointerEnter={(e: PointerEvent) => { if (e.pointerType === "mouse") setElegida(i); }}
+            >
+              <Link to="/proyectos/$slug" params={{ slug: p.slug }} aria-label={`${p.name}${cuando(p) ? `, ${cuando(p)}` : ""}. ${p.subtitle}. Conocer la obra`} onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) setElegida(i); }} onClick={alTocar(i)} className="pared-foto" style={i === activa ? { viewTransitionName: "obra-foto" } : undefined}>
+                <img src={foto.src} srcSet={foto.srcSet} sizes={`${EN_CELULAR}, (min-width: 1024px) ${i === activa ? "42vw" : "400px"}, 92vw`} alt={p.alt} width={p.size[0]} height={p.size[1]} loading="lazy" decoding="async" />
+              </Link>
+              <span aria-hidden="true" className="pared-marca rotulo cifras">{marca(p)}</span>
+              <div className="pared-ficha">
+                <button type="button" onClick={() => setElegida(abierta ? null : i)} aria-expanded={abierta} className="flex min-h-12 w-full items-center justify-between gap-4 text-left">
+                  <span className="titulo-4">{p.name}</span>
+                  <span className="flex shrink-0 items-center gap-3"><span className="rotulo cifras text-muted-foreground">{marca(p)}</span><Barras hacia={abierta ? "arriba" : "abajo"} className="text-primary" /></span>
+                </button>
+                <div className="pared-detalle"><div className="overflow-hidden"><div className="pb-7 pt-1">
+                  <Datos obra={p} />
+                  <p className="my-4">{p.description}</p>
+                  <Acciones obra={p} />
+                </div></div></div>
+              </div>
+            </li>
+          );
+        })}
+      </Reveal>
 
-          {featured && <Featured project={featured} onOpen={() => setSelected(featured)} />}
-
-          <ul className="mt-12 grid gap-8 sm:grid-cols-2 xl:grid-cols-3" aria-label="Más obras de SCH Construcciones">
-            {rest.map((project, i) => <Sheet key={project.slug} project={project} sheet={sheetOf(i + 1)} index={i} onOpen={() => setSelected(project)} />)}
-          </ul>
-
-          {history.length > 0 && (
-            <>
-              <Reveal className="mt-24 grid gap-8 border-t border-primary/40 pt-12 lg:grid-cols-12">
-                <div className="lg:col-span-5">
-                  <p className="plano-label text-primary">Antes de SCH · Nuestra historia</p>
-                  <h3 className="mt-4 font-display text-3xl font-semibold leading-tight sm:text-4xl">Obras de la Familia Sánchez</h3>
-                </div>
-                <p className="max-w-2xl text-base leading-8 text-foreground/75 lg:col-span-7 lg:pt-8">Estas obras son de cuando éramos la Familia Sánchez, antes de que existiera SCH Construcciones. {FAMILY_CONTINUITY}</p>
-              </Reveal>
-              <ul className="mt-12 grid gap-8 sm:grid-cols-2 xl:grid-cols-3" aria-label="Obras de la Familia Sánchez, anteriores a SCH Construcciones">
-                {history.map((project, i) => <Sheet key={project.slug} project={project} sheet={`H.${sheetNumber(i + 1)}`} index={i} onOpen={() => setSelected(project)} />)}
-              </ul>
-            </>
-          )}
-        </div>
-      </section>
-      {/* Fuera de la sección: así el visor queda por encima del header fijo (la sección crea su propio contexto de apilado). */}
-      {selected && <Lightbox project={selected} onClose={close} />}
-    </>
+      <div className="lienzo hidden pb-[var(--aire)] pt-10 lg:block">
+        {obra && (
+          <div key={obra.slug} className="fade-up grid min-h-[17rem] gap-x-16 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <h3 className="titulo-2">{obra.name}</h3>
+              <Datos obra={obra} className="mt-4" />
+              {obra.preSCH && <p className="mt-4 max-w-[52ch] text-muted-foreground">Obra de cuando éramos la Familia Sánchez, antes de que existiera SCH Construcciones. {FAMILY_CONTINUITY}</p>}
+            </div>
+            <div className="lg:col-span-5">
+              <p className="mb-6">{obra.description}</p>
+              <Acciones obra={obra} />
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

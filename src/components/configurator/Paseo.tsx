@@ -8,47 +8,74 @@ import {
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { OPENINGS_CATALOG } from "@/config/openingsCatalog";
-import { DECK_WALL, deckPlacement, deckTopY, resolveDeck } from "@/config/deckGeometry";
+import { DECK_WALL, deckPlacement, resolveDeck } from "@/config/deckGeometry";
 import { alMundo, alPaisaje } from "@/config/escenarios";
-import { exteriorStairPose, stairGeometry, type Point } from "@/config/geometry";
+import type { Point } from "@/config/geometry";
 import { exteriorThickness } from "@/config/systems";
-import { RUMBO_MAR, marAdentro } from "@/lib/biomas";
+import { aberturaCerca, correrse, cortes, paradaFrente } from "@/lib/aberturas";
+import { RUMBO_MAR, marAdentro } from "@/lib/costa";
+import { solidosDeRocas } from "@/lib/rocas";
+import { camino, derecho } from "@/lib/caminos";
 import {
   PASEO,
   acotarMirada,
   anguloCerca,
-  avanzar,
-  despegar,
+  caminante,
+  caminar,
+  enMovimiento,
+  esTeclaDeAbrir,
   esTeclaDePaseo,
   haciaElMundo,
   indiceDeTroncos,
   pedidoDeTeclas,
   puntoDePartida,
-  sueloTocado,
+  rumboHacia,
+  tapado,
+  tocar,
+  vaiven,
+  velocidadPedida,
   type Circulo,
   type MundoPaseo,
 } from "@/lib/paseo";
-import { footprintWorld, signedDistance, toWorld } from "@/lib/vegetation";
-import { floorBase, useConfigurator } from "@/store/useConfigurator";
+import { CUERPO, indiceDeSolidos } from "@/lib/solidos";
+import { footprintWorld } from "@/lib/vegetation";
+import { useConfigurator } from "@/store/useConfigurator";
 import { useEntorno } from "@/store/useEntorno";
+import {
+  aberturaPorId,
+  aberturas,
+  abrirOCerrar,
+  apertura,
+  avanzarAberturas,
+  cerrarTodo,
+  empujarHojas,
+  estaAbierta,
+  hojasAhora,
+  ponerAberturas,
+  ponerCuerpo,
+  useAberturas,
+} from "./aberturasVivas";
 import { useEscenarioVisto, useLandscapeData, useLandscapeLevel } from "./landscape/Landscape";
+import { aberturasDeLaCasa, entradaDe, solidosDeLaCasa, type DeckEnPlanta } from "./mundoDePaseo";
 import { useHouseVolume } from "./useHouseVolume";
 import { useParrilleroInfo } from "./useParrilleroInfo";
 
 /**
- * Paseo a pie por el entorno: la cámara queda a la altura de los ojos y se camina con el teclado, tocando el suelo, con la rueda
- * o, en pantallas táctiles, con una palanca; arrastrando se mira alrededor. Las reglas (choques, relieve, límites) están en
- * `src/lib/paseo.ts`. El componente existe solo mientras dura el paseo: al terminar, `CameraRig` vuelve a la vista anterior.
+ * Paseo a pie por la casa y su entorno: la cámara queda a la altura de los ojos y se camina con el teclado, tocando el piso, con la
+ * rueda o, en pantallas táctiles, con una palanca; arrastrando se mira alrededor. Puertas y ventanas se abren y se cierran. Las
+ * reglas del cuerpo (choques, escalones, andar) están en `src/lib/paseo.ts`; las de las hojas, en `src/lib/aberturas.ts`, y qué hay
+ * en la casa, en `mundoDePaseo.ts`. El componente existe solo mientras dura el paseo: al terminar, `CameraRig` vuelve a la vista
+ * anterior y `AberturasEnMarcha` cierra lo que quedó abierto.
  */
 
 /** Lo que pide la palanca en pantalla: al costado (x) y hacia adelante (y), de −1 a 1. */
 export type Palanca = { x: number; y: number };
 
 /** Duración del paso de la vista de la casa a la del paseo (s). */
-const ENTRADA = 1.1;
+const ENTRADA = 1.3;
 /** Con esta distancia caminada, la persona ya sabe cómo moverse (m). */
 const PRIMEROS_PASOS = 2;
-const suave = (t: number) => t * t * (3 - 2 * t);
+const suave = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 const menosMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Radio del tronco de cada especie plantada o del bosque, para una planta de tamaño 1 (m). */
@@ -58,167 +85,223 @@ const TRONCO = { pino: 0.26, eucalipto: 0.28, palmera: 0.34, nativo: 0.32, arbus
 function useMundo() {
   const c = useConfigurator((s) => s.config),
     house = useHouseVolume(),
-    { status } = useParrilleroInfo(c),
+    { status, obstacle } = useParrilleroInfo(c),
     { escenario, bioma, giro } = useEscenarioVisto(),
     data = useLandscapeData(bioma, useLandscapeLevel()),
-    plantados = useEntorno((s) => (s.showVegetation ? s.trees : null));
-  const casa = useMemo(() => footprintWorld(house), [house]);
-  const parrillero = useMemo(
-    () =>
-      c.parrillero.enabled
-        ? status.corners.map((p) => toWorld(p, { position: c.position, rotation: c.rotation }))
-        : [],
-    [c.parrillero.enabled, status.corners, c.position, c.rotation],
-  );
-  const deck = useMemo(() => {
+    plantados = useEntorno((s) => (s.showVegetation ? s.trees : null)),
+    conParrillero = c.parrillero.enabled;
+  const casa = useMemo(() => {
     const espesor = exteriorThickness(c.finish),
-      d = resolveDeck(c.deck, c.contour, espesor);
-    if (!d.enabled) return null;
-    const puerta = c.openings.find(
+      d = resolveDeck(c.deck, c.contour, espesor),
+      puerta = c.openings.find(
         (o) => o.floor === 0 && o.wall === DECK_WALL && OPENINGS_CATALOG[o.type].door,
       ),
-      lugar = deckPlacement(c.contour, espesor, d, puerta ? puerta.offset : null);
-    return lugar
-      ? {
-          ring: lugar.corners.map((p) =>
-            toWorld(p, { position: c.position, rotation: c.rotation }),
-          ),
-          alto: deckTopY(floorBase(c)),
-        }
-      : null;
-  }, [c]);
-  // La escalera de entrada se sube: cada una dice cuánto levanta en un punto del mundo.
-  const escaleras = useMemo(
-    () =>
-      c.stairs
-        .filter((e) => e.exterior && !deck)
-        .map((e) => {
-          const alto = floorBase(c),
-            pose = exteriorStairPose(e, c.contour, alto),
-            g = stairGeometry({ ...e, reverse: false }, alto),
-            largo = g.count * g.tread,
-            frame = { position: c.position, rotation: c.rotation },
-            sen = Math.sin(pose.rotation),
-            cos = Math.cos(pose.rotation),
-            o = toWorld(pose, frame),
-            z1 = toWorld({ x: pose.x + sen, z: pose.z + cos }, frame);
-          return (x: number, z: number) => {
-            const dx = x - o.x,
-              dz = z - o.z,
-              avance = dx * (z1.x - o.x) + dz * (z1.z - o.z),
-              costado = Math.abs(dx * (z1.z - o.z) - dz * (z1.x - o.x));
-            return costado < e.width / 2 && avance > 0 && avance < largo + 0.6
-              ? Math.min(1, avance / largo) * alto
-              : 0;
-          };
-        }),
-    [c, deck],
-  );
-  const cercanos = useMemo(() => {
-    const troncos: Circulo[] = (plantados ?? []).map((t) => ({
+      lugar = d.enabled
+        ? deckPlacement(c.contour, espesor, d, puerta ? puerta.offset : null)
+        : null,
+      deck: DeckEnPlanta | null = lugar ? { deck: d, lugar, obstaculo: obstacle } : null,
+      solidos = solidosDeLaCasa(c, deck, conParrillero ? status.corners : []),
+      lista = aberturasDeLaCasa(c, solidos);
+    return { solidos: indiceDeSolidos(solidos), aberturas: lista, entrada: entradaDe(c, lista) };
+  }, [c, obstacle, status.corners, conParrillero]);
+  const troncos = useMemo(() => {
+    const lista: Circulo[] = (plantados ?? []).map((t) => ({
       x: t.x,
       z: t.z,
       r: TRONCO[t.kind] * t.scale,
     }));
     if (data) {
       for (const t of data.trees)
-        troncos.push({ ...alMundo(t.x, t.z, giro), r: TRONCO[t.kind] * t.scale });
+        lista.push({ ...alMundo(t.x, t.z, giro), r: TRONCO[t.kind] * t.scale });
       for (const t of data.shrubs)
-        troncos.push({ ...alMundo(t.x, t.z, giro), r: TRONCO.arbusto * t.scale });
+        lista.push({ ...alMundo(t.x, t.z, giro), r: TRONCO.arbusto * t.scale });
+      for (const t of data.plants)
+        if (t.kind === "cortadera") lista.push({ ...alMundo(t.x, t.z, giro), r: 0.4 * t.scale });
     }
-    return indiceDeTroncos(troncos);
+    return indiceDeTroncos(lista);
   }, [plantados, data, giro]);
+  const rocas = useMemo(
+    () =>
+      data?.rocas.length
+        ? indiceDeSolidos(solidosDeRocas(data.rocas, giro, escenario.camara.paseo))
+        : null,
+    [data, giro, escenario],
+  );
   return useMemo(() => {
-    const tierra = alMundo(-RUMBO_MAR.x, -RUMBO_MAR.z, giro),
-      suelo = (x: number, z: number) => {
+    const planta = footprintWorld(house),
+      centro = {
+        x: planta.reduce((a, p) => a + p.x / planta.length, 0),
+        z: planta.reduce((a, p) => a + p.z / planta.length, 0),
+      },
+      { mar } = bioma,
+      tierra = alMundo(-RUMBO_MAR.x, -RUMBO_MAR.z, giro);
+    const mundo: MundoPaseo = {
+      solidos: rocas
+        ? (x, z) => {
+            const a = casa.solidos(x, z),
+              b = rocas(x, z);
+            return !b.length ? a : a.length ? [...a, ...b] : b;
+          }
+        : casa.solidos,
+      // Se pide de nuevo en cada cuadro: las hojas se mueven.
+      get hojas() {
+        return hojasAhora();
+      },
+      troncos,
+      suelo: (x, z) => {
         const p = alPaisaje(x, z, giro);
         return bioma.height(p.x, p.z);
-      };
-    return {
-      casa,
-      altoCasa: house.height,
-      centro: {
-        x: casa.reduce((a, p) => a + p.x / casa.length, 0),
-        z: casa.reduce((a, p) => a + p.z / casa.length, 0),
       },
-      radioCasa: casa.length
-        ? Math.max(
-            ...casa.map((p) => Math.hypot(p.x - (casa[0] as Point).x, p.z - (casa[0] as Point).z)),
-          ) / 2
-        : 4,
-      solidos: [
-        { ring: casa, alto: house.height },
-        { ring: parrillero, alto: 3 },
-      ],
-      suelo,
-      /** Altura de lo que se pisa: el terreno, los escalones de la entrada o las tablas del deck. */
-      pisa: (x: number, z: number) =>
-        Math.max(
-          suelo(x, z),
-          deck && signedDistance({ x, z }, deck.ring).d < 0 ? deck.alto : -Infinity,
-          ...escaleras.map((sube) => sube(x, z) || -Infinity),
-        ),
-      alrededor: (p: Point): MundoPaseo => ({
-        solidos: [casa, parrillero],
-        troncos: cercanos(p.x, p.z),
-        limite: escenario.camara.paseo,
-        agua: escenario.mar
-          ? (x, z) => {
-              const q = alPaisaje(x, z, giro);
-              return { falta: -0.6 - marAdentro(q.x, q.z), tierra };
-            }
-          : null,
-      }),
+      limite: escenario.camara.paseo,
+      agua: mar
+        ? (x, z) => {
+            const q = alPaisaje(x, z, giro);
+            return { falta: -0.6 - marAdentro(mar, q.x, q.z), tierra };
+          }
+        : null,
     };
-  }, [casa, house.height, parrillero, deck, escaleras, cercanos, escenario, bioma, giro]);
+    return {
+      mundo,
+      centro,
+      radioCasa: Math.max(4, ...planta.map((p) => Math.hypot(p.x - centro.x, p.z - centro.z))),
+      entrada: casa.entrada,
+      aberturas: casa.aberturas,
+    };
+  }, [house, casa, troncos, rocas, escenario, bioma, giro]);
+}
+
+/**
+ * Puertas y ventanas: avanzan en cada cuadro, antes de que el paseo y el dibujo lean dónde están. Queda siempre montado para poder
+ * cerrarlas con calma cuando el paseo termina.
+ */
+export function AberturasEnMarcha() {
+  const invalidate = useThree((s) => s.invalidate),
+    paseo = useEntorno((s) => s.paseo);
+  useFrame((_, crudo) => {
+    if (avanzarAberturas(Math.min(crudo, 0.1))) invalidate();
+  }, -1);
+  useEffect(() => {
+    if (paseo) return;
+    cerrarTodo(menosMovimiento());
+    invalidate();
+  }, [paseo, invalidate]);
+  return null;
 }
 
 type PaseoProps = {
   holder: RefObject<HTMLElement | null>;
   palanca: RefObject<Palanca>;
+  /** Abre o cierra lo que se tiene adelante: lo llama el botón en pantalla. */
+  usar: RefObject<(() => void) | null>;
   /** Avisa una vez, cuando la persona ya dio los primeros pasos. */
   onAndar?: () => void;
 };
 
-export function Paseo({ holder, palanca, onAndar }: PaseoProps) {
+export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera,
     canvas = useThree((s) => s.gl.domElement),
     size = useThree((s) => s.size),
     setEvents = useThree((s) => s.setEvents),
     invalidate = useThree((s) => s.invalidate),
-    mundo = useMundo(),
-    vivo = useRef(mundo);
-  vivo.current = mundo;
+    lugar = useMundo(),
+    vivo = useRef(lugar);
+  vivo.current = lugar;
   const marca = useRef<THREE.Mesh>(null);
   const st = useRef({
-    at: { x: 0, z: 0 } as Point,
-    y: 0,
+    yo: caminante({ x: 0, z: 0 }, 0),
     rumbo: 0,
     mira: 0,
     // a dónde se está llevando la mirada: la cámara la sigue con un retraso corto
     rumboPedido: 0,
     miraPedida: 0,
-    vx: 0,
-    vz: 0,
+    // velocidad de giro con el teclado, y la que queda al soltar un arrastre con el dedo (rad/s)
+    vGiro: 0,
+    vMira: 0,
+    arrastrando: false,
     empuje: 0,
     teclas: new Set<string>(),
     rapido: false,
-    destino: null as Point | null,
+    // camino en curso y qué se hace al llegar; `atras`: es un paso para dejarle lugar a una puerta
+    ruta: [] as Point[],
+    llegada: null as { x: number; y: number; z: number } | null,
+    abrir: null as string | null,
+    mirarA: null as { x: number; y: number; z: number } | null,
+    atras: false,
+    girando: false,
     trabado: 0,
     andado: 0,
     entrada: 0,
     desde: { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 45 },
   });
+  // Las puertas de la casa que se recorre, disponibles desde el primer cuadro y cada vez que cambia el diseño.
+  useMemo(() => ponerAberturas(lugar.aberturas), [lugar.aberturas]);
+
+  const acciones = useMemo(() => {
+    const s = st.current,
+      ir = (x: number, z: number, y: number) => {
+        s.ruta = camino(s.yo, { x, z }, y, vivo.current.mundo) ?? [];
+        s.atras = s.girando = false;
+        s.trabado = 0;
+        s.abrir = s.mirarA = null;
+        const fin = s.ruta.at(-1);
+        s.llegada = fin
+          ? { x: fin.x, z: fin.z, y: Math.hypot(fin.x - x, fin.z - z) < 0.3 ? y : s.yo.y }
+          : null;
+        invalidate();
+        return s.ruta.length > 0;
+      },
+      mover = (id: string) => {
+        const ab = aberturaPorId(id);
+        if (!ab) return;
+        const abrir = !estaAbierta(id);
+        abrirOCerrar(id, abrir, menosMovimiento());
+        // Si la puerta viene hacia uno, se le deja lugar con un paso; frente a una puerta ventana, uno se para del lado que se abre.
+        const pasos =
+            ab.mecanismo.tipo === "gira"
+              ? correrse(ab, s.yo.x, s.yo.z)
+              : abrir && ab.antepecho === 0
+                ? [paradaFrente(ab, s.yo.x, s.yo.z)]
+                : [],
+          a = pasos.find((p) => derecho(s.yo, p, vivo.current.mundo, 0) !== null);
+        s.ruta = a ? [a] : [];
+        s.atras = !!a;
+        s.llegada = null;
+        s.abrir = null;
+        invalidate();
+      };
+    return {
+      ir,
+      mover,
+      /** Tocar una abertura: si está a mano se usa; si no, se camina hasta ella y se usa al llegar. */
+      tocarAbertura: (id: string) => {
+        const ab = aberturaPorId(id);
+        if (!ab) return;
+        if (Math.hypot(ab.x - s.yo.x, ab.z - s.yo.z) <= PASEO.alcance) return mover(id);
+        const p = paradaFrente(ab, s.yo.x, s.yo.z),
+          y = Math.min(ab.base, Math.max(s.yo.y, vivo.current.mundo.suelo(p.x, p.z)));
+        if (ir(p.x, p.z, y)) s.abrir = id;
+      },
+      adelante: () => {
+        const { adelante } = useAberturas.getState();
+        if (adelante) mover(adelante.id);
+      },
+    };
+  }, [invalidate]);
+  useEffect(() => {
+    usar.current = acciones.adelante;
+    return () => {
+      usar.current = null;
+    };
+  }, [usar, acciones]);
 
   // Empieza del lado desde el que se miraba la casa, y pasa a la altura de los ojos con una transición corta.
   useEffect(() => {
     const s = st.current,
       m = vivo.current,
-      inicio = puntoDePartida(camera.position, m.centro, m.radioCasa, m.alrededor(camera.position));
-    s.at = despegar(inicio.at, m.alrededor(inicio.at));
-    s.y = m.pisa(s.at.x, s.at.z) + PASEO.ojos;
+      inicio = puntoDePartida(camera.position, m.centro, m.radioCasa, m.mundo, m.entrada);
+    s.yo = caminante(inicio.at, m.mundo.suelo(inicio.at.x, inicio.at.z));
     s.rumbo = s.rumboPedido = inicio.rumbo;
-    s.mira = s.miraPedida = 0.04;
+    s.mira = s.miraPedida = 0.03;
     s.desde = {
       position: camera.position.clone(),
       quaternion: camera.quaternion.clone(),
@@ -231,7 +314,7 @@ export function Paseo({ holder, palanca, onAndar }: PaseoProps) {
     return () => setEvents({ enabled: true });
   }, [camera, setEvents, invalidate]);
   // Si la casa, los árboles o el entorno cambian durante el paseo, un cuadro alcanza para correrse de lo que apareció.
-  useEffect(() => invalidate(), [mundo, invalidate]);
+  useEffect(() => invalidate(), [lugar, invalidate]);
 
   // Teclado: con el foco en el visor. Al perder el foco se sueltan todas las teclas.
   useEffect(() => {
@@ -245,10 +328,18 @@ export function Paseo({ holder, palanca, onAndar }: PaseoProps) {
         return;
       }
       s.rapido = e.shiftKey;
+      if (esTeclaDeAbrir(e.code)) {
+        // Con el foco en un botón, Enter y la barra son del botón.
+        if (e.repeat || (e.code !== "KeyE" && e.target !== el)) return;
+        e.preventDefault();
+        acciones.adelante();
+        return;
+      }
       if (!esTeclaDePaseo(e.code)) return;
       e.preventDefault();
       s.teclas.add(e.code);
-      s.destino = null;
+      s.ruta = [];
+      s.abrir = null;
       invalidate();
     };
     const sube = (e: KeyboardEvent) => {
@@ -269,11 +360,14 @@ export function Paseo({ holder, palanca, onAndar }: PaseoProps) {
       window.removeEventListener("blur", suelta);
       el.removeEventListener("focusout", suelta);
     };
-  }, [holder, invalidate]);
+  }, [holder, invalidate, acciones]);
 
-  // Mouse y dedo: arrastrar mira alrededor (el paisaje acompaña al puntero), tocar el suelo camina hasta ahí y la rueda avanza.
+  // Mouse y dedo: arrastrar mira alrededor (el paisaje acompaña al puntero), tocar el piso camina hasta ahí, tocar una puerta o una
+  // ventana la abre o la cierra, y la rueda avanza.
   useEffect(() => {
-    const s = st.current;
+    const s = st.current,
+      rayo = new THREE.Raycaster(),
+      punto = new THREE.Vector2();
     let arrastre: {
       id: number;
       x: number;
@@ -282,140 +376,236 @@ export function Paseo({ holder, palanca, onAndar }: PaseoProps) {
       y0: number;
       t: number;
       movio: boolean;
+      // velocidad del dedo, para que la mirada siga un poco al soltar
+      vx: number;
+      vy: number;
+      ultimo: number;
     } | null = null;
-    const rayo = new THREE.Raycaster(),
-      punto = new THREE.Vector2();
+    const apuntar = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      punto.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+      rayo.setFromCamera(punto, camera);
+      const o = rayo.ray.origin.toArray() as [number, number, number],
+        d = rayo.ray.direction.toArray() as [number, number, number];
+      return tocar(o, d, vivo.current.mundo, cortes(aberturas(), apertura, o, d));
+    };
     const baja = (e: PointerEvent) => {
       if (arrastre || (e.pointerType === "mouse" && e.button !== 0)) return;
+      const t = performance.now();
       arrastre = {
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
         x0: e.clientX,
         y0: e.clientY,
-        t: performance.now(),
+        t,
         movio: false,
+        vx: 0,
+        vy: 0,
+        ultimo: t,
       };
+      s.arrastrando = true;
+      s.mirarA = null;
+      s.vGiro = s.vMira = 0;
       canvas.setPointerCapture(e.pointerId);
       holder.current?.focus({ preventScroll: true });
     };
     const mueve = (e: PointerEvent) => {
-      if (!arrastre || e.pointerId !== arrastre.id) return;
+      if (!arrastre) {
+        if (e.pointerType === "mouse")
+          canvas.style.cursor = apuntar(e)?.que === "abertura" ? "pointer" : "grab";
+        return;
+      }
+      if (e.pointerId !== arrastre.id) return;
       if (Math.hypot(e.clientX - arrastre.x0, e.clientY - arrastre.y0) > 6) arrastre.movio = true;
-      const porPixel = (camera.fov * Math.PI) / 180 / Math.max(1, canvas.clientHeight);
-      s.rumboPedido += (e.clientX - arrastre.x) * porPixel;
-      s.miraPedida = acotarMirada(s.miraPedida + (e.clientY - arrastre.y) * porPixel);
+      const porPixel = (camera.fov * Math.PI) / 180 / Math.max(1, canvas.clientHeight),
+        dx = (e.clientX - arrastre.x) * porPixel,
+        dy = (e.clientY - arrastre.y) * porPixel,
+        ahora = performance.now(),
+        dt = Math.max(0.004, (ahora - arrastre.ultimo) / 1000);
+      s.rumboPedido += dx;
+      s.miraPedida = acotarMirada(s.miraPedida + dy);
+      arrastre.vx += (dx / dt - arrastre.vx) * 0.35;
+      arrastre.vy += (dy / dt - arrastre.vy) * 0.35;
+      arrastre.ultimo = ahora;
       arrastre.x = e.clientX;
       arrastre.y = e.clientY;
+      canvas.style.cursor = "grabbing";
       invalidate();
     };
     const sube = (e: PointerEvent) => {
       if (!arrastre || e.pointerId !== arrastre.id) return;
-      const toque =
-        !arrastre.movio && performance.now() - arrastre.t < 450 && e.type === "pointerup";
+      const a = arrastre,
+        ahora = performance.now(),
+        toque = !a.movio && ahora - a.t < 450 && e.type === "pointerup";
       arrastre = null;
-      if (!toque) return;
-      const r = canvas.getBoundingClientRect(),
-        m = vivo.current;
-      punto.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
-      rayo.setFromCamera(punto, camera);
-      const p = sueloTocado(
-        rayo.ray.origin.toArray(),
-        rayo.ray.direction.toArray(),
-        m.pisa,
-        m.solidos,
-      );
-      if (!p) return;
-      s.destino = despegar(p, m.alrededor(p));
-      s.trabado = 0;
-      if (menosMovimiento()) {
-        s.at = s.destino;
-        s.destino = null;
+      s.arrastrando = false;
+      canvas.style.cursor = "grab";
+      if (a.movio && e.pointerType !== "mouse" && ahora - a.ultimo < 60 && !menosMovimiento()) {
+        s.vGiro = Math.max(-3, Math.min(3, a.vx));
+        s.vMira = Math.max(-2, Math.min(2, a.vy));
+        invalidate();
       }
-      invalidate();
+      if (!toque || s.entrada < 1) return;
+      const t = apuntar(e);
+      if (t?.que === "abertura" && t.id) acciones.tocarAbertura(t.id);
+      else if (t?.que === "piso") acciones.ir(t.x, t.z, t.y);
     };
     const rueda = (e: WheelEvent) => {
+      // Con Ctrl (o el gesto de acercar) el navegador agranda la página: no se lo pisa.
+      if (e.ctrlKey) return;
       e.preventDefault();
-      s.empuje = Math.min(2.4, Math.max(-2.4, s.empuje - e.deltaY * 0.006));
-      s.destino = null;
+      s.ruta = [];
+      s.abrir = null;
+      const lineas = e.deltaMode === 1 ? 16 : 1;
+      s.empuje = Math.max(-1.6, Math.min(1.6, s.empuje - e.deltaY * lineas * 0.0045));
       invalidate();
     };
+    const antes = canvas.style.cursor;
+    canvas.style.cursor = "grab";
     canvas.addEventListener("pointerdown", baja);
     canvas.addEventListener("pointermove", mueve);
     canvas.addEventListener("pointerup", sube);
     canvas.addEventListener("pointercancel", sube);
     canvas.addEventListener("wheel", rueda, { passive: false });
     return () => {
+      canvas.style.cursor = antes;
       canvas.removeEventListener("pointerdown", baja);
       canvas.removeEventListener("pointermove", mueve);
       canvas.removeEventListener("pointerup", sube);
       canvas.removeEventListener("pointercancel", sube);
       canvas.removeEventListener("wheel", rueda);
     };
-  }, [camera, canvas, holder, invalidate]);
+  }, [camera, canvas, holder, invalidate, acciones]);
 
   const tmp = useMemo(
     () => ({
       euler: new THREE.Euler(0, 0, 0, "YXZ"),
       q: new THREE.Quaternion(),
       p: new THREE.Vector3(),
+      d: new THREE.Vector3(),
     }),
     [],
   );
   useFrame((_, crudo) => {
     const s = st.current,
-      m = vivo.current,
+      { mundo } = vivo.current,
+      { yo } = s,
       quieto = menosMovimiento(),
-      dt = Math.min(crudo, 0.12),
+      dt = Math.min(crudo, 0.1),
       sigue = (rapidez: number) => (quieto ? 1 : 1 - Math.exp(-rapidez * dt)),
       mando = palanca.current,
       pide = pedidoDeTeclas(s.teclas),
       largo = Math.hypot(pide.x + mando.x, pide.z + mando.y),
       k = largo > 1 ? 1 / largo : 1;
-    if (mando.x || mando.y) s.destino = null;
-    // Mirada
-    if (pide.giro || pide.mira) {
-      s.rumboPedido += pide.giro * PASEO.giro * dt;
-      s.miraPedida = acotarMirada(s.miraPedida + pide.mira * PASEO.giro * 0.7 * dt);
+    if (mando.x || mando.y) {
+      s.ruta = [];
+      s.abrir = null;
     }
-    s.rumboPedido = anguloCerca(s.rumboPedido, s.rumbo);
-    s.rumbo += (s.rumboPedido - s.rumbo) * sigue(22);
-    s.mira += (s.miraPedida - s.mira) * sigue(22);
-    // Paso: arranca y frena en unos cuadros, sin patinar
-    const velocidad = s.rapido ? PASEO.rapido : PASEO.andar;
-    let quiere = haciaElMundo(
-      (pide.x + mando.x) * k * velocidad,
-      (pide.z + mando.y) * k * velocidad,
+    // Mirada: con las teclas toma velocidad y frena; después de un arrastre con el dedo, sigue un poco y se detiene.
+    const teclea = pide.giro !== 0 || pide.mira !== 0 || s.teclas.size > 0;
+    if (!s.arrastrando) {
+      const freno = teclea ? 11 : 5.5;
+      s.vGiro += (pide.giro * PASEO.giro - s.vGiro) * sigue(freno);
+      s.vMira += (pide.mira * PASEO.giro * 0.7 - s.vMira) * sigue(freno);
+      if (Math.abs(s.vGiro) + Math.abs(s.vMira) < 0.004) s.vGiro = s.vMira = 0;
+      s.rumboPedido += s.vGiro * dt;
+      s.miraPedida = acotarMirada(s.miraPedida + s.vMira * dt);
+    }
+
+    // Hacia dónde se quiere ir, y a qué velocidad
+    let quiere: Point = velocidadPedida(
+      (pide.x + mando.x) * k,
+      (pide.z + mando.y) * k,
       s.rumbo,
+      s.rapido,
     );
-    if (s.destino) {
-      const dx = s.destino.x - s.at.x,
-        dz = s.destino.z - s.at.z,
-        falta = Math.hypot(dx, dz);
-      if (falta < 0.12 || s.trabado > 0.7) s.destino = null;
-      else {
+    const aProximo = () => (s.ruta[0] ? Math.hypot(s.ruta[0].x - yo.x, s.ruta[0].z - yo.z) : 0);
+    while (s.ruta.length && aProximo() < (s.ruta.length > 1 ? 0.24 : 0.07)) s.ruta.shift();
+    if (s.trabado > 0.8) {
+      s.ruta = [];
+      s.abrir = null;
+    }
+    const proximo = s.ruta[0];
+    if (proximo) {
+      const dx = proximo.x - yo.x,
+        dz = proximo.z - yo.z,
+        d = Math.hypot(dx, dz),
+        falta = s.ruta
+          .slice(1)
+          .reduce((a, p, i) => a + Math.hypot(p.x - s.ruta[i]!.x, p.z - s.ruta[i]!.z), d),
         // un poco más rápido si queda lejos; afloja al llegar
-        const v = Math.min(PASEO.andar * 1.5, 0.6 + falta * 1.6);
-        quiere = { x: (dx / falta) * v, z: (dz / falta) * v };
+        v = s.atras
+          ? Math.min(PASEO.andar * PASEO.atras, 0.25 + falta * 3)
+          : Math.min(PASEO.andar * (falta > 7 ? 1.55 : 1), 0.22 + falta * 1.9);
+      quiere = { x: (dx / d) * v, z: (dz / d) * v };
+      // La mirada acompaña: si el camino dobla, se gira hacia donde se va.
+      if (!s.arrastrando && !s.atras && !quieto && d > 0.5) {
+        const dif = anguloCerca(rumboHacia(yo, proximo), s.rumboPedido) - s.rumboPedido;
+        s.girando = Math.abs(dif) > (s.girando ? 0.12 : 0.62);
+        if (s.girando) s.rumboPedido += Math.max(-1.7, Math.min(1.7, dif * 2.4)) * dt;
+      }
+    } else if (s.empuje) {
+      const v = Math.sign(s.empuje) * Math.min(PASEO.andar * 1.4, 0.3 + Math.abs(s.empuje) * 3),
+        e = haciaElMundo(0, v, s.rumbo);
+      quiere = { x: quiere.x + e.x, z: quiere.z + e.z };
+      s.empuje = Math.abs(s.empuje) < 0.03 ? 0 : s.empuje - v * dt;
+    }
+    if (s.abrir && !s.ruta.length) {
+      // Llegó a la puerta o la ventana que tocó: se da vuelta hacia ella y, cuando la tiene adelante, la abre.
+      const ab = aberturaPorId(s.abrir);
+      if (!ab || Math.hypot(ab.x - yo.x, ab.z - yo.z) > PASEO.alcance + 0.3) s.abrir = null;
+      else {
+        s.mirarA ??= { x: ab.x, y: ab.base + ab.antepecho + ab.alto * 0.55, z: ab.z };
+        const falta = Math.abs(anguloCerca(rumboHacia(yo, s.mirarA), s.rumbo) - s.rumbo);
+        if (quieto || falta < 0.4) {
+          const id = s.abrir;
+          s.abrir = null;
+          acciones.mover(id);
+        }
       }
     }
-    s.vx += (quiere.x - s.vx) * sigue(12);
-    s.vz += (quiere.z - s.vz) * sigue(12);
-    const impulso = s.empuje * sigue(7);
-    s.empuje = Math.abs(s.empuje) < 0.01 ? 0 : s.empuje - impulso;
-    const salto = haciaElMundo(0, impulso, s.rumbo),
-      paso = { x: s.vx * dt + salto.x, z: s.vz * dt + salto.z },
-      antes = s.at;
-    s.at = avanzar(s.at, paso, m.alrededor(s.at));
-    const hizo = Math.hypot(s.at.x - antes.x, s.at.z - antes.z);
-    if (s.destino) s.trabado = hizo < Math.hypot(paso.x, paso.z) * 0.3 ? s.trabado + dt : 0;
+    if (s.mirarA) {
+      const m = s.mirarA,
+        dif = anguloCerca(rumboHacia(yo, m), s.rumboPedido) - s.rumboPedido,
+        sube =
+          acotarMirada(
+            Math.atan2(
+              m.y - (yo.y + CUERPO.ojos),
+              Math.max(0.6, Math.hypot(m.x - yo.x, m.z - yo.z)),
+            ),
+          ) - s.miraPedida;
+      s.rumboPedido += quieto ? dif : Math.max(-2.4, Math.min(2.4, dif * 4)) * dt;
+      s.miraPedida += quieto ? sube : Math.max(-1, Math.min(1, sube * 2.5)) * dt;
+      if (teclea || (Math.abs(dif) < 0.03 && !s.abrir)) s.mirarA = null;
+    }
+
+    // El cuerpo
+    const x0 = yo.x,
+      z0 = yo.z,
+      ritmo = Math.hypot(yo.vx, yo.vz);
+    if (s.entrada >= 1) {
+      // Una puerta entornada cede al paso.
+      if (ritmo > 0.05 && empujarHojas(yo.x + yo.vx * dt * 1.5, yo.z + yo.vz * dt * 1.5, yo.y))
+        invalidate();
+      caminar(yo, quiere, dt, mundo);
+    }
+    ponerCuerpo(yo);
+    const hizo = Math.hypot(yo.x - x0, yo.z - z0);
+    if (s.ruta.length)
+      s.trabado = hizo < Math.hypot(quiere.x, quiere.z) * dt * 0.25 ? s.trabado + dt : 0;
+    else s.trabado = 0;
     if (s.andado < PRIMEROS_PASOS && (s.andado += hizo) >= PRIMEROS_PASOS) onAndar?.();
-    const y = m.pisa(s.at.x, s.at.z) + PASEO.ojos;
-    s.y += (y - s.y) * sigue(9);
+
     // Cámara
-    const fov = size.width < size.height ? PASEO.fovVertical : PASEO.fov;
-    tmp.q.setFromEuler(tmp.euler.set(s.mira, s.rumbo, 0));
-    tmp.p.set(s.at.x, s.y, s.at.z);
+    s.rumboPedido = anguloCerca(s.rumboPedido, s.rumbo);
+    s.rumbo += (s.rumboPedido - s.rumbo) * sigue(20);
+    s.mira += (s.miraPedida - s.mira) * sigue(20);
+    const v = quieto ? { lado: 0, alto: 0, rolido: 0 } : vaiven(yo),
+      costado = haciaElMundo(v.lado, 0, s.rumbo),
+      fov = size.width < size.height ? PASEO.fovVertical : PASEO.fov;
+    tmp.q.setFromEuler(tmp.euler.set(s.mira, s.rumbo, v.rolido));
+    tmp.p.set(yo.x + costado.x, yo.ySuave + CUERPO.ojos + v.alto, yo.z + costado.z);
     if (s.entrada < 1) s.entrada = Math.min(1, s.entrada + Math.min(crudo, 0.3) / ENTRADA);
     const t = suave(s.entrada);
     camera.position.lerpVectors(s.desde.position, tmp.p, t);
@@ -425,27 +615,46 @@ export function Paseo({ holder, palanca, onAndar }: PaseoProps) {
       camera.fov = ver;
       camera.updateProjectionMatrix();
     }
-    if (marca.current) {
-      marca.current.visible = !!s.destino;
-      if (s.destino)
-        marca.current.position.set(
-          s.destino.x,
-          m.pisa(s.destino.x, s.destino.z) + 0.03,
-          s.destino.z,
-        );
+
+    // Qué puerta o ventana se tiene adelante
+    if (s.entrada >= 1) {
+      const ojos = camera.position.toArray() as [number, number, number],
+        mira = camera.getWorldDirection(tmp.d).toArray() as [number, number, number],
+        costado = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * (size.width / size.height)),
+        vision = Math.cos(Math.min(0.9, costado + 0.22)),
+        ab = aberturaCerca(
+          aberturas(),
+          ojos,
+          mira,
+          PASEO.alcance,
+          (p) => tapado(ojos, p, mundo),
+          vision,
+        ),
+        { adelante } = useAberturas.getState(),
+        abierta = ab ? estaAbierta(ab.id) : false;
+      if ((ab?.id ?? null) !== (adelante?.id ?? null) || (adelante && adelante.abierta !== abierta))
+        useAberturas.setState({ adelante: ab ? { id: ab.id, nombre: ab.nombre, abierta } : null });
     }
-    const activo =
+    if (marca.current) {
+      const m = s.ruta.length && !s.atras ? s.llegada : null;
+      marca.current.visible = !!m;
+      if (m) marca.current.position.set(m.x, m.y + 0.03, m.z);
+    }
+    if (
       s.entrada < 1 ||
-      s.destino !== null ||
+      s.ruta.length > 0 ||
+      s.abrir !== null ||
+      s.mirarA !== null ||
       s.empuje !== 0 ||
       s.teclas.size > 0 ||
       mando.x !== 0 ||
       mando.y !== 0 ||
-      Math.hypot(s.vx, s.vz) > 0.02 ||
-      Math.abs(s.rumboPedido - s.rumbo) + Math.abs(s.miraPedida - s.mira) > 0.0006 ||
-      Math.abs(y - s.y) > 0.004;
-    if (activo) invalidate();
-    else s.vx = s.vz = 0;
+      s.vGiro !== 0 ||
+      s.vMira !== 0 ||
+      enMovimiento(yo) ||
+      Math.abs(s.rumboPedido - s.rumbo) + Math.abs(s.miraPedida - s.mira) > 0.0005
+    )
+      invalidate();
   });
   return (
     <mesh ref={marca} rotation-x={-Math.PI / 2} visible={false} raycast={() => null}>

@@ -15,8 +15,8 @@ import {
 } from "./escenarios";
 
 describe("entornos del visor", () => {
-  it("son cuatro paisajes 3D, cada uno con su terreno y sin nombres repetidos", () => {
-    expect(ESCENARIO_IDS).toEqual(["claro", "pradera", "costa", "monte"]);
+  it("son cinco paisajes 3D, cada uno con su terreno y sin nombres repetidos", () => {
+    expect(ESCENARIO_IDS).toEqual(["claro", "pradera", "costa", "punta", "monte"]);
     expect(new Set(ESCENARIOS.map((e) => e.name)).size).toBe(ESCENARIOS.length);
     for (const e of ESCENARIOS) {
       expect(BIOMAS[e.id].id).toBe(e.id);
@@ -27,8 +27,15 @@ describe("entornos del visor", () => {
     expect(escenarioDe(ESCENARIO_INICIAL).id).toBe("claro");
   });
 
-  it("solo la costa tiene mar", () => {
-    expect(ESCENARIOS.filter((e) => e.mar).map((e) => e.id)).toEqual(["costa"]);
+  it("los que tienen mar lo dicen también en su terreno", () => {
+    expect(ESCENARIOS.filter((e) => e.mar).map((e) => e.id)).toEqual(["costa", "punta"]);
+    for (const e of ESCENARIOS) expect(!!BIOMAS[e.id].mar, e.id).toBe(!!e.mar);
+  });
+
+  it("el inspirado en Punta del Diablo aclara que no es un lugar real", () => {
+    const e = escenarioDe("punta");
+    expect(e.texto).toContain("inspirado");
+    expect(e.texto).toContain("no es una réplica ni un terreno real");
   });
 
   it("la cámara se aleja lo suficiente para ver la casa entera y no llega al borde del paisaje", () => {
@@ -41,7 +48,7 @@ describe("entornos del visor", () => {
   it("se puede caminar fuera del lote, pero no más allá de donde crece el pasto", () => {
     for (const e of ESCENARIOS) {
       expect(e.camara.paseo, e.id).toBeGreaterThan(LANDSCAPE.flat);
-      expect(e.camara.paseo, e.id).toBeLessThan(UNDERGROWTH_RADIUS);
+      expect(e.camara.paseo, e.id).toBeLessThan(BIOMAS[e.id].pastoHasta ?? UNDERGROWTH_RADIUS);
     }
   });
 });

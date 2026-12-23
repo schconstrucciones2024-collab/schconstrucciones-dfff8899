@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -6,7 +6,15 @@ import type { FinishId } from "@/config/materials";
 import { systemOf } from "@/config/systems";
 import { sceneGlow } from "@/store/useEntorno";
 import { useConfigurator, type Opening } from "@/store/useConfigurator";
-import { allParts, openingParts, type PartBox } from "./openingParts";
+import { anguloDeHoja, corrimiento } from "@/lib/aberturas";
+import { enUso, useAberturas } from "./aberturasVivas";
+import {
+  allParts,
+  ejeDelPicaporte,
+  openingParts,
+  type OpeningParts,
+  type PartBox,
+} from "./openingParts";
 import { pbrKey, pbrProps } from "./pbr";
 import { lookProps, type SurfaceLook } from "./paintLooks3d";
 import type { ScenePalette } from "./House";
@@ -44,21 +52,83 @@ function partsGeometry(boxes: PartBox[]): THREE.BufferGeometry | null {
 export function Part({
   boxes,
   shadow = true,
+  material,
   children,
 }: {
   boxes: PartBox[];
   shadow?: boolean;
-  children: React.ReactNode;
+  /** Material compartido por varias piezas, en lugar de uno propio como hijo. */
+  material?: THREE.Material;
+  children?: ReactNode;
 }) {
   const geometry = useMemo(() => partsGeometry(boxes), [boxes]);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   if (!geometry) return null;
   return (
-    <mesh geometry={geometry} castShadow={shadow} receiveShadow>
+    <mesh geometry={geometry} {...(material ? { material } : {})} castShadow={shadow} receiveShadow>
       {children}
     </mesh>
   );
 }
+
+/** Cuánto baja el picaporte al apretarlo (rad). */
+const GIRO_PICAPORTE = 0.62;
+/** Lo que se mueve junto con una hoja. La posición sale de `aberturasVivas` en cada cuadro, sin volver a armar nada. */
+function EnHoja({
+  id,
+  hoja,
+  eje,
+  children,
+}: {
+  id: string;
+  hoja: 0 | 1;
+  eje?: { x: number; y: number };
+  children: ReactNode;
+}) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const g = ref.current,
+      v = enUso(id);
+    if (!g) return;
+    if (!v) {
+      g.position.set(0, 0, 0);
+      g.rotation.set(0, 0, 0);
+      return;
+    }
+    const { ab, m } = v,
+      mec = ab.mecanismo;
+    if (eje) {
+      // Dentro de la hoja, la manija gira alrededor de su cuello.
+      const giro = m.manija * GIRO_PICAPORTE,
+        c = Math.cos(giro),
+        s = Math.sin(giro);
+      g.rotation.z = giro;
+      g.position.set(eje.x - (eje.x * c - eje.y * s), eje.y - (eje.x * s + eje.y * c), 0);
+    } else if (mec.tipo === "gira") {
+      const giro = anguloDeHoja(ab, m.a),
+        c = Math.cos(giro),
+        s = Math.sin(giro),
+        z = mec.z[ab.lado];
+      g.rotation.y = -giro;
+      g.position.set(mec.x - (mec.x * c - z * s), 0, z - (mec.x * s + z * c));
+    } else g.position.x = corrimiento(ab, mec, hoja, m.a);
+  });
+  return <group ref={ref}>{children}</group>;
+}
+
+type Grupo = "frame" | "glass" | "trim" | "lining" | "doorFrame" | "leaf" | "hardware" | "stone";
+type Piezas = Record<Grupo, PartBox[]>;
+/** Las piezas que cumplen una condición, agrupadas por material (los perfiles de las hojas van con el marco). */
+const separar = (p: OpeningParts, va: (b: PartBox) => boolean): Piezas => ({
+  frame: [...p.frame, ...p.sash].filter(va),
+  glass: p.glass.filter(va),
+  trim: p.trim.filter(va),
+  lining: p.lining.filter(va),
+  doorFrame: p.doorFrame.filter(va),
+  leaf: p.leaf.filter(va),
+  hardware: p.hardware.filter(va),
+  stone: p.stone.filter(va),
+});
 
 /**
  * Puerta o ventana sobre su muro: carpintería de aluminio con dos hojas corredizas y vidrio, revestimiento del vano con el
@@ -114,6 +184,80 @@ export function OpeningModel({
     highlight = selected ? { emissive: palette.accent, emissiveIntensity: 0.2 } : {},
     entry = opening.type === "entrada",
     paintedLeaf = !entry && PAINTED_DOORS.has(finish);
+  // Quieta, cada material es una sola malla. Mientras se usa en el paseo, las hojas y el picaporte van aparte para poder moverse.
+  const suelta = useAberturas((s) => !ghost && s.movidas[opening.id] === true),
+    piezas = useMemo(
+      () =>
+        suelta
+          ? {
+              fijas: separar(parts, (b) => b.hoja === undefined),
+              hojas: ([0, 1] as const).map((h) => ({
+                h,
+                piezas: separar(parts, (b) => b.hoja === h && !b.manija),
+                manija: separar(parts, (b) => b.hoja === h && b.manija === true),
+              })),
+              eje: ejeDelPicaporte(opening.type, {
+                thickness,
+                exterior,
+                masonry: masonry && exterior !== 0,
+              }),
+            }
+          : { fijas: separar(parts, () => true), hojas: [], eje: null },
+      [suelta, parts, opening.type, thickness, exterior, masonry],
+    );
+  const dibujar = (p: Piezas) => (
+    <>
+      <Part boxes={p.frame}>
+        <meshStandardMaterial
+          key={exterior}
+          {...aluminio}
+          color={state ?? palette.trim}
+          metalness={0.6}
+          roughness={0.38}
+        />
+      </Part>
+      <Part boxes={p.glass} shadow={false} material={glass} />
+      <Part boxes={p.trim}>
+        <meshStandardMaterial color={state ?? TRIM_COLOR} roughness={0.62} />
+      </Part>
+      <Part boxes={p.lining}>
+        <meshStandardMaterial
+          key={pbrKey(liningMap)}
+          {...pbrProps(liningMap)}
+          map={liningMap}
+          {...lookProps(liningLook)}
+          {...highlight}
+        />
+      </Part>
+      <Part boxes={p.leaf}>
+        {paintedLeaf ? (
+          <meshStandardMaterial key="pintada" color="#efede8" roughness={0.5} {...highlight} />
+        ) : (
+          <meshStandardMaterial
+            key={pbrKey(doorMap)}
+            {...pbrProps(doorMap)}
+            map={doorMap}
+            roughness={1}
+            color={entry ? ENTRY_STAIN : DOOR_TONE}
+            {...highlight}
+          />
+        )}
+      </Part>
+      <Part boxes={p.doorFrame}>
+        {paintedLeaf ? (
+          <meshStandardMaterial color={PAINTED_TRIM} roughness={0.55} {...highlight} />
+        ) : (
+          <meshStandardMaterial color={FRAME_WOOD} roughness={0.62} {...highlight} />
+        )}
+      </Part>
+      <Part boxes={p.hardware}>
+        <meshStandardMaterial {...HARDWARE} />
+      </Part>
+      <Part boxes={p.stone}>
+        <meshStandardMaterial color="#cdc8bf" roughness={0.9} />
+      </Part>
+    </>
+  );
   return (
     <group
       position-x={opening.offset}
@@ -142,59 +286,17 @@ export function OpeningModel({
         </Part>
       ) : (
         <>
-          <Part boxes={[...parts.frame, ...parts.sash]}>
-            <meshStandardMaterial
-              key={exterior}
-              {...aluminio}
-              color={state ?? palette.trim}
-              metalness={0.6}
-              roughness={0.38}
-            />
-          </Part>
-          {parts.glass.length > 0 && (
-            <Part boxes={parts.glass} shadow={false}>
-              <primitive object={glass} attach="material" />
-            </Part>
-          )}
-          <Part boxes={parts.trim}>
-            <meshStandardMaterial color={state ?? TRIM_COLOR} roughness={0.62} />
-          </Part>
-          <Part boxes={parts.lining}>
-            <meshStandardMaterial
-              key={pbrKey(liningMap)}
-              {...pbrProps(liningMap)}
-              map={liningMap}
-              {...lookProps(liningLook)}
-              {...highlight}
-            />
-          </Part>
-          <Part boxes={parts.leaf}>
-            {paintedLeaf ? (
-              <meshStandardMaterial key="pintada" color="#efede8" roughness={0.5} {...highlight} />
-            ) : (
-              <meshStandardMaterial
-                key={pbrKey(doorMap)}
-                {...pbrProps(doorMap)}
-                map={doorMap}
-                roughness={1}
-                color={entry ? ENTRY_STAIN : DOOR_TONE}
-                {...highlight}
-              />
-            )}
-          </Part>
-          <Part boxes={parts.doorFrame}>
-            {paintedLeaf ? (
-              <meshStandardMaterial color={PAINTED_TRIM} roughness={0.55} {...highlight} />
-            ) : (
-              <meshStandardMaterial color={FRAME_WOOD} roughness={0.62} {...highlight} />
-            )}
-          </Part>
-          <Part boxes={parts.hardware}>
-            <meshStandardMaterial {...HARDWARE} />
-          </Part>
-          <Part boxes={parts.stone}>
-            <meshStandardMaterial color="#cdc8bf" roughness={0.9} />
-          </Part>
+          {dibujar(piezas.fijas)}
+          {piezas.hojas.map(({ h, piezas: p, manija }) => (
+            <EnHoja key={h} id={opening.id} hoja={h}>
+              {dibujar(p)}
+              {piezas.eje && manija.hardware.length > 0 && (
+                <EnHoja id={opening.id} hoja={h} eje={piezas.eje}>
+                  {dibujar(manija)}
+                </EnHoja>
+              )}
+            </EnHoja>
+          ))}
         </>
       )}
     </group>

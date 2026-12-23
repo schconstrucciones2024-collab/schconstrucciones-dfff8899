@@ -2,9 +2,10 @@ import type { BiomaId } from "@/lib/landscape";
 import { lerpHex } from "@/lib/skyModel";
 
 /**
- * Entornos del visor "Diseñá tu casa": lo que rodea al lote. Los cuatro son paisajes 3D que se pueden recorrer, con el cielo,
+ * Entornos del visor "Diseñá tu casa": lo que rodea al lote. Los cinco son paisajes 3D que se pueden recorrer, con el cielo,
  * el sol y la noche del visor (src/lib/skyModel.ts). El relieve y el reparto de la vegetación están en `src/lib/landscape.ts`
- * (el claro) y `src/lib/biomas.ts` (pradera, costa y monte); acá, sus nombres, suelos, colores y límites de cámara.
+ * (el claro), `src/lib/biomas.ts` (pradera, costa y monte) y `src/lib/punta.ts` (la punta de rocas); acá, sus nombres, suelos,
+ * colores y límites de cámara.
  *
  * Son ilustrativos: no representan un terreno, una playa ni una obra reales, y el visor lo aclara.
  */
@@ -12,8 +13,11 @@ export type EscenarioId = BiomaId;
 
 /** Suelo de un color distinto según lo que eligió la persona para su lote. */
 type SegunLote = { pasto: string; arena: string };
-/** Tinte (multiplica la textura) y cuánto varía como pasto de campo: 0 = nada, 1 = manchones secos y verdes. */
-export type Tinte = { rgb: readonly [number, number, number]; verde: number };
+/**
+ * Tinte (multiplica la textura), cuánto varía como pasto de campo (0 = nada, 1 = manchones secos y verdes) y cuánto se apaga hacia el
+ * gris (0–1): el pasto de la costa no es verde de jardín.
+ */
+export type Tinte = { rgb: readonly [number, number, number]; verde: number; gris?: number };
 
 export type Escenario = {
   id: EscenarioId;
@@ -21,15 +25,17 @@ export type Escenario = {
   hint: string;
   /** Explicación para el panel del entorno. */
   texto: string;
-  /** Suelo del lugar: "lote" repite el que eligió la persona; si no, el suyo rodea al del lote. */
-  suelo: "lote" | "pasto" | "arena";
-  /** Hojarasca bajo los árboles ("lote": según el suelo del lote). */
-  hojarasca: "lote" | "suelo-bosque" | "suelo-arena";
+  /** Suelo del lugar: "lote" repite el que eligió la persona; si no, el suyo rodea al del lote. "mixto": arena y pasto, por manchas. */
+  suelo: "lote" | "pasto" | "arena" | "mixto";
+  /** Lo que tapa el suelo por zonas: la hojarasca bajo los árboles ("lote": según el suelo del lote) o la roca pelada. */
+  hojarasca: "lote" | "suelo-bosque" | "suelo-arena" | "granito";
   tinteHojarasca: readonly [number, number, number];
   /** Cuánto oscurecen el suelo las copas de los árboles (0–1): más, cuanto más cerrado el monte. */
   sombraCopas: number;
   /** Tinte del suelo del lugar y del pastizal alto. */
   tinteLugar: Tinte;
+  /** Con suelo "mixto", el del pasto (`tinteLugar` es el de la arena). */
+  tintePasto?: Tinte;
   pastizal: { pasto: readonly [number, number, number]; arena: readonly [number, number, number] };
   /** Pasto alto: de campo, con espigas, o de médano ("lote": según el suelo del lote). */
   pastos: "lote" | "campo" | "medano";
@@ -42,7 +48,11 @@ export type Escenario = {
   camara: { lejos: number; paseo: number };
   /** Altura de los árboles sobre el horizonte vistos desde la casa (tangente del ángulo): lo que reflejan los vidrios. */
   copas: number;
-  mar: boolean;
+  /**
+   * El mar: su color en lo playo y en lo hondo, la fuerza de las olas (1 = una playa tranquila) y hacia dónde conviene mirar para ver
+   * la costa detrás de la casa (unitario, en el paisaje sin girar).
+   */
+  mar: { somera: string; honda: string; olas: number; mirada: readonly [number, number] } | null;
 };
 
 export const ESCENARIOS: Escenario[] = [
@@ -64,7 +74,7 @@ export const ESCENARIOS: Escenario[] = [
     bruma: 0.0036,
     camara: { lejos: 78, paseo: 90 },
     copas: 0.24,
-    mar: false,
+    mar: null,
   },
   {
     id: "pradera",
@@ -84,7 +94,7 @@ export const ESCENARIOS: Escenario[] = [
     bruma: 0.0021,
     camara: { lejos: 96, paseo: 95 },
     copas: 0.045,
-    mar: false,
+    mar: null,
   },
   {
     id: "costa",
@@ -103,7 +113,28 @@ export const ESCENARIOS: Escenario[] = [
     bruma: 0.0017,
     camara: { lejos: 90, paseo: 95 },
     copas: 0.2,
-    mar: true,
+    mar: { somera: "#6f9486", honda: "#1d4a5a", olas: 1, mirada: [0.2588, -0.9659] },
+  },
+  {
+    id: "punta",
+    name: "Punta del Diablo",
+    hint: "Rocas de granito, playa oceánica y médanos con pasto",
+    texto:
+      "Una punta de rocas donde rompe el mar, una playa curva, médanos con pasto y monte bajo peinado por el viento. Está inspirado en el paisaje de Punta del Diablo, en Rocha: no es una réplica ni un terreno real.",
+    suelo: "mixto",
+    hojarasca: "granito",
+    tinteHojarasca: [1.95, 1.78, 1.68],
+    sombraCopas: 0.45,
+    tinteLugar: { rgb: [0.8, 0.72, 0.6], verde: 0 },
+    tintePasto: { rgb: [1.86, 1.42, 0.98], verde: 0.7, gris: 0.3 },
+    pastizal: { pasto: [1.1, 1.02, 0.86], arena: [1.1, 1.02, 0.86] },
+    pastos: "medano",
+    tintePastos: [0.92, 0.97, 0.84],
+    monteLejano: { pasto: "#3b4530", arena: "#3b4530" },
+    bruma: 0.0018,
+    camara: { lejos: 92, paseo: 118 },
+    copas: 0.05,
+    mar: { somera: "#79a89c", honda: "#17465c", olas: 1.35, mirada: [0.0698, -0.9976] },
   },
   {
     id: "monte",
@@ -123,7 +154,7 @@ export const ESCENARIOS: Escenario[] = [
     bruma: 0.0052,
     camara: { lejos: 46, paseo: 70 },
     copas: 0.42,
-    mar: false,
+    mar: null,
   },
 ];
 
@@ -131,6 +162,12 @@ export const ESCENARIO_INICIAL: EscenarioId = "claro";
 export const ESCENARIO_IDS: EscenarioId[] = ESCENARIOS.map((e) => e.id);
 export const escenarioDe = (id: EscenarioId): Escenario =>
   ESCENARIOS.find((e) => e.id === id) ?? (ESCENARIOS[0] as Escenario);
+
+/** Anchos en los que está guardada la toma de cada entorno: la miniatura del selector y las dos que se ven en grande. */
+export type AnchoFoto = 288 | 720 | 1440;
+/** Toma del visor en cada entorno, siempre con la misma casa de ejemplo (ver tools/disenador/LEEME.md). "liso": sin paisaje. */
+export const fotoDeEntorno = (id: EscenarioId | "liso", ancho: AnchoFoto): string =>
+  `/images/disenador/entorno-${id}${ancho === 1440 ? "" : `-${ancho}`}.webp`;
 
 const COLOR_SUELO = { arena: "#cabfa5", pasto: "#4c5e2b" } as const;
 /** Parte de la luz que rebota en el suelo y viene del lugar, no del lote. */
@@ -141,7 +178,9 @@ const REBOTE_LUGAR = 0.25;
  */
 export function colorDelRebote(lote: "arena" | "cesped", suelo: Escenario["suelo"]): string {
   const cerca = COLOR_SUELO[lote === "arena" ? "arena" : "pasto"];
-  return suelo === "lote" ? cerca : lerpHex(cerca, COLOR_SUELO[suelo], REBOTE_LUGAR);
+  return suelo === "lote"
+    ? cerca
+    : lerpHex(cerca, COLOR_SUELO[suelo === "pasto" ? "pasto" : "arena"], REBOTE_LUGAR);
 }
 
 /**

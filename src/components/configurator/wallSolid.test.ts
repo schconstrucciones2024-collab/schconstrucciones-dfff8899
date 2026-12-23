@@ -291,7 +291,14 @@ describe("cuerpo del muro sin cortes: no quedan caras internas que asomen como u
             face = innerFaceSpan(r, side);
           let lo = Infinity,
             hi = -Infinity;
+          // Los extremos a inglete van con la cara interior: si llevaran el color de afuera, asomarían en el rincón como una raya clara.
+          const sn = shell.getAttribute("normal"),
+            sp = shell.getAttribute("position");
+          for (let i = 0; i < sp.count; i++)
+            if (Math.abs(sn.getX(i)) > 1e-6 && (sp.getX(i) < face.lo + 1e-5 || sp.getX(i) > face.hi - 1e-5))
+              bad.push(`${name}: el extremo del muro quedó con el color de afuera`);
           for (let i = 0; i < p.count; i++) {
+            if (Math.abs(n.getX(i)) > 1e-6) continue; // extremo a inglete
             lo = Math.min(lo, p.getX(i));
             hi = Math.max(hi, p.getX(i));
             if (n.getZ(i) !== side || Math.abs(p.getZ(i) - (side * w.thickness) / 2) > 1e-5)

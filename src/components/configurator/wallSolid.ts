@@ -246,7 +246,8 @@ export function buildContinuousSolid(
     if (!o.door) sink.quad([o.x0, o.y0, zA], [o.x1, o.y0, zA], [o.x1, o.y0, zB], [o.x0, o.y0, zB], [0, 1, 0], uvXZ);
   }
 
-  // Extremos (a inglete): con los mismos niveles que las caras largas.
+  // Extremos (a inglete): con los mismos niveles que las caras largas. Quedan escondidos en la esquina, pero arrancan justo en la
+  // arista de adentro: van con la cara interior (mismo material y misma profundidad) para que no asome una raya clara en el rincón.
   for (const e of edges) {
     if (e.long) continue;
     const dx = e.q.x - e.p.x,
@@ -256,7 +257,7 @@ export function buildContinuousSolid(
       uvEnd = (v: V3): [number, number] => [Math.abs(dx) > EPS ? v[0] : v[2], v[1]];
     for (let j = 0; j + 1 < levels.length; j++) {
       const y0 = levels[j]!, y1 = levels[j + 1]!;
-      sink.quad([e.p.x, y0, e.p.z], [e.q.x, y0, e.q.z], [e.q.x, y1, e.q.z], [e.p.x, y1, e.p.z], n, uvEnd);
+      (liningSink ?? sink).quad([e.p.x, y0, e.p.z], [e.q.x, y0, e.q.z], [e.q.x, y1, e.q.z], [e.p.x, y1, e.p.z], n, uvEnd);
     }
   }
 

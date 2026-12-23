@@ -11,7 +11,7 @@ function Swatch({ kind, label, name }: { kind: MaterialKind; label: string; name
     img.src = materialTextureUrl(kind, 'albedo', true);
     return () => { alive = false; };
   }, [kind]);
-  return <div className="min-w-0"><canvas ref={ref} width={128} height={128} className="mb-2 aspect-square w-full rounded border border-border" aria-label={text} /><span className="block text-xs text-primary">{label}</span><span className="mt-1 block text-[11px] leading-5 text-foreground/70">{text}</span></div>;
+  return <div className="min-w-0"><canvas ref={ref} width={128} height={128} className="mb-2 aspect-square w-full border border-border" aria-label={text} /><span className="block text-xs text-primary">{label}</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{text}</span></div>;
 }
 export function MaterialsSheet({ finish }: { finish: FinishId }) {
   const f = FINISH_MATERIALS[finish], extra = FINISH_SHEET_TEXT[finish], bath = BATHROOM_MATERIALS[finish];

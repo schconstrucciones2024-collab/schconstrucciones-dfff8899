@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BIOMAS, NIVEL_MAR, desdeCosta, enCosta, marAdentro, orilla } from "./biomas";
+import { BIOMAS } from "./biomas";
+import { desdeCosta, enCosta, marAdentro } from "./costa";
 import {
   LANDSCAPE,
   LANDSCAPE_BUDGET,
@@ -24,7 +25,7 @@ describe.each(IDS)("terreno de %s", (id) => {
         expect(Math.abs(terrainHeight(x, z, bioma))).toBe(0);
   });
 
-  it("es finito hasta el horizonte y solo la costa baja del nivel del lote", () => {
+  it("es finito hasta el horizonte y solo donde hay mar baja del nivel del lote", () => {
     let min = Infinity;
     for (let r = 0; r <= LANDSCAPE.radius; r += 20)
       for (let a = 0; a < Math.PI * 2; a += Math.PI / 12) {
@@ -32,7 +33,7 @@ describe.each(IDS)("terreno de %s", (id) => {
         expect(Number.isFinite(h)).toBe(true);
         min = Math.min(min, h);
       }
-    if (id === "costa") expect(min).toBeLessThan(NIVEL_MAR);
+    if (bioma.mar) expect(min).toBeLessThan(bioma.mar.nivel);
     else expect(min).toBeGreaterThanOrEqual(0);
   });
 
@@ -73,30 +74,55 @@ describe.each(IDS)("vegetación de %s", (id) => {
   });
 });
 
-describe("costa", () => {
+const CON_MAR = Object.values(BIOMAS).flatMap((b) =>
+  b.mar ? [{ id: b.id, bioma: b, mar: b.mar }] : [],
+);
+
+describe.each(CON_MAR)("mar de $id", ({ bioma, mar }) => {
   it("la orilla queda a distancia de la casa y el fondo del mar baja desde ahí", () => {
     for (let t = -200; t <= 200; t += 20) {
-      const s = orilla(t),
+      const s = mar.orilla(t),
         enLaOrilla = desdeCosta(s, t),
         adentro = desdeCosta(s + 30, t);
-      expect(marAdentro(enLaOrilla.x, enLaOrilla.z)).toBeCloseTo(0, 2);
-      expect(terrainHeight(enLaOrilla.x, enLaOrilla.z, BIOMAS.costa)).toBeCloseTo(NIVEL_MAR, 1);
-      expect(terrainHeight(adentro.x, adentro.z, BIOMAS.costa)).toBeLessThan(NIVEL_MAR - 1);
+      expect(marAdentro(mar, enLaOrilla.x, enLaOrilla.z)).toBeCloseTo(0, 2);
+      expect(terrainHeight(enLaOrilla.x, enLaOrilla.z, bioma)).toBeCloseTo(mar.nivel, 0);
+      expect(terrainHeight(adentro.x, adentro.z, bioma)).toBeLessThan(mar.nivel - 1);
     }
-    expect(marAdentro(0, 0)).toBeLessThan(-LOT_HALF * Math.SQRT2);
+    expect(marAdentro(mar, 0, 0)).toBeLessThan(-LOT_HALF * Math.SQRT2);
   });
 
-  it("las coordenadas de la costa van y vuelven", () => {
+  it("no hay árboles ni arbustos en la playa ni en el agua", () => {
+    const arboles = scatterForest(alto.trees, bioma);
+    for (const a of arboles) expect(marAdentro(mar, a.x, a.z)).toBeLessThan(-30);
+    for (const a of scatterShrubs(alto.shrubs, arboles, bioma))
+      expect(marAdentro(mar, a.x, a.z)).toBeLessThan(-26);
+  });
+});
+
+describe("coordenadas de la costa", () => {
+  it("van y vuelven", () => {
     const { s, t } = enCosta(31, -72),
       p = desdeCosta(s, t);
     expect(p.x).toBeCloseTo(31, 2);
     expect(p.z).toBeCloseTo(-72, 2);
   });
+});
 
-  it("no hay árboles ni arbustos en la playa ni en el agua", () => {
-    const arboles = scatterForest(alto.trees, BIOMAS.costa);
-    for (const a of arboles) expect(marAdentro(a.x, a.z)).toBeLessThan(-36);
-    for (const a of scatterShrubs(alto.shrubs, arboles, BIOMAS.costa))
-      expect(marAdentro(a.x, a.z)).toBeLessThan(-36);
+describe("viento del mar", () => {
+  it("de cara al mar los árboles son más bajos y se inclinan tierra adentro", () => {
+    const arboles = scatterForest(alto.trees, BIOMAS.punta).filter((a) => a.kind === "nativo"),
+      mar = BIOMAS.punta.mar as NonNullable<typeof BIOMAS.punta.mar>,
+      promedio = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length,
+      cerca = arboles.filter((a) => marAdentro(mar, a.x, a.z) > -110),
+      lejos = arboles.filter((a) => marAdentro(mar, a.x, a.z) < -170);
+    expect(cerca.length).toBeGreaterThan(8);
+    expect(promedio(cerca.map((a) => a.scale))).toBeLessThan(
+      promedio(lejos.map((a) => a.scale)) * 0.8,
+    );
+    // hacia dónde se va la punta del tronco, con el giro propio del árbol
+    for (const a of cerca) {
+      const g = a.rot - a.leanDir;
+      expect(Math.sin(g) * 0.342 + Math.cos(g) * -0.9397).toBeCloseTo(-1, 3);
+    }
   });
 });

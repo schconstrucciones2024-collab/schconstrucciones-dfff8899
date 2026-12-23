@@ -2,17 +2,17 @@
 Recursos del paisaje del visor 3D (bosque, árboles, pastos y suelos), a partir de fotos y modelos de Poly Haven (CC0).
 
 Uso:
-  python3 -I construir.py <carpeta con los mapas de 2k> <public/paisaje>
+  python3 -I construir.py <carpeta con los mapas de 2k> <public/paisaje> [solo estas texturas PBR…]
 
 En la carpeta de entrada van los mapas de 2k tal como se descargan de https://polyhaven.com (ver LEEME.md):
-  - texturas: pine_bark, bark_bluegum, palm_tree_bark, forrest_ground_03 y forrest_sand_01
+  - texturas: pine_bark, bark_bluegum, palm_tree_bark, forrest_ground_03, forrest_sand_01 y rock_04
     (`<id>_diff_2k.jpg`, `<id>_nor_gl_2k.jpg`, `<id>_arm_2k.jpg`);
   - de los modelos, solo las hojas recortadas (`_diff_2k.jpg` y `_alpha_2k.jpg`): las ramitas de pino de pine_tree_01
     (twig), las hojas de shrub_04, shrub_03 e island_tree_02 (leaves), las matas de pasto de grass_medium_01 y los
     helechos de fern_02.
 
 Salida, en <public/paisaje>:
-  - <corteza-pino | corteza-eucalipto | corteza-palmera | suelo-bosque | suelo-arena>/{albedo,normal,orm}[-512].webp
+  - <corteza-pino | corteza-eucalipto | corteza-palmera | suelo-bosque | suelo-arena | granito>/{albedo,normal,orm}[-512].webp
   - follaje-pino.webp, follaje-eucalipto.webp, follaje-arbusto.webp, pastos.webp: atlas de 2 × 2 variantes (RGBA)
     armadas con las hojas recortadas de las fotos; hoja-palmera.webp: la hoja pinnada del butiá (dibujada).
 """
@@ -31,6 +31,7 @@ PBR = {
     "corteza-palmera": "palm_tree_bark",
     "suelo-bosque": "forrest_ground_03",
     "suelo-arena": "forrest_sand_01",
+    "granito": "rock_04",
 }
 CELL = 512
 PAD = CELL // 2  # margen del lienzo de trabajo: lo que se pasa del cuadro se ajusta después con `fit`
@@ -426,11 +427,15 @@ def export_pbr(src, ph_id, dst):
             img.resize((size, size), Image.LANCZOS).save(os.path.join(dst, f"{name}{suf}.webp"), "WEBP", quality=q, method=6)
 
 
-def main(src, out):
+def main(src, out, solo=()):
     os.makedirs(out, exist_ok=True)
     for name, ph_id in PBR.items():
+        if solo and name not in solo:
+            continue
         export_pbr(src, ph_id, os.path.join(out, name))
         print(name, "←", ph_id)
+    if solo:
+        return
     rnd = random.Random(2026)
     save_rgba(atlas(pine_cells(src, rnd)), os.path.join(out, "follaje-pino.webp"))
     save_rgba(atlas(eucalyptus_cells(src, rnd)), os.path.join(out, "follaje-eucalipto.webp"))
@@ -442,4 +447,4 @@ def main(src, out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3:])

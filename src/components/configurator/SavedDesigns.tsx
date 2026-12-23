@@ -31,7 +31,7 @@ const small =
 /**
  * «Mis diseños»: el cliente guarda lo que diseña con un nombre, lo abre cuando quiera, lo modifica, lo duplica o lo borra.
  * Además, lo que arma se autoguarda solo en su dispositivo (ver `useDesignLibrary`), así que si sale de la web y vuelve lo retoma.
- * Va arriba del diseñador, plegado: cerrado ocupa una línea con el estado del guardado.
+ * En la barra quedan el estado y los botones; los avisos, las confirmaciones y la lista se abren en un panel sobre el visor.
  */
 export function SavedDesigns() {
   const { ready, storageOk, list, activeId, touched, notice } = useDesignLibrary();
@@ -101,64 +101,43 @@ export function SavedDesigns() {
   };
   const target = pending && pending.kind !== "new" ? list.find((d) => d.id === pending.id) : undefined;
 
-  return (
-    <section aria-labelledby="mis-disenos-title" className="mb-6 border border-border bg-background p-3 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 max-w-2xl">
-          <h3 id="mis-disenos-title" className="text-[10px] font-semibold uppercase text-primary">Mis diseños</h3>
-          {!storageOk ? (
-            <p className="mt-1 text-sm leading-6">
-              <strong className="font-semibold text-destructive">No se puede guardar acá.</strong> Tu navegador no deja guardar en este
-              dispositivo (modo privado, bloqueado o sin espacio), así que el diseño se pierde al salir. Para no perderlo, copiá su link.
-            </p>
-          ) : active ? (
-            <p className="mt-1 text-sm leading-6">
-              Abierto: <strong className="font-semibold">{active.name}</strong>
-              <span className={dirty ? "text-primary" : "text-foreground/65"}>{dirty ? " · con cambios sin guardar" : " · sin cambios"}</span>
-            </p>
-          ) : (
-            <p className="mt-1 text-sm leading-6 text-foreground/80">
-              Tu diseño se guarda solo en este dispositivo: si salís de la web y volvés, lo retomás y lo seguís modificando.
-              {dirty && <span className="text-primary"> Todavía no tiene nombre: guardalo para tenerlo siempre a mano.</span>}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {active && dirty && (
-            <Button type="button" className={small} onClick={() => lib().saveChanges()}>
-              <Save aria-hidden="true" />Guardar cambios
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant={active && dirty ? "outline" : "default"}
-            className={small}
-            disabled={!storageOk}
-            onClick={openPanel}
-          >
-            <Save aria-hidden="true" />{active ? "Guardar como nuevo…" : "Guardar diseño"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className={small}
-            aria-expanded={open}
-            aria-controls="mis-disenos-panel"
-            onClick={() => setOpen((v) => !v)}
-          >
-            <FolderOpen aria-hidden="true" />Mis diseños ({list.length})
-            <ChevronDown aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
-          </Button>
-          <Button type="button" variant="outline" className={small} onClick={() => ask({ kind: "new" })}>
-            <Plus aria-hidden="true" />Diseño nuevo
-          </Button>
-        </div>
-      </div>
+  const estado = !storageOk
+    ? "Este navegador no deja guardar"
+    : active
+      ? `${active.name}${dirty ? ", con cambios sin guardar" : ", guardado"}`
+      : dirty ? "Todavía sin nombre" : "Se guarda solo en este dispositivo";
 
+  return (
+    <section aria-label="Mis diseños" className="taller-disenos">
+      <p className={`min-w-0 truncate text-xs max-xl:hidden ${!storageOk ? "text-destructive" : dirty ? "text-primary" : "text-muted-foreground"}`}>{estado}</p>
+      {active && dirty && (
+        <Button type="button" className={small} onClick={() => lib().saveChanges()}>
+          <Save aria-hidden="true" /><span className="max-sm:sr-only">Guardar cambios</span>
+        </Button>
+      )}
+      <Button type="button" variant={active && dirty ? "outline" : "default"} className={small} disabled={!storageOk} onClick={openPanel}>
+        {active ? <Copy aria-hidden="true" /> : <Save aria-hidden="true" />}<span className="max-sm:sr-only">{active ? "Guardar como nuevo" : "Guardar"}</span>
+      </Button>
+      <Button type="button" variant="outline" className={small} aria-expanded={open} aria-controls="mis-disenos-panel" onClick={() => setOpen((v) => !v)}>
+        <FolderOpen aria-hidden="true" /><span className="max-sm:sr-only">Mis diseños</span> <span className="cifras">{list.length}</span>
+        <ChevronDown aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
+      </Button>
+      <Button type="button" variant="outline" className={small} onClick={() => ask({ kind: "new" })}>
+        <Plus aria-hidden="true" /><span className="max-sm:sr-only">Nuevo</span>
+      </Button>
+
+      {(notice || pending || open) && (
+      <div className="taller-flotante">
+      {!storageOk && open && (
+        <p className="text-sm leading-6">
+          <strong className="font-semibold text-destructive">No se puede guardar acá.</strong> Tu navegador no deja guardar en este
+          dispositivo (modo privado, bloqueado o sin espacio), así que el diseño se pierde al salir. Para no perderlo, copiá su link.
+        </p>
+      )}
       {notice && (
         <div
           role={notice.tone === "error" ? "alert" : "status"}
-          className={`mt-3 flex items-start justify-between gap-3 border p-3 text-sm leading-6 ${
+          className={`mb-3 flex items-start justify-between gap-3 border p-3 text-sm leading-6 ${
             notice.tone === "error" ? "border-destructive/60 bg-destructive/5" : "border-primary/50 bg-primary/5"
           }`}
         >
@@ -170,7 +149,7 @@ export function SavedDesigns() {
       )}
 
       {pending && (
-        <div role="group" aria-label="Confirmar" className="mt-3 border border-primary/50 bg-primary/5 p-3 text-sm leading-6">
+        <div role="group" aria-label="Confirmar" className="mb-3 border border-primary/50 bg-primary/5 p-3 text-sm leading-6">
           {pending.kind === "delete" ? (
             <>
               <p>¿Eliminar «{target?.name ?? "este diseño"}»? No se puede deshacer.</p>
@@ -202,7 +181,11 @@ export function SavedDesigns() {
       )}
 
       {open && (
-        <div id="mis-disenos-panel" className="mt-4 border-t border-border pt-4">
+        <div id="mis-disenos-panel">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="titulo-4">Mis diseños</h2>
+            <Button type="button" variant="ghost" size="icon" className="-mr-2 h-11 w-11" aria-label="Cerrar mis diseños" onClick={() => setOpen(false)}><X aria-hidden="true" /></Button>
+          </div>
           <form
             className="flex flex-wrap items-end gap-2"
             onSubmit={(e) => {
@@ -211,7 +194,7 @@ export function SavedDesigns() {
               saveAsNew();
             }}
           >
-            <label className="block min-w-0 flex-1 basis-56 text-xs text-foreground/75">
+            <label className="block min-w-0 flex-1 basis-56 text-xs text-muted-foreground">
               Nombre del diseño
               <input
                 ref={nameInput}
@@ -227,10 +210,10 @@ export function SavedDesigns() {
               <Save aria-hidden="true" />Guardar como nuevo
             </Button>
           </form>
-          {full && <p className="mt-2 text-xs leading-5 text-foreground/70">Llegaste al máximo de {MAX_SAVED_DESIGNS} diseños. Eliminá alguno para guardar otro.</p>}
+          {full && <p className="mt-2 text-xs leading-5 text-muted-foreground">Llegaste al máximo de {MAX_SAVED_DESIGNS} diseños. Eliminá alguno para guardar otro.</p>}
 
           {list.length === 0 ? (
-            <p className="mt-4 text-sm leading-6 text-foreground/70">
+            <p className="mt-4 text-sm leading-6 text-muted-foreground">
               {storageOk
                 ? "Todavía no guardaste ningún diseño. Escribí un nombre y tocá «Guardar como nuevo» para tenerlo siempre a mano."
                 : "Mientras el navegador no deje guardar, no hay diseños guardados para mostrar."}
@@ -246,9 +229,9 @@ export function SavedDesigns() {
                       <div className="min-w-0 flex-1 basis-56">
                         <p className="break-words text-sm font-semibold">
                           {d.name}
-                          {isActive && <span className="ml-2 border border-primary px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase text-primary">Abierto</span>}
+                          {isActive && <span className="ml-2 border border-primary px-1.5 py-0.5 align-middle text-xs font-semibold text-primary">Abierto</span>}
                         </p>
-                        <p className="mt-1 text-xs text-foreground/65">{detail(d)}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{detail(d)}</p>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {!isActive && (
@@ -279,7 +262,7 @@ export function SavedDesigns() {
                           if (lib().rename(d.id, renaming.text)) setRenaming(null);
                         }}
                       >
-                        <label className="block min-w-0 flex-1 basis-56 text-xs text-foreground/75">
+                        <label className="block min-w-0 flex-1 basis-56 text-xs text-muted-foreground">
                           Nuevo nombre
                           <input
                             className="config-input mt-2"
@@ -296,7 +279,7 @@ export function SavedDesigns() {
                       </form>
                     )}
                     {manualLink?.id === d.id && (
-                      <label className="mt-3 block text-xs text-foreground/75">
+                      <label className="mt-3 block text-xs text-muted-foreground">
                         No pudimos copiarlo solos. Copiá este link a mano:
                         <input className="config-input mt-2" readOnly value={manualLink.url} onFocus={(e) => e.currentTarget.select()} />
                       </label>
@@ -306,11 +289,13 @@ export function SavedDesigns() {
               })}
             </ul>
           )}
-          <p className="mt-3 border-t border-border pt-3 text-[11px] leading-5 text-foreground/60">
+          <p className="mt-3 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
             Tus diseños quedan guardados en este navegador y este dispositivo; si borrás los datos del navegador, se borran. Para pasar un diseño
             a otro dispositivo o guardarlo aparte, usá «Copiar link».
           </p>
         </div>
+      )}
+      </div>
       )}
     </section>
   );

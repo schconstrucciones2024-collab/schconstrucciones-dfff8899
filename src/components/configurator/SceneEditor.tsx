@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { Button } from "@/components/ui/button";
 import { useConfigurator, floorBase, FLOOR_STEP, designWalls } from "@/store/useConfigurator";
 import { distance, magnet, snap, validateContour, type Point } from "@/config/geometry";
+import { num } from "@/lib/texto";
 export function eventPoint(e: ThreeEvent<PointerEvent>, y: number): Point {
   const point = new THREE.Vector3();
   e.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), point);
@@ -198,8 +199,8 @@ export function SceneEditor({
                   center
                   className="pointer-events-none"
                 >
-                  <span className="whitespace-nowrap bg-background/90 px-1 text-[10px] text-foreground">
-                    {distance(p, b).toFixed(2)} m
+                  <span className="whitespace-nowrap bg-background/90 px-1 text-xs text-foreground">
+                    {num(distance(p, b))} m
                   </span>
                 </Html>
               </group>
@@ -247,7 +248,7 @@ export function SceneEditor({
           />
           <Html position={[(a.x + b.x) / 2, y + 0.2, (a.z + b.z) / 2]} center>
             <span className="whitespace-nowrap bg-background px-2 text-xs text-foreground">
-              {distance(a, b).toFixed(2)} m
+              {num(distance(a, b))} m
             </span>
           </Html>
         </>

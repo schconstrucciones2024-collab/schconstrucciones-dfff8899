@@ -446,10 +446,10 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
         </svg>
       )}
 
-      <div className="pointer-events-none absolute bottom-2 left-3 flex items-end gap-2 text-[11px] text-foreground/75">
+      <div className="pointer-events-none absolute bottom-2 left-3 flex items-end gap-2 text-xs text-muted-foreground">
         <div>
           <div className="h-2 border-x-2 border-b-2 border-foreground/70" style={{ width: scaleM * ppm }} aria-hidden="true" />
-          <span className="font-medium">{String(scaleM).replace(".", ",")} m</span>
+          <span className="font-semibold">{String(scaleM).replace(".", ",")} m</span>
           <span className="ml-2 hidden sm:inline">Medidas reales: 1 m del plano = 1 m de obra</span>
         </div>
       </div>

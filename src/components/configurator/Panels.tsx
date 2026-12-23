@@ -38,6 +38,7 @@ import { useParrilleroInfo } from "./useParrilleroInfo";
 import { useParrilleroSpot, verParrillero } from "./useParrilleroSpot";
 import { MaterialsSheet } from "./MaterialsSheet";
 import { Summary } from "./Summary";
+import { num } from "@/lib/texto";
 export const STEPS = [
   "Metraje",
   "Plantas",
@@ -92,19 +93,19 @@ export function Panels({ step }: { step: number }) {
             onChange={(e) => s.update({ m2: Number(e.target.value) })}
             className="mt-5 h-11 w-full accent-primary"
           />
-          <div className="flex justify-between text-xs text-foreground/60">
+          <div className="flex justify-between text-xs text-muted-foreground">
             <span>{AREA_MIN} m²</span>
             <span>{AREA_MAX} m²</span>
           </div>
-          <p className="mt-2 text-xs leading-5 text-foreground/60">
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
             ¿Necesitás más de {AREA_MAX} m²?{" "}
-            <a href={AREA_CONSULT_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">
+            <a href={AREA_CONSULT_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline underline-offset-2">
               Consultalo con SCH
             </a>
             .
           </p>
           <fieldset className="mt-7">
-            <legend className="mb-3 text-xs text-foreground/70">Forma de la casa</legend>
+            <legend className="mb-3 text-xs text-muted-foreground">Forma de la casa</legend>
             <div className="grid grid-cols-3 gap-2">
               {(["compacta", "alargada", "L"] as const).map((v) => {
                 const active = v === "L" ? inL : !inL && c.shape === v;
@@ -121,7 +122,7 @@ export function Panels({ step }: { step: number }) {
                 );
               })}
             </div>
-            <p className="mt-3 text-xs leading-6 text-foreground/60">
+            <p className="mt-3 text-xs leading-6 text-muted-foreground">
               {inL
                 ? "Casa en L: dos alas alrededor de un patio o jardín. Se aplicó la distribución recomendada; podés cambiarla en Distribuciones."
                 : "La forma en L abre un patio de servicio y separa la zona social de los dormitorios."}
@@ -129,12 +130,12 @@ export function Panels({ step }: { step: number }) {
           </fieldset>
           <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-border pt-4 text-sm">
             <div>
-              <dt className="text-xs text-foreground/60">Ancho</dt>
-              <dd className="mt-1">{d.width.toFixed(2)} m</dd>
+              <dt className="text-xs text-muted-foreground">Ancho</dt>
+              <dd className="mt-1">{num(d.width)} m</dd>
             </div>
             <div>
-              <dt className="text-xs text-foreground/60">Profundidad</dt>
-              <dd className="mt-1">{d.depth.toFixed(2)} m</dd>
+              <dt className="text-xs text-muted-foreground">Profundidad</dt>
+              <dd className="mt-1">{num(d.depth)} m</dd>
             </div>
           </dl>
         </>
@@ -156,9 +157,9 @@ export function Panels({ step }: { step: number }) {
               </Button>
             ))}
           </div>
-          <p className="mt-5 text-sm text-foreground/75">{d.area.toFixed(1)} m² por planta</p>
+          <p className="mt-5 text-sm text-muted-foreground">{num(d.area, 1)} m² por planta</p>
           <RoomPicker />
-          <p className="mt-3 text-xs leading-6 text-foreground/60">
+          <p className="mt-3 text-xs leading-6 text-muted-foreground">
             Mínimo 20 m² por planta para viviendas de dos o tres plantas.
           </p>
         </>
@@ -180,7 +181,7 @@ export function Panels({ step }: { step: number }) {
           </label>
           {c.foundation !== "platea" && (
             <label className="block text-xs mb-4">
-              Altura de pilotes · {c.pileHeight.toFixed(2)} m
+              Altura de pilotes · {num(c.pileHeight)} m
               <input
                 className="h-11 w-full"
                 type="range"
@@ -205,13 +206,13 @@ export function Panels({ step }: { step: number }) {
               </Button>
             ))}
           </div>
-          <p className="mt-5 text-xs leading-6 text-foreground/70">
+          <p className="mt-5 text-xs leading-6 text-muted-foreground">
             {system === "tradicional"
               ? "La construcción tradicional va sobre platea de hormigón. Si el terreno es de arena o costero, se puede elegir pilotes de hormigón."
               : "En suelo arenoso/costero recomendamos pilotes de hormigón o de madera curada"}
           </p>
           {c.foundation === "platea" && c.ground === "arena" && (
-            <p className="mt-3 text-xs leading-6 text-foreground/70" role="note">
+            <p className="mt-3 text-xs leading-6 text-muted-foreground" role="note">
               La platea está pensada para suelo firme. Si tu terreno es de arena o costero, consultanos: en ese caso solemos
               recomendar pilotes de hormigón.
             </p>
@@ -238,16 +239,16 @@ export function Panels({ step }: { step: number }) {
                 onClick={() => s.update({ finish: id })}
               >
                 {FINISH_NAMES[id]}
-                <span className="text-[10px]">{formatUSD(configRate(id, c.m2))}/m²</span>
+                <span className="text-xs">{formatUSD(configRate(id, c.m2))}/m²</span>
                 {system === "tradicional" && configRate(id, c.m2) !== RATES[id] && (
-                  <s className="text-[10px] font-normal opacity-60">{formatUSD(RATES[id])}/m²</s>
+                  <s className="text-xs font-normal opacity-60">{formatUSD(RATES[id])}/m²</s>
                 )}
               </Button>
             ))}
           </div>
           {system === "tradicional" && (
             <>
-              <p className="mt-4 text-xs leading-6 text-foreground/70">
+              <p className="mt-4 text-xs leading-6 text-muted-foreground">
                 {SYSTEMS.tradicional.categories.find((x) => x.id === c.finish)?.interior}
               </p>
               {/* La bonificación por superficie y las exclusiones se muestran debajo del total (Summary). */}
@@ -279,14 +280,14 @@ export function Panels({ step }: { step: number }) {
             ))}
           </div>
           {system === "tradicional" && (
-            <p className="mt-3 text-xs leading-6 text-foreground/70">
+            <p className="mt-3 text-xs leading-6 text-muted-foreground">
               {c.finish === "clasica"
                 ? "La Clásica lleva losa llena de hormigón armado ejecutada en obra, con antepecho, aislación térmica e impermeabilización de azotea con membrana asfáltica (planta baja)."
                 : "La Esencial lleva techo liviano: estructura de madera 100% curada, aislación térmica/hidrófuga reforzada y cubierta de chapa galvanizada trapezoidal con zinguería completa (cenefa y canaleta)."}
             </p>
           )}
           {system !== "tradicional" && (
-            <p className="mt-3 text-xs leading-6 text-foreground/70">
+            <p className="mt-3 text-xs leading-6 text-muted-foreground">
               Todos los techos llevan cubierta de chapa galvanizada trapezoidal, sea de una caída, a doble agua o plano.
             </p>
           )}
@@ -304,7 +305,7 @@ export function Panels({ step }: { step: number }) {
             </select>
           </label>
           <label className="block mt-4 text-xs">
-            Alero · {c.overhang.toFixed(2)} m
+            Alero · {num(c.overhang)} m
             <input
               className="h-11 w-full"
               type="range"
@@ -334,7 +335,7 @@ export function Panels({ step }: { step: number }) {
       )}
       {step === 5 && (
         <>
-          <label className="block text-xs text-foreground/70">
+          <label className="block text-xs text-muted-foreground">
             Planta
             <select
               className="config-input mt-2"
@@ -385,7 +386,7 @@ export function Panels({ step }: { step: number }) {
                   <span>
                     {OPENINGS_CATALOG[o.type].name} {i + 1}
                   </span>
-                  <span className="text-foreground/60">
+                  <span className="text-muted-foreground">
                     {WALLS.find((w) => w.id === o.wall)?.label}
                   </span>
                 </Button>
@@ -550,10 +551,10 @@ function RoomPicker() {
     placed = placedRooms(c);
   return (
     <div className="mt-6 space-y-4">
-      <p className="text-xs text-foreground/70">Cada diseño incluye cocina-living-comedor. Elegí dormitorios (cama matrimonial) y baños (WC, ducha y lavamanos sobre mesada de pino).</p>
+      <p className="text-xs text-muted-foreground">Cada diseño incluye cocina-living-comedor. Elegí dormitorios (cama matrimonial) y baños (WC, ducha y lavamanos sobre mesada de pino).</p>
       {([["bedrooms", "Dormitorios", [1, 2, 3, 4, 5, 6]], ["bathrooms", "Baños", [1, 2, 3, 4]]] as const).map(([key, label, opts]) => (
         <div key={key}>
-          <p className="mb-2 text-xs font-medium">{label}</p>
+          <p className="mb-2 text-xs font-semibold">{label}</p>
           <div className={opts.length > 4 ? "grid grid-cols-3 gap-2" : "grid grid-cols-4 gap-2"}>
             {opts.map((n) => (
               <Button

@@ -1,63 +1,129 @@
-import { useState } from "react";
-import { ArrowRight, RotateCcw } from "lucide-react";
+import { useRef, useState } from "react";
+import { RotateCcw } from "lucide-react";
+import { BotonPagina } from "@/components/sitio/Boton";
 import { Button } from "@/components/ui/button";
+import { ESCENARIOS, escenarioDe, fotoDeEntorno, type EscenarioId } from "@/config/escenarios";
 import { FINISH_NAMES } from "@/config/pricing";
+import { reducedMotion } from "@/lib/motion";
+import { capital } from "@/lib/texto";
 import { useConfigurator } from "@/store/useConfigurator";
 
 /**
- * Lo que se ve cuando el dispositivo no puede con el visor 3D: una imagen de la terminación elegida, hecha con el mismo visor
- * (ver `tools/disenador/LEEME.md`). El panel de al lado sigue funcionando: medidas, materiales, extras y precio no dependen del 3D.
- * En una pantalla angosta el aviso va debajo de la imagen, para no taparla.
+ * Lo que se ve cuando el dispositivo no puede con el visor 3D: una imagen de la terminación elegida o de cada entorno, hechas con
+ * el mismo visor (ver `tools/disenador/LEEME.md`). El panel de al lado sigue funcionando: medidas, materiales, extras y precio no
+ * dependen del 3D. En una pantalla angosta el aviso va debajo de la imagen, para no taparla.
  */
 export function VisorAlternativo({ onRetry }: { onRetry: () => void }) {
-  const finish = useConfigurator((s) => s.config.finish),
-    // Se guarda cuál falló: si se elige otra terminación, se vuelve a intentar.
-    [sinImagen, setSinImagen] = useState<string | null>(null),
-    nombre = FINISH_NAMES[finish].charAt(0) + FINISH_NAMES[finish].slice(1).toLowerCase(),
-    base = `/images/disenador/${finish}`,
-    conImagen = sinImagen !== finish;
+  const finish = useConfigurator((s) => s.config.finish);
+  /** Entorno que se está mirando; sin ninguno se ve la terminación elegida. */
+  const [entorno, setEntorno] = useState<EscenarioId | null>(null);
+  // Se guarda cuál falló: si se elige otra imagen, se vuelve a intentar.
+  const [sinImagen, setSinImagen] = useState<string | null>(null);
+
+  const nombre = capital(FINISH_NAMES[finish]);
+  const imagen = entorno
+    ? {
+        src: fotoDeEntorno(entorno, 1440),
+        chica: fotoDeEntorno(entorno, 720),
+        alto: 960,
+        alt: `Casa ilustrativa en el entorno ${escenarioDe(entorno).name}`,
+      }
+    : {
+        src: `/images/disenador/${finish}.webp`,
+        chica: `/images/disenador/${finish}-720.webp`,
+        alto: 1200,
+        alt: `Casa ilustrativa con terminación ${nombre}`,
+      };
+  const conImagen = sinImagen !== imagen.src;
+
+  const marco = useRef<HTMLDivElement>(null);
+  const mirar = (id: EscenarioId) => {
+    setEntorno((actual) => (actual === id ? null : id));
+    // En el celular la imagen queda más arriba que las miniaturas: se vuelve a mostrar.
+    marco.current?.scrollIntoView({
+      block: "nearest",
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+  };
+
   return (
-    <div
-      className="config-viewer relative flex min-w-0 flex-col overflow-hidden max-lg:!h-auto max-lg:!min-h-0 lg:justify-end"
-      data-testid="visor-alternativo"
-    >
+    <div className="config-viewer visor-alternativo" data-testid="visor-alternativo">
       {conImagen && (
-        <img
-          key={finish}
-          src={`${base}.webp`}
-          srcSet={`${base}-720.webp 720w, ${base}.webp 1440w`}
-          sizes="(min-width: 1024px) 820px, 100vw"
-          width={1440}
-          height={1200}
-          decoding="async"
-          alt={`Casa ilustrativa con terminación ${nombre}`}
-          className="aspect-[4/3] w-full object-cover object-[50%_20%] lg:absolute lg:inset-0 lg:aspect-auto lg:size-full lg:object-center"
-          onError={() => setSinImagen(finish)}
-        />
+        <div ref={marco} className="visor-alternativo-foto">
+          <img
+            key={imagen.src}
+            src={imagen.src}
+            srcSet={`${imagen.chica} 720w, ${imagen.src} 1440w`}
+            sizes="(min-width: 1024px) 820px, 100vw"
+            width={1440}
+            height={imagen.alto}
+            decoding="async"
+            alt={imagen.alt}
+            className={entorno ? "fade-up object-[50%_72%]" : "fade-up object-[50%_20%]"}
+            onError={() => setSinImagen(imagen.src)}
+          />
+        </div>
       )}
-      <div
-        role="status"
-        className="relative bg-background/95 px-4 py-5 sm:px-6 lg:m-3 lg:max-w-xl lg:rounded-sm lg:border lg:border-border lg:p-4"
-      >
-        <p className="text-sm font-semibold text-foreground">
-          Este dispositivo no pudo abrir el visor 3D
-        </p>
-        <p className="mt-1 text-sm leading-relaxed text-foreground/80">
-          Podés seguir diseñando: las medidas, los materiales y el precio del panel funcionan igual.
-          {conImagen
-            ? ` La imagen muestra la terminación ${nombre} a modo ilustrativo, no las medidas de tu diseño ni una obra de SCH.`
-            : ""}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="outline" className="min-h-11" onClick={onRetry}>
-            <RotateCcw size={16} />
-            Reintentar 3D
-          </Button>
-          <Button asChild variant="outline" className="min-h-11">
-            <a href="#cotizar">
-              Usar cotizador clásico <ArrowRight size={16} />
-            </a>
-          </Button>
+      <div className="visor-alternativo-texto">
+        <div>
+          <div role="status">
+            <p className="titulo-4">Este dispositivo no pudo abrir el visor 3D</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              Podés seguir diseñando: las medidas, los materiales y el precio del panel funcionan
+              igual.
+              {conImagen && !entorno
+                ? ` La imagen muestra la terminación ${nombre} a modo ilustrativo, no las medidas de tu diseño ni una obra de SCH.`
+                : ""}
+            </p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button className="min-h-11" onClick={onRetry}>
+              <RotateCcw size={16} />
+              Reintentar 3D
+            </Button>
+            <BotonPagina to="/cotizar" aspecto="linea" chico>
+              Cotizar sin 3D
+            </BotonPagina>
+          </div>
+        </div>
+        <div>
+          <p id="entornos-en-imagenes" className="text-sm font-semibold">
+            Mirá los entornos en imágenes
+          </p>
+          <div
+            role="group"
+            aria-labelledby="entornos-en-imagenes"
+            className="entornos entornos--fila mt-2"
+          >
+            {ESCENARIOS.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                title={x.hint}
+                aria-pressed={entorno === x.id}
+                onClick={() => mirar(x.id)}
+              >
+                <span className="entornos-foto">
+                  <img
+                    src={fotoDeEntorno(x.id, 288)}
+                    alt=""
+                    width={288}
+                    height={192}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </span>
+                {x.name}
+              </button>
+            ))}
+          </div>
+          <p
+            aria-live="polite"
+            className="mt-3 text-sm leading-relaxed text-muted-foreground empty:hidden"
+          >
+            {entorno &&
+              `${escenarioDe(entorno).texto} Es una casa de ejemplo en un ambiente ilustrativo, no una obra de SCH.`}
+          </p>
         </div>
       </div>
     </div>

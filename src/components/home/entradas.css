@@ -1,0 +1,66 @@
+/* Entradas de la home al cotizador y al diseñador 3D. */
+
+/* ---------- El precio ---------- */
+
+.entrada-precio { overflow-x: clip; padding-block: clamp(4.5rem, 8vw, 8rem); }
+.precio { display: block; margin-top: clamp(1.75rem, 3.4vw, 3.4rem); }
+.precio .tabla { transition: --w 0.4s var(--ease-tabla); }
+
+/* Las cinco terminaciones, con su precio por metro. */
+.tarifas { display: grid; gap: 1.5rem; margin-top: clamp(1.75rem, 3vw, 3rem); min-width: 0; }
+.tarifas-fila { display: grid; grid-template-columns: repeat(var(--cuantas), minmax(0, 1fr)); gap: 0.35rem; }
+.tarifa { position: relative; display: flex; flex-direction: column; gap: 0.2rem; justify-content: center; min-height: 5rem; padding: 0.85rem 1rem; background: var(--card); cursor: pointer; transition: background-color 0.3s ease, color 0.3s ease; }
+.tarifa > span { font-size: 0.9688rem; }
+@media (hover: hover) { .tarifa:hover { background: color-mix(in oklab, var(--card) 55%, var(--marmol)); } }
+.tarifa:has(input:checked) { background: var(--primary); color: var(--primary-foreground); }
+.tarifa:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; z-index: 1; }
+@media (min-width: 64rem) { .tarifas { grid-template-columns: 3fr 2fr; } }
+@media (max-width: 30rem) {
+  .tarifa { padding-inline: 0.7rem; }
+  .tarifa .titulo-4 { font-size: 1.05rem; }
+  .tarifa > span { font-size: 0.875rem; font-stretch: 84%; }
+}
+
+@media (prefers-reduced-motion: reduce) { .precio .tabla { transition: none; } }
+
+/* ---------- El diseñador 3D: cinco vistas de la misma casa ---------- */
+
+.vistas { position: relative; overflow: hidden; height: clamp(22rem, 66svh, 52rem); background: var(--muted); }
+@media (min-width: 64rem) { .vistas { height: clamp(26rem, 78svh, 56rem); } }
+.vistas img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; }
+/* Cada tabla muestra su franja de la imagen y crece desde su borde de abajo. */
+.vistas-tabla {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(calc(100% / 6 * var(--n)) 0 calc(100% - 100% / 6 * (var(--n) + 1) - 0.5px) 0);
+  animation: vista-tabla 0.65s var(--ease-tabla) calc((5 - var(--n)) * 70ms) backwards;
+}
+@keyframes vista-tabla { from { clip-path: inset(calc(100% / 6 * (var(--n) + 1)) 0 calc(100% - 100% / 6 * (var(--n) + 1)) 0); } }
+
+.vistas-cinta { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
+.vistas-cinta > button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 5.25rem;
+  padding: 0.75rem clamp(0.35rem, 1.5vw, 1.6rem);
+  background: var(--background);
+  text-align: left;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+.vistas-cinta > :first-child { padding-left: var(--margen); }
+.vistas-cinta b { font-size: 1.1875rem; font-weight: 600; }
+.vistas-cinta span { font-size: 0.9375rem; font-stretch: 88%; color: var(--muted-foreground); transition: color 0.3s ease; }
+@media (hover: hover) { .vistas-cinta > button:hover { background: var(--card); } }
+.vistas-cinta > button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.vistas-cinta > button[aria-pressed="true"] span { color: inherit; }
+.vistas-cinta > button:focus-visible { outline-offset: -4px; z-index: 1; }
+@media (max-width: 63.999rem) {
+  .vistas-cinta > button, .vistas-cinta > :first-child { min-height: 4rem; padding: 0.5rem 0.3rem; text-align: center; }
+  .vistas-cinta b { font-size: clamp(0.9rem, 3.7vw, 1.125rem); font-stretch: 78%; line-height: 1.1; }
+  .vistas-cinta span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) { .vistas-tabla { animation: none; } }

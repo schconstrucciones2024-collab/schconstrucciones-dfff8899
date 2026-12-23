@@ -1,79 +1,99 @@
+import { useId, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, MessageCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { SERVICE_GROUPS } from "@/data/serviceCatalog";
+import { SERVICE_GROUPS, type ServiceGroup } from "@/data/serviceCatalog";
 import { SERVICE_LINKS } from "@/data/servicios";
+import { storyOf } from "@/data/projectStories";
 import { whatsappUrl } from "@/lib/contactInquiry";
 import { Reveal } from "@/lib/motion";
-import { SectionHeading } from "./SectionHeading";
+import { EN_CELULAR, responsive } from "@/lib/img";
+import { Barras } from "@/components/sitio/Barras";
+import { BotonEnlace } from "@/components/sitio/Boton";
+import { WhatsAppIcon } from "./socialLinks";
 
-const COLUMNS: Record<number, string> = { 3: "lg:grid-cols-3", 4: "xl:grid-cols-4" };
-const labelClass = "text-[10px] font-semibold uppercase tracking-[0.22em] text-primary";
+/** Obra real que ilustra cada situación. */
+const OBRA_DE: Record<string, string> = { "obra-nueva": "laslu", ampliaciones: "ampliacion-en-proceso", renovar: "transformacion-contenedor" };
+
+/** Una situación del cliente: la pregunta es una tabla que se abre y muestra los servicios que la resuelven. */
+function Situacion({ grupo, abierta, onAbrir }: { grupo: ServiceGroup; abierta: boolean; onAbrir: () => void }) {
+  const id = useId();
+  const obra = storyOf(OBRA_DE[grupo.id] ?? "laslu");
+  const foto = responsive(obra.photo);
+  return (
+    <div className="situacion" data-abierta={abierta || undefined}>
+      <h3>
+        <button type="button" id={`${id}-t`} aria-expanded={abierta} aria-controls={`${id}-p`} onClick={onAbrir} className="situacion-boton">
+          <span className="lienzo flex items-center justify-between gap-6">
+            <span className="titulo-2">{grupo.question}</span>
+            <Barras hacia={abierta ? "arriba" : "abajo"} className="!h-6 !w-7 text-primary" />
+          </span>
+        </button>
+      </h3>
+      <div id={`${id}-p`} role="region" aria-labelledby={`${id}-t`} inert={!abierta} className="situacion-panel">
+        <div className="overflow-hidden">
+          <div className="lienzo grid gap-x-16 gap-y-10 pb-16 pt-4 lg:grid-cols-12 lg:pb-24">
+            <figure className="lg:col-span-5">
+              <Link to="/proyectos/$slug" params={{ slug: obra.slug }} className="group block overflow-hidden">
+                <img src={foto.src} srcSet={foto.srcSet} sizes={`${EN_CELULAR}, (min-width: 1024px) 38vw, 92vw`} alt={obra.alt} width={obra.size[0]} height={obra.size[1]} loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover transition-transform duration-700 ease-tabla group-hover:scale-[1.03] lg:aspect-[5/6]" style={{ objectPosition: `50% ${obra.focus[1]}%` }} />
+              </Link>
+              <figcaption className="rotulo mt-3 text-muted-foreground">Obra real: <Link to="/proyectos/$slug" params={{ slug: obra.slug }} className="enlace text-foreground">{obra.name}, {obra.location?.split(",")[0]}</Link></figcaption>
+            </figure>
+            <div className="lg:col-span-7">
+              <ul className="grid gap-x-10 sm:grid-cols-2">
+                {grupo.services.map((servicio) => (
+                  <li key={servicio.id} className="flex flex-col border-t border-border py-6">
+                    <h4 className="titulo-4">{servicio.title}</h4>
+                    <p className="mt-2 text-muted-foreground">{servicio.problem}</p>
+                    <p className="mt-2 flex-1">{servicio.value}</p>
+                    <p className="mt-3 flex flex-wrap gap-x-6">
+                      <a href={whatsappUrl(servicio.message)} target="_blank" rel="noopener noreferrer" aria-label={`Consultar por WhatsApp: ${servicio.title}`} className="enlace inline-flex min-h-11 items-center gap-2 font-semibold text-primary"><WhatsAppIcon size={18} /> Consultar</a>
+                      {servicio.to && <Link to={servicio.to} className="enlace group inline-flex min-h-11 items-center gap-2 font-semibold">Ver detalle <Barras /></Link>}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              <BotonEnlace href={whatsappUrl(grupo.message)} className="mt-6">{grupo.cta}</BotonEnlace>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function Services() {
+  const [abierta, setAbierta] = useState<string | null>(SERVICE_GROUPS[0]?.id ?? null);
   return (
-    <section id="servicios" aria-labelledby="servicios-title" className="surface-dark">
-      <div className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-36">
-        <Reveal>
-          <SectionHeading sheet="03" eyebrow="Servicios" title="Una solución para cada etapa de tu propiedad" id="servicios-title">
-            <p className="mt-8 max-w-3xl text-base leading-8 text-foreground/75 sm:text-lg">
-              Once servicios en tres caminos. Elegí el que se parece a tu situación y escribinos: cada botón abre WhatsApp con un mensaje listo sobre ese servicio.
-            </p>
-          </SectionHeading>
-        </Reveal>
-
-        {SERVICE_GROUPS.map((group, g) => (
-          <div key={group.id} className="mt-16 first-of-type:mt-14">
-            <Reveal className="flex flex-col gap-6 border-t border-primary/40 pt-8 lg:flex-row lg:items-end lg:justify-between">
-              <div>
-                <p className={labelClass}>0{g + 1} · {group.title}</p>
-                <h3 className="mt-3 font-display text-2xl font-medium leading-snug sm:text-3xl">{group.question}</h3>
-              </div>
-              <Button asChild className="group h-auto min-h-12 shrink-0 rounded-none whitespace-normal px-6 py-3 text-xs uppercase tracking-[0.14em]">
-                <a href={whatsappUrl(group.message)} target="_blank" rel="noopener noreferrer">
-                  <MessageCircle aria-hidden="true" /> {group.cta} <ArrowRight aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1 motion-reduce:transition-none" />
-                </a>
-              </Button>
-            </Reveal>
-
-            <ul className={`mt-8 grid gap-px border border-border bg-border sm:grid-cols-2 ${COLUMNS[group.services.length] ?? "lg:grid-cols-3"}`}>
-              {group.services.map((service, i) => (
-                <Reveal as="li" key={service.id} delay={i * 80} className="group/card relative flex flex-col bg-background p-6 sm:p-7">
-                  <span aria-hidden="true" className="absolute inset-x-0 top-0 h-px origin-left scale-x-0 bg-primary transition-transform duration-700 group-hover/card:scale-x-100 motion-reduce:transition-none" />
-                  <h4 className="font-display text-xl font-medium leading-snug">{service.title}</h4>
-                  <dl className="mt-5 flex-1 space-y-4 text-sm leading-6">
-                    <div><dt className={labelClass}>Qué resuelve</dt><dd className="mt-1.5 text-foreground/75">{service.problem}</dd></div>
-                    <div><dt className={labelClass}>Qué aporta</dt><dd className="mt-1.5 text-foreground/75">{service.value}</dd></div>
-                  </dl>
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-4">
-                    <a href={whatsappUrl(service.message)} target="_blank" rel="noopener noreferrer" aria-label={`Consultar por WhatsApp: ${service.title}`} className="inline-flex min-h-11 items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-primary transition-colors hover:text-foreground">
-                      <MessageCircle aria-hidden="true" className="size-4" /> Consultar
-                    </a>
-                    {service.to && (
-                      <Link to={service.to} className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium uppercase tracking-[0.14em] text-foreground/70 transition-colors hover:text-primary">
-                        Ver detalle <ArrowRight aria-hidden="true" className="size-3.5" />
-                      </Link>
-                    )}
-                  </div>
-                </Reveal>
-              ))}
-            </ul>
-          </div>
-        ))}
-
-        <Reveal className="mt-14 flex flex-col gap-4 sm:flex-row sm:items-center">
-          <p className="text-sm font-medium uppercase tracking-[0.2em] text-foreground/60">Conocé cada servicio en detalle</p>
-          <ul className="flex flex-wrap gap-3">
-            {SERVICE_LINKS.map((link) => (
-              <li key={link.to}>
-                <Link to={link.to} className="group inline-flex min-h-11 items-center gap-2 border border-foreground/25 px-5 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary">
-                  {link.label} <ArrowRight aria-hidden="true" className="size-4 transition-transform duration-300 group-hover:translate-x-1 motion-reduce:transition-none" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+    <section id="servicios" data-tema="papel" aria-labelledby="servicios-title" className="pt-[var(--aire)]">
+      <div className="lienzo grid items-end gap-x-16 gap-y-8 pb-14 lg:grid-cols-12 lg:pb-20">
+        <Reveal as="h2" id="servicios-title" className="titulo-1 lg:col-span-7">Una solución para cada etapa de tu propiedad</Reveal>
+        <Reveal as="p" delay={120} className="bajada lg:col-span-5">
+          Once servicios en tres caminos. Elegí el que se parece a tu situación y escribinos: cada botón abre WhatsApp con un mensaje listo sobre ese servicio.
         </Reveal>
       </div>
+
+      {SERVICE_GROUPS.map((grupo) => (
+        <Situacion key={grupo.id} grupo={grupo} abierta={abierta === grupo.id} onAbrir={() => setAbierta((id) => (id === grupo.id ? null : grupo.id))} />
+      ))}
+
+      <nav aria-label="Páginas de servicios" className="border-t border-border">
+        <ul className="grid md:grid-cols-3">
+          {SERVICE_LINKS.map((link) => {
+            const dibujo = responsive(link.image);
+            return (
+              <li key={link.to} className="border-b border-border md:border-b-0 md:[&:not(:last-child)]:border-r">
+                <Link to={link.to} className="group servicio-pagina">
+                  <img src={dibujo.src} srcSet={dibujo.srcSet} sizes={`${EN_CELULAR}, (min-width: 768px) 34vw, 100vw`} alt="" width={800} height={600} loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
+                  <span className="flex items-center justify-between gap-4 px-[var(--margen)] py-7 md:px-8">
+                    <span><b className="titulo-4 block">{link.label}</b><span className="mt-1 block text-muted-foreground">{link.detail}</span></span>
+                    <Barras className="!h-5 !w-6 text-primary" />
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="lienzo rotulo border-t border-border py-5 text-muted-foreground">Las tres imágenes son ilustraciones hechas en 3D, no obras de SCH.</p>
+      </nav>
     </section>
   );
 }

@@ -79,7 +79,7 @@ const TOOLS: { id: PlanTool; name: string; Icon: typeof Pencil; hint: string }[]
 
 const parseM = (text: string) => Number(text.trim().replace(",", "."));
 const chip = (on: boolean) =>
-  `inline-flex min-h-11 items-center gap-1.5 border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary hover:text-primary"}`;
+  `inline-flex min-h-11 items-center gap-1.5 border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary hover:text-primary"}`;
 
 /** El extremo «de referencia» de una pared: el de la izquierda (o el de arriba si es vertical). */
 const startsAtReference = (w: { a: Point; b: Point }) => w.a.x < w.b.x - 1e-9 || (Math.abs(w.a.x - w.b.x) < 1e-9 && w.a.z <= w.b.z);
@@ -315,34 +315,17 @@ export default function PlanStudio({ onShow3D }: { onShow3D: (message: string) =
   );
 
   return (
-    <div ref={root} id="plano-estudio" tabIndex={-1} className="plan-studio border-y border-border bg-background outline-none" onKeyDown={onKeyDown} onPointerDown={(e) => { if (!(e.target instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName))) root.current?.focus({ preventScroll: true }); }}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-3 sm:px-5">
-        <div className="min-w-0">
-          <h3 className="font-display text-xl font-medium sm:text-2xl">Dibujá tu plano</h3>
-          <p className="text-xs text-foreground/70">En medidas reales: lo que dibujás de 4,50 m mide 4,50 m en la obra.</p>
-        </div>
-        <div className="flex items-center gap-1">
-          <span className="mr-2 text-xs font-medium text-foreground/80" aria-live="polite">{status}</span>
-          <Button variant="outline" size="icon" className="h-11 w-11" disabled={!history.past.length} aria-label="Deshacer" title="Deshacer" onClick={() => { undo(); afterHistory(); }}><Undo2 size={16} /></Button>
-          <Button variant="outline" size="icon" className="h-11 w-11" disabled={!history.future.length} aria-label="Rehacer" title="Rehacer" onClick={() => { redo(); afterHistory(); }}><Redo2 size={16} /></Button>
-        </div>
-      </div>
-
-      <div role="toolbar" aria-label="Herramientas del plano" className="grid grid-cols-4 gap-1 border-b border-border px-2 py-2 sm:grid-cols-8 sm:px-4">
+    <div ref={root} id="plano-estudio" tabIndex={-1} className="taller-mesa plan-studio outline-none" onKeyDown={onKeyDown} onPointerDown={(e) => { if (!(e.target instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName))) root.current?.focus({ preventScroll: true }); }}>
+      <div role="toolbar" aria-label="Herramientas del plano" aria-orientation="vertical" className="taller-riel">
         {TOOLS.map(({ id, name, Icon }) => (
-          <button key={id} type="button" aria-pressed={tool === id} onClick={() => setTool(id)} className={`${chip(tool === id)} h-14 flex-col justify-center gap-0.5 px-1 text-[11px]`}>
-            <Icon size={18} aria-hidden="true" />
+          <button key={id} type="button" aria-pressed={tool === id} onClick={() => setTool(id)}>
+            <Icon size={19} aria-hidden="true" />
             {name}
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-border px-3 py-1 text-xs sm:px-5">
-        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={ortho} onChange={(e) => setOrtho(e.target.checked)} />Ángulos rectos</label>
-        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={dims} onChange={(e) => setDims(e.target.checked)} />Mostrar medidas</label>
-        <span className="text-foreground/60">Cuadrícula: 1 m · se ajusta de a 10 cm</span>
-      </div>
 
-      <div className="relative h-[62svh] min-h-[380px] border-b border-border lg:h-[600px]">
+      <div className="plan-lienzo">
         <PlanCanvas
           ref={canvas}
           doc={doc}
@@ -360,12 +343,12 @@ export default function PlanStudio({ onShow3D }: { onShow3D: (message: string) =
           onNotice={say}
         />
         {empty && welcome && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/70 p-4" role="dialog" aria-label="Cómo empezar el plano">
-            <div className="w-full max-w-sm border border-border bg-background p-5 shadow-lg">
-              <h4 className="font-display text-2xl font-medium">Empezá tu plano</h4>
-              <p className="mt-2 text-sm leading-6 text-foreground/75">Se dibuja en metros reales. No hace falta experiencia: elegí cómo arrancar y después lo ajustás.</p>
-              <div className="mt-4 grid gap-2">
-                <Button className="min-h-12 justify-start gap-2" onClick={() => setTool("wall")}><Pencil size={16} />Dibujar paredes con el dedo</Button>
+          <div className="absolute inset-0 flex items-center justify-center p-4" role="dialog" aria-label="Cómo empezar el plano">
+            <div className="w-full max-w-md bg-card p-6 sm:p-8">
+              <h2 className="titulo-3">Empezá tu plano</h2>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">Se dibuja en metros reales: lo que mide 4,50 m en el plano mide 4,50 m en la obra. Elegí cómo arrancar y después lo ajustás.</p>
+              <div className="mt-6 grid gap-1.5">
+                <Button className="min-h-12 justify-start gap-2" onClick={() => setTool("wall")}><Pencil size={16} />Dibujar las paredes</Button>
                 <Button variant="outline" className="min-h-12 justify-start gap-2" onClick={() => setTool("room")}><Square size={16} />Una habitación con medidas</Button>
                 <Button variant="outline" className="min-h-12 justify-start gap-2" onClick={loadFrom3D}><Box size={16} />Partir de mi casa del diseñador 3D</Button>
               </div>
@@ -374,14 +357,24 @@ export default function PlanStudio({ onShow3D }: { onShow3D: (message: string) =
         )}
       </div>
 
-      <div className="space-y-3 px-3 py-4 sm:px-5">
-        <p className="text-xs leading-5 text-foreground/75">{hint}</p>
+      <div className="config-panel plan-panel">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="titulo-3">{TOOLS.find((t) => t.id === tool)!.name}</h2>
+            <p className="mt-1 text-sm font-semibold" aria-live="polite">{status}</p>
+          </div>
+          <div className="flex gap-px">
+            <Button variant="secondary" size="icon" className="h-11 w-11" disabled={!history.past.length} aria-label="Deshacer" title="Deshacer" onClick={() => { undo(); afterHistory(); }}><Undo2 size={16} /></Button>
+            <Button variant="secondary" size="icon" className="h-11 w-11" disabled={!history.future.length} aria-label="Rehacer" title="Rehacer" onClick={() => { redo(); afterHistory(); }}><Redo2 size={16} /></Button>
+          </div>
+        </div>
+        <p className="text-sm leading-6 text-muted-foreground">{hint}</p>
 
         {tool === "wall" && (
-          <div className="space-y-2 border border-border p-3">
+          <div className="space-y-2 bg-card p-4">
             {pen ? (
               <>
-                <p className="text-xs font-medium">Largo exacto del próximo tramo</p>
+                <p className="text-xs font-semibold">Largo exacto del próximo tramo</p>
                 <div className="flex flex-wrap items-end gap-2">
                   {field("plano-largo-tramo", "Largo (m)", stepText, setStepText)}
                   <div className="flex gap-1" role="group" aria-label="Hacia dónde sigue la pared">
@@ -402,7 +395,7 @@ export default function PlanStudio({ onShow3D }: { onShow3D: (message: string) =
         )}
 
         {tool === "room" && (
-          <div className="flex flex-wrap items-end gap-2 border border-border p-3">
+          <div className="flex flex-wrap items-end gap-2 bg-card p-4">
             {field("plano-hab-ancho", "Ancho (m)", roomW, setRoomW, addRoomWithSize)}
             {field("plano-hab-largo", "Largo (m)", roomD, setRoomD, addRoomWithSize)}
             <Button className="min-h-11 gap-1 text-xs" onClick={addRoomWithSize}><Square size={16} />Agregar habitación</Button>
@@ -419,12 +412,12 @@ export default function PlanStudio({ onShow3D }: { onShow3D: (message: string) =
           </div>
         )}
         {tool === "door" && (
-          <p className="text-xs text-foreground/65">Medidas: puerta de entrada {meters(OPENINGS_CATALOG.entrada.width)} · puerta interior {meters(OPENINGS_CATALOG.interior.width)}.</p>
+          <p className="text-xs text-muted-foreground">Medidas: puerta de entrada {meters(OPENINGS_CATALOG.entrada.width)} · puerta interior {meters(OPENINGS_CATALOG.interior.width)}.</p>
         )}
 
         {tool === "name" && naming && namingRoom && (
-          <div className="space-y-2 border border-border p-3">
-            <p className="text-xs font-medium">Nombre de esta habitación ({squareMeters(namingRoom.room.area)})</p>
+          <div className="space-y-2 bg-card p-4">
+            <p className="text-xs font-semibold">Nombre de esta habitación ({squareMeters(namingRoom.room.area)})</p>
             <div className="flex flex-wrap gap-1.5">
               {ROOM_NAMES.map((n) => <button key={n} type="button" className={chip(nameText === n)} onClick={() => renameRoom(n)}>{n}</button>)}
             </div>
@@ -440,8 +433,8 @@ export default function PlanStudio({ onShow3D }: { onShow3D: (message: string) =
         )}
 
         {tool === "select" && selectedWall && (
-          <div className="space-y-2 border border-border p-3">
-            <p className="text-xs font-medium">
+          <div className="space-y-2 bg-card p-4">
+            <p className="text-xs font-semibold">
               Pared elegida · {meters(wallLength(selectedWall))}
               {analysis.contour && (() => { const piece = analysis.pieces.find((p) => p.sources.includes(selectedWall.id)); return piece ? ` · ${piece.kind === "exterior" ? "exterior" : piece.kind === "interior" ? "interior" : "suelta (fuera de la casa)"}` : ""; })()}
             </p>
@@ -450,13 +443,13 @@ export default function PlanStudio({ onShow3D }: { onShow3D: (message: string) =
               <Button className="min-h-11 gap-1 text-xs" onClick={applyLength}><Check size={16} />Aplicar</Button>
               <Button variant="outline" size="icon" className="h-11 w-11" aria-label="Borrar la pared" title="Borrar la pared" onClick={deleteSelected}><Trash2 size={16} /></Button>
             </div>
-            <p className="text-[11px] leading-5 text-foreground/60">Si la pared es el lado de una habitación, al cambiar el largo la habitación se agranda o se achica sin deformarse.</p>
+            <p className="text-xs leading-5 text-muted-foreground">Si la pared es el lado de una habitación, al cambiar el largo la habitación se agranda o se achica sin deformarse.</p>
           </div>
         )}
 
         {tool === "select" && selectedOpening && openingWall && (
-          <div className="space-y-2 border border-border p-3">
-            <p className="text-xs font-medium">
+          <div className="space-y-2 bg-card p-4">
+            <p className="text-xs font-semibold">
               {placed?.type ? OPENINGS_CATALOG[placed.type].name : PLAN_OPENING_NAMES[selectedOpening.kind]} · {meters(placed?.width ?? openingWidth(selectedOpening.kind, false))} de ancho
             </p>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipo de abertura">
@@ -473,26 +466,34 @@ export default function PlanStudio({ onShow3D }: { onShow3D: (message: string) =
           </div>
         )}
 
-        <div role="status" aria-live="polite" className="min-h-5 text-xs text-foreground/80">{notice}</div>
+        <div className="flex flex-wrap items-center gap-x-5 border-t border-border pt-2 text-sm">
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={ortho} onChange={(e) => setOrtho(e.target.checked)} />Ángulos rectos</label>
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={dims} onChange={(e) => setDims(e.target.checked)} />Mostrar medidas</label>
+          <span className="basis-full text-xs text-muted-foreground">Cada cuadro mide 1 m y el dibujo se ajusta de a 10 cm.</span>
+        </div>
+
+        <div role="status" aria-live="polite" className="text-sm empty:hidden">{notice}</div>
 
         {analysis.contour && analysis.issues.length > 0 && <p className="text-xs text-destructive">{analysis.issues.join(" ")}</p>}
-        {analysis.warnings.length > 0 && <p className="text-xs text-foreground/70">{analysis.warnings.join(" ")}</p>}
+        {analysis.warnings.length > 0 && <p className="text-xs text-muted-foreground">{analysis.warnings.join(" ")}</p>}
 
-        <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-          <Button className="min-h-12 flex-1 gap-2 sm:flex-none" onClick={go3D}><Eye size={17} />Ver mi plano en 3D</Button>
-          <Button variant="outline" className="min-h-12 gap-2" onClick={exportPng}><Download size={16} />Descargar plano</Button>
-          <Button variant="outline" className="min-h-12 gap-2" onClick={() => (empty ? loadFrom3D() : setConfirm("load3d"))}><Box size={16} />Usar mi casa 3D</Button>
-          <Button variant="ghost" className="min-h-12 gap-2 text-destructive hover:text-destructive" disabled={empty} onClick={() => setConfirm("clear")}><Trash2 size={16} />Empezar de nuevo</Button>
-        </div>
         {problems.length > 0 && (
           <div role="alert" className="border border-destructive/60 bg-destructive/5 p-3 text-xs leading-5">
-            <p className="font-medium">Todavía no se puede pasar a 3D:</p>
+            <p className="font-semibold">Todavía no se puede pasar a 3D:</p>
             <ul className="mt-1 list-disc pl-5">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
           </div>
         )}
-        <p className="text-[11px] leading-5 text-foreground/60">
+        <p className="text-xs leading-5 text-muted-foreground">
           El plano se guarda solo en este celular o computadora. Al pasarlo a 3D se arma la casa con sus paredes, puertas y ventanas (una planta); los muebles y las escaleras se agregan después en el diseñador.
         </p>
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button variant="outline" className="min-h-12 gap-2" onClick={exportPng}><Download size={16} />Descargar</Button>
+          <Button variant="outline" className="min-h-12 gap-2" onClick={() => (empty ? loadFrom3D() : setConfirm("load3d"))}><Box size={16} />Usar mi casa 3D</Button>
+          <Button variant="ghost" className="col-span-2 min-h-11 justify-start gap-2 px-0 text-muted-foreground" disabled={empty} onClick={() => setConfirm("clear")}><Trash2 size={16} />Empezar de nuevo</Button>
+        </div>
+        <div className="taller-total">
+          <Button className="min-h-12 flex-1 gap-2 text-base" onClick={go3D}><Eye size={18} />Ver mi plano en 3D</Button>
+        </div>
       </div>
 
       <AlertDialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>

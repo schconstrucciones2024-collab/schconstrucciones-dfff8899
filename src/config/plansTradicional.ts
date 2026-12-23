@@ -278,10 +278,11 @@ export const TRADICIONAL_PLANS: LayoutProposal[] = [
         rooms: [
           room("Dormitorio principal", "bed", 3.5, 0, 3.3, 3, [4.4, 3]),
           room("Baño", "bath", 6.8, 0, 2.2, 3, [8, 3]),
-          room("Dormitorio 2", "bed", 2, 4.2, 3.4, 3.3, [3, 4.2], { flip: true }),
-          room("Dormitorio 3", "bed", 5.4, 4.2, 3.6, 3.3, [6.4, 4.2], { flip: true }),
+          // Entre la escalera y el dormitorio 2 queda un paso de 0,95 m: es el que lleva del descanso al distribuidor.
+          room("Dormitorio 2", "bed", 2.8, 4.2, 3.1, 3.3, [3.7, 4.2], { flip: true }),
+          room("Dormitorio 3", "bed", 5.9, 4.2, 3.1, 3.3, [6.8, 4.2], { flip: true }),
         ],
-        openings: [win(9, 3.6), win(0, 4.5), win(0, 6.8)],
+        openings: [win(9, 3.6), win(0, 4.5), win(0, 6.8), bigWin(4.3, 7.5), bigWin(7.45, 7.5)],
         open: "Distribuidor",
       },
     ],
@@ -311,7 +312,8 @@ export const TRADICIONAL_PLANS: LayoutProposal[] = [
     ],
     stairs: [
       { floor: 0, type: "U", at: pt(6.2, 3), open: "S" },
-      { floor: 1, type: "U", at: pt(0, 3), open: "S" },
+      // Se sube y se llega por el lado del distribuidor.
+      { floor: 1, type: "U", at: pt(0, 4.48), open: "N" },
     ],
     entrance: { x: 3.5, type: "entrada" },
     openings: [

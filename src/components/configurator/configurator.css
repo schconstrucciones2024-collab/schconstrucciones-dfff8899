@@ -1,9 +1,251 @@
-.config-viewer { height: 55svh; min-height: 350px; background: var(--scene-sky); scroll-margin-top: 120px; }
-.config-input { display: block; width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; background: var(--secondary); color: var(--foreground); font-size: 14px; }
+/*
+ * El taller: el diseñador ocupa la pantalla como una mesa de trabajo. Riel de herramientas a la izquierda, visor al medio y
+ * panel de decisiones a la derecha. En el celular el visor queda fijo arriba y lo demás corre por debajo, así cada cambio se ve.
+ */
+.taller {
+  --barra: 4rem;
+  --text-xs: 0.875rem;
+  --text-sm: 0.9688rem;
+  position: relative;
+  padding-top: var(--cabecera);
+  font-stretch: 90%;
+}
+.taller .titulo-3, .taller .titulo-4 { font-stretch: 98%; }
+/* Mientras se baja, el taller vacío ya ocupa la pantalla: lo que sigue no se asoma para correrse después. */
+.taller[aria-busy="true"] { min-height: 100lvh; }
+
+.taller-barra {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  min-height: var(--barra);
+  padding: 0.5rem 1.25rem;
+  border-block: 1px solid var(--border);
+}
+.taller-modos { display: flex; background: var(--card); }
+.taller-modos > button {
+  min-height: 2.75rem;
+  padding-inline: 1rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+.taller-modos > button:hover { background: var(--secondary); }
+.taller-modos > button[aria-selected="true"] { background: var(--foreground); color: var(--background); }
+
+.taller-disenos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-left: auto; }
+.taller-disenos > p { max-width: 17rem; margin-right: 0.75rem; }
+.taller-flotante {
+  position: absolute;
+  top: calc(100% + 1px);
+  right: 0;
+  z-index: 30;
+  width: min(38rem, 100%);
+  max-height: min(70svh, 44rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem;
+  background: var(--popover);
+  border: 1px solid var(--border);
+  box-shadow: 0 30px 60px -30px oklch(0.08 0.03 240 / 80%);
+}
+
+/* Cómo se mira la casa: una cinta sobre el visor. */
+.taller-encima { container-type: inline-size; }
+.taller-vistas { display: flex; gap: 1px; }
+/* Caminando, si no entran todas las vistas quedan solo «Caminar» y «Salir». */
+@container (max-width: 46rem) { .taller-vistas[data-paseo] > [data-vista] { display: none; } }
+.taller-vistas > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-inline: 0.85rem;
+  background: var(--background);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+.taller-vistas > button:hover { background: var(--secondary); }
+.taller-vistas > button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.taller-vistas > button:focus-visible { outline-offset: -4px; }
+
+/* ---------- Riel ---------- */
+.taller-riel > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-stretch: 80%;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+.taller-riel > button:hover { background: var(--secondary); }
+.taller-riel > button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.taller-riel > button:focus-visible { outline-offset: -3px; }
+
+/* ---------- Visor ---------- */
+.config-viewer { background: var(--scene-sky); }
+.config-viewer:has(> [role="status"]) { background: var(--card); }
+.taller canvas { touch-action: none; }
+.taller-grupos { display: flex; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+.taller-grupos::-webkit-scrollbar { display: none; }
+.taller-grupos > button {
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding-inline: 0.9rem;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+.taller-grupos > button:hover { background: var(--secondary); }
+.taller-grupos > button[aria-expanded="true"] { background: var(--foreground); color: var(--background); }
+.taller-grupos > button:focus-visible { outline-offset: -3px; }
+.taller-ajustes { position: relative; padding: 1.25rem; background: var(--popover); border-bottom: 1px solid var(--border); }
+/* Entornos: cada uno con su toma, siempre la misma casa. */
+.entornos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem 0.45rem; }
+.entornos > button { display: grid; align-content: start; gap: 0.4rem; min-width: 0; text-align: left; font-size: 0.875rem; line-height: 1.2; font-weight: 600; font-stretch: 90%; cursor: pointer; }
+.entornos-foto { position: relative; display: block; aspect-ratio: 3 / 2; overflow: hidden; background: var(--muted); }
+.entornos-foto > img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s var(--ease-tabla); }
+.entornos-foto > svg { position: absolute; inset: 0; margin: auto; width: 1.75rem; height: 1.75rem; color: var(--marmol); filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)); }
+/* La tabla que se completa debajo marca cuál está elegido. */
+.entornos-foto::after { content: ""; position: absolute; inset: auto 0 0; height: 0.35rem; background: var(--primary); transform: scaleX(0); transform-origin: left; transition: transform 0.45s var(--ease-tabla); }
+.entornos > button[aria-pressed="true"] { color: var(--primary); }
+.entornos > button[aria-pressed="true"] > .entornos-foto::after { transform: scaleX(1); }
+.entornos > button[aria-busy="true"] > .entornos-foto > img { opacity: 0.6; }
+@media (hover: hover) { .entornos > button:hover { color: var(--primary); } .entornos > button:hover > .entornos-foto > img { transform: scale(1.05); } }
+
+/* Sin 3D: la imagen ocupa el lugar del visor y el aviso va al pie. */
+.visor-alternativo { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.visor-alternativo-foto { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; scroll-margin-top: var(--cabecera); }
+.visor-alternativo-foto > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.visor-alternativo-texto { position: relative; display: grid; gap: 1.5rem; padding: 1.5rem var(--margen); background: var(--background); }
+
+/* Avisos: aparecen sobre el visor, se leen y se van. El texto queda para los lectores de pantalla. */
+.taller-avisos { position: fixed; inset: auto var(--margen) 6.5rem; z-index: 40; display: grid; justify-items: center; pointer-events: none; }
+.taller-avisos span { display: inline-block; padding: 0.6rem 1.25rem; background: var(--card); font-size: var(--text-xs); line-height: 1.45; animation: aviso 7s ease both; }
+@keyframes aviso { 0% { opacity: 0; } 3%, 94% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+/* ---------- Panel ---------- */
+.config-panel { display: flex; flex-direction: column; min-width: 0; padding-inline: 1.25rem; background: var(--background); }
+.config-panel > * { flex: none; }
+.taller-sistemas { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; }
+.taller-sistemas > button { min-height: 3.25rem; background: var(--card); font-size: 1.0625rem; font-weight: 600; font-stretch: 98%; cursor: pointer; transition: background-color 0.25s ease, color 0.25s ease; }
+.taller-sistemas > button:hover { background: var(--secondary); }
+.taller-sistemas > button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.taller-pasos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.3rem; margin-top: 1.25rem; }
+.taller-pasos > button {
+  min-height: 2.75rem;
+  padding-inline: 0.2rem;
+  border-bottom: 3px solid var(--border);
+  font-size: 0.9063rem;
+  font-weight: 500;
+  font-stretch: 82%;
+  cursor: pointer;
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+.taller-pasos > button:hover { background: var(--card); }
+.taller-pasos > button[aria-current="step"] { border-color: var(--primary); font-weight: 700; background: var(--card); }
+.taller-total {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: auto -1.25rem 0;
+  padding: 0.75rem 1.25rem max(0.75rem, env(safe-area-inset-bottom));
+  background: var(--card);
+  border-top: 1px solid var(--border);
+}
+.config-input { display: block; width: 100%; min-height: 2.9rem; border: 1px solid var(--input); padding: 0.55rem 0.8rem; background: var(--card); color: var(--foreground); font-size: 1rem; }
 .config-input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-#disenar-3d input[type="range"] { accent-color: var(--primary); }
-#disenar-3d canvas { touch-action: none; }
-.config-viewer:has(.plan-editor) { height: 650px; min-height: 650px; }
+.taller input[type="range"] { accent-color: var(--primary); }
+
+/* ---------- Celular y tablet ---------- */
+@media (max-width: 63.999rem) {
+  .taller-barra { padding-inline: var(--margen); }
+  .taller-modos { order: 3; width: 100%; }
+  .taller-modos > button { flex: 1; }
+  .taller-mesa { display: flex; flex-direction: column; }
+  .taller-visor { display: contents; }
+  .config-viewer { order: -3; position: sticky; top: var(--cabecera); z-index: 7; height: 44svh; min-height: 18rem; }
+  .config-viewer.visor-alternativo { position: relative; top: auto; height: auto; min-height: 0; }
+  .taller-entorno { order: -2; }
+  .taller-riel { order: -1; display: flex; flex: none; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+  .taller-riel::-webkit-scrollbar { display: none; }
+  .taller-riel > button { flex: none; flex-direction: column; min-height: 3.5rem; padding-inline: 0.85rem; }
+  .taller-corte { flex: none; width: 1px; margin-block: 0.75rem; background: var(--border); }
+  .config-panel { padding-inline: var(--margen); }
+  .taller-total { margin-inline: calc(var(--margen) * -1); padding-inline: var(--margen); }
+  /* Al enfocar un campo, que no quede debajo del visor fijo. */
+  .config-panel :is(input, select, textarea, button) { scroll-margin-top: calc(var(--cabecera) + 44svh + 1.5rem); scroll-margin-bottom: 6rem; }
+  /* Dibujar en planta necesita toda la pantalla: el visor deja de quedar fijo. */
+  .config-viewer:has(.plan-editor) { position: relative; top: auto; height: 78svh; min-height: 32rem; }
+}
+@media (max-width: 39.999rem) {
+  .taller-barra { gap: 0.5rem; }
+  .taller-disenos > button { min-width: 2.75rem; padding-inline: 0.65rem; }
+  .taller-vistas { flex: 1; }
+  .taller-vistas > button { flex: 1 1 auto; padding-inline: 0.3rem; font-size: 0.8438rem; font-stretch: 78%; }
+  .taller-vistas > button > svg { display: none; }
+}
+
+/* ---------- Escritorio ---------- */
+@media (min-width: 64rem) {
+  .taller-barra { height: var(--barra); flex-wrap: nowrap; }
+  .taller-mesa { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 25rem; height: calc(100svh - var(--cabecera) - var(--barra)); min-height: 38rem; }
+  .taller-riel { overflow-y: auto; scrollbar-width: none; border-right: 1px solid var(--border); }
+  .taller-riel > button { flex-direction: column; width: 100%; min-height: 3.6rem; }
+  .taller-corte { display: block; height: 1px; margin: 0.35rem 0.75rem; background: var(--border); }
+  .taller-visor { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .config-viewer { flex: 1; min-height: 0; }
+  .visor-alternativo { overflow-y: auto; }
+  .visor-alternativo-foto { flex: 1 0 14rem; aspect-ratio: auto; }
+  .visor-alternativo-texto { flex: none; padding: 1.5rem; }
+  .entornos--fila { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .taller-ajustes { position: absolute; top: 3rem; left: 0; z-index: 12; width: min(30rem, 100%); max-height: calc(100% - 3rem); overflow-y: auto; border: 1px solid var(--border); border-left: 0; }
+  .taller-avisos { position: absolute; inset: auto 1rem 4.75rem; z-index: 8; }
+  .config-panel { overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--border); scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+}
+@media (min-width: 80rem) {
+  .visor-alternativo-texto { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 2rem; }
+}
+@media (min-width: 96rem) { .taller-mesa { grid-template-columns: 5.5rem minmax(0, 1fr) 28rem; } }
+
+/* Pantalla completa: a pedido y, en el celular, mientras se camina. */
+.config-viewer[data-pleno] { position: fixed; inset: 0; z-index: 80; height: auto; min-height: 0; }
+html:has(.config-viewer[data-pleno]) { overflow: hidden; }
+
+/* ---------- Plano 1:1 ---------- */
+.plan-lienzo { position: relative; min-width: 0; overflow: hidden; }
+.plan-panel { gap: 1rem; padding-top: 1.25rem; }
+@media (max-width: 63.999rem) {
+  .plan-lienzo { order: -2; height: 58svh; min-height: 24rem; border-bottom: 1px solid var(--border); }
+  .plan-studio > .taller-riel { order: -3; }
+  .plan-studio > .taller-riel > button { flex: 1 0 auto; }
+}
+
+/* ---------- Dibujo en planta ---------- */
 .plan-editor { isolation: isolate; }
 .plan-canvas { user-select: none; }
 .plan-grid { stroke: var(--border); }
@@ -19,4 +261,12 @@
 .plan-stair-selected polygon[data-stair] { stroke: var(--primary); fill: var(--primary); fill-opacity: 0.25; }
 .plan-stair-hole { stroke: var(--primary); }
 .plan-canvas [data-wall] { cursor: pointer; }
-@media (min-width: 1024px) { .config-viewer { height: 760px; position: sticky; top: 105px; } .config-panel { max-height: 760px; overflow-y: auto; } }
+
+/* ---------- Guía ---------- */
+.guia-pasos { display: grid; gap: 2.5rem 1.5rem; margin-top: clamp(3rem, 5vw, 5rem); }
+.guia-pasos > li > b { display: block; margin-bottom: 0.9rem; font-size: 3.5rem; font-weight: 700; line-height: 0.8; color: var(--primary); }
+.guia-pasos > li > p { margin-top: 0.6rem; color: var(--muted-foreground); }
+@media (min-width: 40rem) { .guia-pasos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 80rem) { .guia-pasos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+@media (prefers-reduced-motion: reduce) { .entornos-foto > img, .entornos-foto::after { transition: none; } }

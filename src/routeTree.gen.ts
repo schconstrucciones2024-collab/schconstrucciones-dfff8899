@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AvisoLegalRouteImport } from './routes/aviso-legal'
 import { Route as ConstruccionTradicionalRouteImport } from './routes/construccion-tradicional'
+import { Route as CotizarRouteImport } from './routes/cotizar'
+import { Route as DisenarRouteImport } from './routes/disenar'
 import { Route as MobiliarioRouteImport } from './routes/mobiliario'
 import { Route as PrivacidadRouteImport } from './routes/privacidad'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -33,6 +35,16 @@ const AvisoLegalRoute = AvisoLegalRouteImport.update({
 const ConstruccionTradicionalRoute = ConstruccionTradicionalRouteImport.update({
   id: '/construccion-tradicional',
   path: '/construccion-tradicional',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CotizarRoute = CotizarRouteImport.update({
+  id: '/cotizar',
+  path: '/cotizar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DisenarRoute = DisenarRouteImport.update({
+  id: '/disenar',
+  path: '/disenar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MobiliarioRoute = MobiliarioRouteImport.update({
@@ -75,6 +87,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/aviso-legal': typeof AvisoLegalRoute
   '/construccion-tradicional': typeof ConstruccionTradicionalRoute
+  '/cotizar': typeof CotizarRoute
+  '/disenar': typeof DisenarRoute
   '/mobiliario': typeof MobiliarioRoute
   '/privacidad': typeof PrivacidadRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -87,6 +101,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/aviso-legal': typeof AvisoLegalRoute
   '/construccion-tradicional': typeof ConstruccionTradicionalRoute
+  '/cotizar': typeof CotizarRoute
+  '/disenar': typeof DisenarRoute
   '/mobiliario': typeof MobiliarioRoute
   '/privacidad': typeof PrivacidadRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -100,6 +116,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/aviso-legal': typeof AvisoLegalRoute
   '/construccion-tradicional': typeof ConstruccionTradicionalRoute
+  '/cotizar': typeof CotizarRoute
+  '/disenar': typeof DisenarRoute
   '/mobiliario': typeof MobiliarioRoute
   '/privacidad': typeof PrivacidadRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -114,6 +132,8 @@ export interface FileRouteTypes {
     | '/'
     | '/aviso-legal'
     | '/construccion-tradicional'
+    | '/cotizar'
+    | '/disenar'
     | '/mobiliario'
     | '/privacidad'
     | '/sitemap.xml'
@@ -126,6 +146,8 @@ export interface FileRouteTypes {
     | '/'
     | '/aviso-legal'
     | '/construccion-tradicional'
+    | '/cotizar'
+    | '/disenar'
     | '/mobiliario'
     | '/privacidad'
     | '/sitemap.xml'
@@ -138,6 +160,8 @@ export interface FileRouteTypes {
     | '/'
     | '/aviso-legal'
     | '/construccion-tradicional'
+    | '/cotizar'
+    | '/disenar'
     | '/mobiliario'
     | '/privacidad'
     | '/sitemap.xml'
@@ -151,6 +175,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AvisoLegalRoute: typeof AvisoLegalRoute
   ConstruccionTradicionalRoute: typeof ConstruccionTradicionalRoute
+  CotizarRoute: typeof CotizarRoute
+  DisenarRoute: typeof DisenarRoute
   MobiliarioRoute: typeof MobiliarioRoute
   PrivacidadRoute: typeof PrivacidadRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -181,6 +207,20 @@ declare module '@tanstack/react-router' {
       path: '/construccion-tradicional'
       fullPath: '/construccion-tradicional'
       preLoaderRoute: typeof ConstruccionTradicionalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cotizar': {
+      id: '/cotizar'
+      path: '/cotizar'
+      fullPath: '/cotizar'
+      preLoaderRoute: typeof CotizarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/disenar': {
+      id: '/disenar'
+      path: '/disenar'
+      fullPath: '/disenar'
+      preLoaderRoute: typeof DisenarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mobiliario': {
@@ -239,6 +279,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AvisoLegalRoute: AvisoLegalRoute,
   ConstruccionTradicionalRoute: ConstruccionTradicionalRoute,
+  CotizarRoute: CotizarRoute,
+  DisenarRoute: DisenarRoute,
   MobiliarioRoute: MobiliarioRoute,
   PrivacidadRoute: PrivacidadRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

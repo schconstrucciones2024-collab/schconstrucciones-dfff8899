@@ -2,10 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
+  CORTADERAS,
   LANDSCAPE,
   LANDSCAPE_BUDGET,
   bakeGroundMasks,
   sampleMask,
+  scatterCortaderas,
   scatterForest,
   scatterShrubs,
   scatterUndergrowth,
@@ -19,7 +21,8 @@ import {
   type Plant,
   type Shrub,
 } from "@/lib/landscape";
-import { BIOMAS, NIVEL_MAR } from "@/lib/biomas";
+import { BIOMAS } from "@/lib/biomas";
+import { repartirRocas, sombrasDeRocas, type Roca } from "@/lib/rocas";
 import { quedaDePlanta } from "@/lib/despeje";
 import { CROWN_RADIUS } from "@/lib/landscape";
 import {
@@ -39,6 +42,8 @@ import { loadPBR, pbrProps } from "../pbr";
 import { useHouseVolume } from "../useHouseVolume";
 import { useMaterial } from "../useMaterial";
 import { TEXTURE_TILE_M, type SoilTexture } from "./atlas";
+import { GRIS_GRANITO } from "./rocaMaterial";
+import { cargarRocas } from "./rocasModelo";
 import {
   createBarkMaterial,
   createFoliageDepthMaterial,
@@ -52,7 +57,9 @@ import {
   type TinteSuelo,
 } from "./materials";
 import {
+  cortaderaGeometry,
   generateTree,
+  mataGeometry,
   plantGeometry,
   tuftGeometry,
   type TreeDetail,
@@ -61,7 +68,7 @@ import {
 
 /**
  * Entorno 3D del visor: terreno con relieve, árboles, arbustos, pastos y helechos del paisaje elegido (claro, pradera,
- * costa o monte; el mar está en `Mar.tsx`).
+ * costa, punta de rocas o monte; el mar está en `Mar.tsx` y las rocas, en `Rocas.tsx`).
  *
  * Todo se arma en el navegador a partir de `src/lib/landscape.ts` y `biomas.ts` (relieve y reparto) y `treeGeometry.ts`
  * (árboles), con texturas escaneadas livianas de `public/paisaje/`. Se carga de a poco: primero la casa y el terreno;
@@ -77,6 +84,8 @@ const despeje: Despeje = {
   casa: { value: new THREE.Vector4(0, 0, 0, 0) },
   plantados: { value: 1 },
 };
+/** Las rocas también se apartan al girar alrededor de la casa, pero al caminar no: se trepan. */
+export const despejeRocas: Despeje = { ...despeje, cerca: { value: CERCA.vista } };
 
 /** Calidad del paisaje: la de render, sin Ultra en equipos limitados (celulares, pocos núcleos). */
 export function useLandscapeLevel(): LandscapeLevel {
@@ -117,6 +126,7 @@ export type LandscapeData = {
   trees: ForestTree[];
   shrubs: Shrub[];
   plants: Plant[];
+  rocas: Roca[];
   masks: GroundMasks;
 };
 const dataCache = new Map<string, LandscapeData>();
@@ -129,9 +139,13 @@ function buildData(bioma: Bioma, level: LandscapeLevel): LandscapeData {
   const b = presupuesto(level, bioma);
   const trees = scatterForest(b.trees, bioma);
   const shrubs = scatterShrubs(b.shrubs, trees, bioma);
-  const masks = bakeGroundMasks(trees, shrubs, 256, bioma);
-  const plants = scatterUndergrowth(b.tufts, b.ferns, masks, bioma);
-  const data = { bioma: bioma.id, level, trees, shrubs, plants, masks };
+  const rocas = repartirRocas(bioma, level);
+  const masks = bakeGroundMasks(trees, shrubs, 256, bioma, sombrasDeRocas(rocas));
+  const plants = [
+    ...scatterUndergrowth(b.tufts, b.ferns, masks, bioma),
+    ...scatterCortaderas(CORTADERAS[level], trees, shrubs, bioma),
+  ];
+  const data = { bioma: bioma.id, level, trees, shrubs, plants, rocas, masks };
   dataCache.set(key, data);
   return data;
 }
@@ -234,7 +248,7 @@ function loadAssets(small: boolean): Promise<LandscapeAssets> {
           nativo: createBarkMaterial(cPino, despeje, { color: "#b9bdb4" }),
         },
         ferns: leaf(pastos, { wrap: 0.7, translucency: 0.22, roughness: 0.85 }),
-        tufts: leaf(finos, { wrap: 0.5, translucency: 0.3, roughness: 0.8 }),
+        tufts: leaf(finos, { wrap: 0.5, translucency: 0.3, roughness: 0.8, lleno: 0.03 }),
       };
     });
     p.catch(() => assetCache.delete(small));
@@ -259,6 +273,37 @@ export function useLandscapeAssets(small: boolean): LandscapeAssets | null {
   return assets && assets.small === small ? assets.a : null;
 }
 
+/** Material de las cortaderas: se descarga solo con el entorno que las tiene. */
+let cortaderas: { small: boolean; p: Promise<THREE.MeshStandardMaterial> } | null = null;
+function loadCortaderas(small: boolean): Promise<THREE.MeshStandardMaterial> {
+  if (cortaderas?.small === small) return cortaderas.p;
+  const p = loadFoliage("cortadera", small).then((t) =>
+    createFoliageMaterial(t, despeje, {
+      wrap: 0.6,
+      translucency: 0.4,
+      roughness: 0.85,
+      lleno: 0.06,
+    }),
+  );
+  cortaderas = { small, p };
+  p.catch(() => (cortaderas = null));
+  return p;
+}
+function useCortaderas(hay: boolean, small: boolean): THREE.MeshStandardMaterial | null {
+  const [m, setM] = useState<THREE.MeshStandardMaterial | null>(null);
+  useEffect(() => {
+    if (!hay) return;
+    let vive = true;
+    loadCortaderas(small)
+      .then((x) => vive && setM(x))
+      .catch(() => undefined);
+    return () => {
+      vive = false;
+    };
+  }, [hay, small]);
+  return hay ? m : null;
+}
+
 /* ------------------------------------------------------------------------------------------------ modelos */
 
 /** Semilla de cada modelo: cada especie tiene varios, distintos entre sí. */
@@ -281,7 +326,14 @@ export function forestModel(kind: ForestKind, variant: number, detail: TreeDetai
 
 /** Suelo del visor que usa cada tipo de suelo del lote o del lugar. */
 type Suelo = "pasto" | "arena";
-const sueloDe = (e: Escenario, lote: Suelo): Suelo => (e.suelo === "lote" ? lote : e.suelo);
+const sueloDe = (e: Escenario, lote: Suelo): Suelo =>
+  e.suelo === "lote"
+    ? lote
+    : e.suelo === "mixto"
+      ? lote === "arena"
+        ? "pasto"
+        : "arena"
+      : e.suelo;
 const hojarascaDe = (e: Escenario, lote: Suelo): SoilTexture =>
   e.hojarasca === "lote" ? (lote === "arena" ? "suelo-arena" : "suelo-bosque") : e.hojarasca;
 
@@ -307,6 +359,8 @@ export async function prepararEntorno(
       loadAssets(small),
       loadPBRSet(hojarascaDe(escenario, lote), small, 8),
       suelo.promise,
+      bioma.rocas ? cargarRocas() : null,
+      bioma.cortaderas ? loadCortaderas(small) : null,
     ]);
     await idle();
     if (!sigue()) return;
@@ -405,7 +459,7 @@ const TINTE_LOTE: Record<Suelo, TinteSuelo> = {
   pasto: { color: new THREE.Color(1, 1, 1), verde: 1 },
   arena: { color: new THREE.Color(0.78, 0.72, 0.62), verde: 0 },
 };
-const tinteDe = (t: Tinte): TinteSuelo => ({ color: new THREE.Color(...t.rgb), verde: t.verde });
+const tinteDe = (t: Tinte): TinteSuelo => ({ ...t, color: new THREE.Color(...t.rgb) });
 
 /** Centro y radio de la casa vistos desde el paisaje (que puede estar girado). */
 function casaEnPaisaje(house: HouseVolume, giro: Giro): { x: number; z: number; r: number } {
@@ -439,6 +493,7 @@ export function useDespeje() {
   }, [house, paseo]);
   useEffect(() => {
     despeje.cerca.value = paseo ? CERCA.paseo : CERCA.vista;
+    despejeRocas.cerca.value = paseo ? 0 : CERCA.vista;
     invalidate();
   }, [paseo, invalidate]);
   const despejar = useCallback<THREE.Object3D["onBeforeRender"]>(
@@ -529,11 +584,16 @@ export function Terrain({ ground, baseMap }: { ground: Suelo; baseMap: THREE.Tex
             suelo === ground && escenario.suelo !== "lote"
               ? tinteDe(escenario.tinteLugar)
               : TINTE_LOTE[ground],
-          lugarTint: tinteDe(escenario.tinteLugar),
+          lugarTint: tinteDe(
+            (escenario.suelo === "mixto" && suelo === "pasto" && escenario.tintePasto) ||
+              escenario.tinteLugar,
+          ),
+          manchas: escenario.suelo === "mixto" ? (suelo === "pasto" ? 1 : 0) : null,
           soilTint: new THREE.Color(...escenario.tinteHojarasca),
+          soilGris: escenario.hojarasca === "granito" ? GRIS_GRANITO : 0,
           sombra: escenario.sombraCopas,
           casa,
-          mar: escenario.mar ? NIVEL_MAR : null,
+          mar: bioma.mar?.nivel ?? null,
           simple: level === "economico",
         },
       ),
@@ -553,7 +613,7 @@ export function Terrain({ ground, baseMap }: { ground: Suelo; baseMap: THREE.Tex
 
 /* ------------------------------------------------------------------------------------------------ instancias */
 
-type Placed = {
+export type Placed = {
   x: number;
   y: number;
   z: number;
@@ -564,11 +624,13 @@ type Placed = {
   tint: number;
   /** Luz que le llega (0–1): menos a la sombra de las copas. */
   luz?: number;
+  /** Cuánto se estira a lo alto respecto de `scale`. */
+  alto?: number;
 };
 const BLANCO = [1, 1, 1] as const;
 
 /** Muchas copias de un mismo modelo, cada una en su lugar, girada, escalada, inclinada y con su tono. */
-function Instances({
+export function Instances({
   geometry,
   material,
   depthMaterial,
@@ -578,6 +640,7 @@ function Instances({
   color = BLANCO,
   sink = 0.12,
   castShadow = false,
+  receiveShadow = false,
   onBeforeRender,
 }: {
   geometry: THREE.BufferGeometry;
@@ -591,6 +654,7 @@ function Instances({
   color?: readonly [number, number, number];
   sink?: number;
   castShadow?: boolean;
+  receiveShadow?: boolean;
   onBeforeRender?: THREE.Object3D["onBeforeRender"];
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -609,7 +673,11 @@ function Instances({
         dir = t.leanDir ?? 0;
       e.set(Math.cos(dir) * lean, t.rot, Math.sin(dir) * lean, "YXZ");
       q.setFromEuler(e);
-      m.compose(p.set(t.x, t.y - sink * t.scale, t.z), q, s.setScalar(t.scale));
+      m.compose(
+        p.set(t.x, t.y - sink * t.scale, t.z),
+        q,
+        s.set(t.scale, t.scale * (t.alto ?? 1), t.scale),
+      );
       mesh.setMatrixAt(i, m);
       if (tint > 0) {
         const k = t.tint * tint,
@@ -635,6 +703,7 @@ function Instances({
       args={[geometry, material, Math.max(1, capacity)]}
       frustumCulled
       castShadow={castShadow}
+      receiveShadow={receiveShadow}
       {...(depthMaterial ? { customDepthMaterial: depthMaterial } : {})}
       {...(onBeforeRender ? { onBeforeRender } : {})}
       raycast={() => null}
@@ -716,8 +785,9 @@ const PLANT_MODELS = {
   helecho: () => plantGeometry(2, 1.15, 0.95),
   campo: () => tuftGeometry(2, 1.3, 0.52, [0.62, 0.66, 0.5]),
   campoSeco: () => tuftGeometry(3, 1.3, 0.6, [0.66, 0.62, 0.48]),
-  medano: () => tuftGeometry(0, 1.15, 0.84, [0.86, 0.86, 0.82]),
-  medanoSeco: () => tuftGeometry(1, 1.15, 0.84, [0.86, 0.84, 0.78]),
+  medano: () => mataGeometry([0, 1], 0.3, 0.84, 0.88, [0.58, 0.61, 0.53], 71),
+  medanoSeco: () => mataGeometry([0, 1], 0.66, 0.88, 0.8, [0.66, 0.64, 0.56], 73),
+  cortadera: () => cortaderaGeometry(2.7),
 };
 const plantCache = new Map<keyof typeof PLANT_MODELS, THREE.BufferGeometry>();
 const plantModel = (k: keyof typeof PLANT_MODELS) => {
@@ -813,7 +883,12 @@ export function Forest({ ground, shadows = false }: { ground: Suelo; shadows?: b
       if (ring && p.dist < 60 && signedDistance(p, ring).d < AIRE.matas) continue;
       // sobre arena, buena parte del pasto está seca
       const seca = p.kind === "pasto-seco" || (delLote && ground === "arena" && p.tint > 0.2),
-        modelo = p.kind === "helecho" ? "helecho" : seca ? (`${pastos}Seco` as const) : pastos;
+        modelo =
+          p.kind === "helecho" || p.kind === "cortadera"
+            ? p.kind
+            : seca
+              ? (`${pastos}Seco` as const)
+              : pastos;
       (out[modelo] ??= []).push({
         ...p,
         luz: 1 - escenario.sombraCopas * sampleMask(data.masks, p.x, p.z, 0),
@@ -821,6 +896,7 @@ export function Forest({ ground, shadows = false }: { ground: Suelo; shadows?: b
     }
     return Object.entries(out) as [keyof typeof PLANT_MODELS, Placed[]][];
   }, [data, listo, ring, ground, escenario]);
+  const penachos = useCortaderas(!!bioma.cortaderas, budget.texture === 512);
   const { despejar } = useDespeje();
   if (!assets || !groups.length) return null;
   return (
@@ -852,17 +928,21 @@ export function Forest({ ground, shadows = false }: { ground: Suelo; shadows?: b
           />
         </group>
       ))}
-      {plants?.map(([k, items]) => (
-        <Instances
-          key={`${key}:${k}`}
-          geometry={plantModel(k)}
-          material={k === "helecho" ? assets.ferns : assets.tufts}
-          items={items}
-          tint={0.16}
-          color={escenario.tintePastos}
-          sink={0.02}
-        />
-      ))}
+      {plants?.map(([k, items]) => {
+        const material =
+          k === "helecho" ? assets.ferns : k === "cortadera" ? penachos : assets.tufts;
+        return material ? (
+          <Instances
+            key={`${key}:${k}`}
+            geometry={plantModel(k)}
+            material={material}
+            items={items}
+            tint={k === "cortadera" ? 0.06 : 0.16}
+            color={k === "cortadera" ? BLANCO : escenario.tintePastos}
+            sink={0.02}
+          />
+        ) : null;
+      })}
     </group>
   );
 }

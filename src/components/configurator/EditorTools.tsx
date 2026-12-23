@@ -15,30 +15,33 @@ import {
   Plus,
   Pencil,
   Eye,
+  Square,
+  WandSparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LayoutGallery } from './LayoutGallery';
 import { StairAssistant } from './StairAssistant';
 import { useConfigurator, designWalls, roomLabelKey, roomName, type ToolId } from "@/store/useConfigurator";
 import { detectRooms, presetPolygon, isOrthogonal, FIXTURE_SIZES, type Footprint, type FixtureKind } from "@/config/geometry";
-const tools: { id: ToolId; name: string; Icon: typeof Plus }[] = [
-  { id: "select", name: "Seleccionar", Icon: MousePointer2 },
-  { id: "contour", name: "Forma exterior", Icon: Pencil },
-  { id: "wall", name: "Paredes interiores", Icon: BrickWall },
-  { id: "opening", name: "Aberturas", Icon: DoorOpen },
-  { id: "stair", name: "Escalera", Icon: Footprints },
-  { id: "counter", name: "Muebles", Icon: RectangleHorizontal },
-  { id: "measure", name: "Medir", Icon: Ruler },
+import { num } from "@/lib/texto";
+const tools: { id: ToolId; name: string; short: string; Icon: typeof Plus }[] = [
+  { id: "select", name: "Elegir", short: "Elegir", Icon: MousePointer2 },
+  { id: "contour", name: "Forma exterior", short: "Forma", Icon: Pencil },
+  { id: "wall", name: "Paredes interiores", short: "Paredes", Icon: BrickWall },
+  { id: "opening", name: "Aberturas", short: "Aberturas", Icon: DoorOpen },
+  { id: "stair", name: "Escalera", short: "Escalera", Icon: Footprints },
+  { id: "counter", name: "Muebles", short: "Muebles", Icon: RectangleHorizontal },
+  { id: "measure", name: "Medir", short: "Medir", Icon: Ruler },
 ];
+/** Riel de herramientas: qué se está editando. Las de dibujo pasan a la planta; "Ver en 3D" vuelve a la casa. */
 export function EditorToolbar() {
   const s = useConfigurator();
   return (
-    <div className="config-toolbar flex flex-wrap gap-1 border-b border-border py-3">
-      {tools.map(({ id, name, Icon }) => (
-        <Button
+    <div role="toolbar" aria-label="Herramientas de diseño" aria-orientation="vertical" className="taller-riel">
+      {tools.map(({ id, name, short, Icon }) => (
+        <button
           key={id}
-          variant={s.tool === id ? "default" : "outline"}
-          className="h-11 gap-2 px-3 text-xs"
+          type="button"
           title={name}
           aria-label={name}
           aria-pressed={s.tool === id}
@@ -47,20 +50,15 @@ export function EditorToolbar() {
             if (id !== "select") s.setView("planta");
           }}
         >
-          <Icon size={18} />
-          {(id === 'contour' || id === 'wall') && name}
-        </Button>
+          <Icon size={19} aria-hidden="true" />
+          {short}
+        </button>
       ))}
-      <div className="ml-auto flex flex-wrap gap-2">
-        <LayoutGallery />
-        <Button variant="outline" className="min-h-11 gap-2 text-xs" onClick={() => { s.setTool('select'); s.setView('exterior'); }}><Eye size={16} />Ver en 3D</Button>
-        <Button variant="outline" className="min-h-11 text-xs" onClick={() => s.layout(false)}>
-          Distribución sugerida
-        </Button>
-        <Button variant="outline" className="min-h-11 text-xs" onClick={() => s.layout(true)}>
-          Empezar en blanco
-        </Button>
-      </div>
+      <span aria-hidden="true" className="taller-corte" />
+      <button type="button" onClick={() => { s.setTool('select'); s.setView('exterior'); }}><Eye size={19} aria-hidden="true" />Ver en 3D</button>
+      <LayoutGallery />
+      <button type="button" title="Volver a la distribución sugerida para estos metros" onClick={() => s.layout(false)}><WandSparkles size={19} aria-hidden="true" />Sugerida</button>
+      <button type="button" title="Sacar paredes, aberturas y muebles y empezar en blanco" onClick={() => s.layout(true)}><Square size={19} aria-hidden="true" />En blanco</button>
     </div>
   );
 }
@@ -80,7 +78,7 @@ function NumberField({
   step?: number;
 }) {
   return (
-    <label className="block text-xs text-foreground/75">
+    <label className="block text-xs text-muted-foreground">
       {label}
       <input
         className="config-input mt-1"
@@ -116,8 +114,8 @@ export function EditorPanel() {
     if (fx) s.editFixture(fx.id, { locked: !fx.locked });
   };
   return (
-    <div className="space-y-4 border-b border-border pb-5">
-      <label className="block text-xs">
+    <div className="space-y-4 border-b border-border py-5 empty:hidden">
+      {c.floors > 1 && <label className="block text-xs">
         Planta
         <select
           className="config-input mt-1"
@@ -130,7 +128,7 @@ export function EditorPanel() {
             </option>
           ))}
         </select>
-      </label>
+      </label>}
       {s.tool === "contour" && (
         <>
           <div className="grid grid-cols-2 gap-2">
@@ -211,9 +209,9 @@ export function EditorPanel() {
       )}
       {fx && (
         <>
-          <h4 className="text-sm font-medium">{FIXTURE_SIZES[fx.kind].name}</h4>
-          <p className="text-xs text-foreground/60">
-            {FIXTURE_SIZES[fx.kind].width.toFixed(2)} × {FIXTURE_SIZES[fx.kind].depth.toFixed(2)} m · Arrastralo para moverlo.
+          <h3 className="text-sm font-semibold">{FIXTURE_SIZES[fx.kind].name}</h3>
+          <p className="text-xs text-muted-foreground">
+            {num(FIXTURE_SIZES[fx.kind].width)} × {num(FIXTURE_SIZES[fx.kind].depth)} m · Arrastralo para moverlo.
           </p>
           <div className="grid grid-cols-3 gap-3">
             {(["x", "z", "rotation"] as const).map((k) => (
@@ -269,7 +267,7 @@ export function EditorPanel() {
       )}
       {co && (
         <>
-          <h4 className="text-sm font-medium">Mesada</h4>
+          <h3 className="text-sm font-semibold">Mesada</h3>
           <div className="grid grid-cols-2 gap-3">
             <label className="text-xs">
               Tipo
@@ -339,7 +337,7 @@ export function EditorPanel() {
       )}
       {st && (
         <>
-          <h4 className="text-sm font-medium">Escalera {st.exterior ? "exterior" : "interior"}</h4>
+          <h3 className="text-sm font-semibold">Escalera {st.exterior ? "exterior" : "interior"}</h3>
           <div className="grid grid-cols-2 gap-3">
             <label className="text-xs">
               Tipo
@@ -370,7 +368,7 @@ export function EditorPanel() {
             )}
             <div className="col-span-2 flex items-center gap-2">
               <Button variant="outline" className="min-h-11 flex-1" disabled={st.width <= 0.6} onClick={() => s.editStair(st.id, { width: Math.max(0.6, Math.round((st.width - 0.1) * 10) / 10) })}>− Más angosta</Button>
-              <span className="text-xs tabular-nums">{st.width.toFixed(2)} m</span>
+              <span className="text-xs tabular-nums">{num(st.width)} m</span>
               <Button variant="outline" className="min-h-11 flex-1" disabled={st.width >= 2.4} onClick={() => s.editStair(st.id, { width: Math.min(2.4, Math.round((st.width + 0.1) * 10) / 10) })}>+ Más ancha</Button>
             </div>
             <NumberField
@@ -420,7 +418,7 @@ export function EditorPanel() {
                   min={-20}
                   onChange={(offset) => s.editStair(st.id, { offset })}
                 />
-                <p className="col-span-2 text-xs text-foreground/60">
+                <p className="col-span-2 text-xs text-muted-foreground">
                   {c.openings.some(
                     (o) =>
                       o.wall === st.wall &&
@@ -467,7 +465,7 @@ export function EditorPanel() {
       )}
       {w && (
         <>
-          <h4 className="text-sm">Pared interior</h4>
+          <h3 className="text-sm">Pared interior</h3>
           <div className="grid grid-cols-2 gap-3">
             {(["a", "b"] as const).flatMap((k) =>
               (["x", "z"] as const).map((axis) => (
@@ -572,7 +570,7 @@ export function EditorPanel() {
       {s.tool === "measure" &&
         rooms.map((r, i) => (
           <label key={r.id} className="block text-xs">
-            <span className="mb-1 block">{r.area.toFixed(2)} m²</span>
+            <span className="mb-1 block">{num(r.area)} m²</span>
             <select
               className="config-input"
               value={roomName(c, s.activeFloor, r, i)}
@@ -602,7 +600,7 @@ export function EditorPanel() {
           </label>
         ))}
       {!isOrthogonal(c.contour) && (
-        <p className="text-xs text-foreground/60">
+        <p className="text-xs text-muted-foreground">
           Doble agua disponible solamente en contornos ortogonales.
         </p>
       )}

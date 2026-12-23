@@ -1,0 +1,17 @@
+/* Avisos de página entera: no encontrada y no se pudo cargar. */
+.aviso { display: flex; flex-direction: column; min-height: 100svh; padding-top: var(--cabecera); }
+.aviso-texto { padding: clamp(2.5rem, 6vw, 6rem) var(--margen) clamp(2.5rem, 5vw, 5rem); }
+.aviso-foto { flex: 1; margin: 0; min-height: 14rem; overflow: hidden; }
+.aviso-foto > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.aviso-lista { margin-top: 2.25rem; border-top: 1px solid var(--border); }
+.aviso-lista > li { border-bottom: 1px solid var(--border); }
+.aviso-lista a { display: flex; align-items: center; justify-content: space-between; min-height: 3.5rem; transition: color 0.25s ease; }
+.aviso-lista a:is(:hover, :focus-visible) { color: var(--primary); }
+.aviso:not([data-imagen]) { justify-content: center; }
+.aviso:not([data-imagen]) > .aviso-texto { width: 100%; max-width: 68rem; }
+@media (min-width: 64rem) {
+  .aviso[data-imagen] { display: grid; grid-template-columns: 1fr 1fr; padding-top: 0; }
+  .aviso[data-imagen] > .aviso-texto { align-self: center; padding: calc(var(--cabecera) + 2rem) clamp(2.5rem, 5vw, 5rem) 3rem max(var(--margen), calc((100vw - 100rem) / 2 + var(--margen))); }
+  .aviso-foto { position: relative; }
+  .aviso-foto > img { position: absolute; inset: 0; }
+}

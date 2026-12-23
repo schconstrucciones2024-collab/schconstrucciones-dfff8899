@@ -1,0 +1,132 @@
+/* Páginas de servicios (woodframe, construcción tradicional y mobiliario). */
+
+/* ---------- Apertura: el título a todo el ancho y, debajo, la foto que sale por el borde ---------- */
+.servicio { padding-top: calc(var(--cabecera) + clamp(0.75rem, 1.6vw, 1.75rem)); }
+.servicio-apertura { margin-top: clamp(1.75rem, 2.6vw, 2.75rem); }
+.servicio-foto { margin: 0; }
+.servicio-foto > img { display: block; width: 100%; object-fit: cover; background: var(--muted); }
+.servicio-foto > figcaption { padding: 0.8rem var(--margen) 0; }
+.servicio-ficha { padding: 1.75rem var(--margen) var(--aire); }
+.servicio-precio { margin-top: 1.75rem; line-height: 1; }
+.servicio-precio > b { display: block; margin-block: 0.3rem 0.45rem; font-size: clamp(3rem, 4.7vw, 4.75rem); font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
+
+@media (max-width: 63.999rem) {
+  .servicio-foto > img { aspect-ratio: 4 / 3; max-height: 62svh; }
+}
+@media (min-width: 64rem) {
+  .servicio-apertura { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); align-items: start; }
+  .servicio-foto > img { height: clamp(24rem, calc(100svh - 24.5rem), 46rem); }
+  .servicio-ficha { padding: 0 var(--margen) var(--aire) clamp(1.75rem, 3vw, 3.5rem); }
+}
+/* En pantallas muy anchas la ficha queda dentro del ancho de contenido y la foto sigue hasta el borde. */
+@media (min-width: 100rem) {
+  .servicio-apertura { grid-template-columns: minmax(0, 1fr) calc((100rem - 2 * var(--margen)) / 3 + (100vw - 100rem) / 2 + var(--margen)); }
+  .servicio-ficha { padding-right: calc((100vw - 100rem) / 2 + var(--margen)); }
+  .servicio-foto > figcaption { padding-left: calc((100vw - 100rem) / 2 + var(--margen)); }
+}
+
+/* ---------- Opciones: una por renglón ---------- */
+.opciones { margin-top: clamp(2.5rem, 4.5vw, 4.5rem); border-top: 1px solid var(--border); }
+.opciones > li { display: grid; gap: 1.5rem; padding-block: clamp(1.75rem, 3vw, 3rem); border-bottom: 1px solid var(--border); }
+.opcion-foto { aspect-ratio: 6 / 5; }
+.opcion-precio > p:first-child > * { display: block; }
+.opcion-lista > li { padding-block: 0.4rem; }
+.opcion-lista > li + li { border-top: 1px solid var(--border); }
+@media (min-width: 40rem) and (max-width: 63.999rem) {
+  .opciones > li { grid-template-columns: 2fr 3fr; }
+  .opcion-foto { grid-row: span 2; }
+}
+@media (min-width: 64rem) {
+  .opciones > li { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr); gap: clamp(2rem, 4vw, 4rem); }
+  .opcion-precio { justify-self: end; text-align: right; }
+}
+
+/* ---------- Ilustración a todo el ancho ---------- */
+.franja-foto { height: clamp(17rem, 56vw, 86svh); }
+
+/* ---------- Qué incluye y qué no: dos mitades iguales ---------- */
+.alcance > section { padding: clamp(3.5rem, 7vw, 7rem) var(--margen); }
+.alcance-lista { margin-top: clamp(1.5rem, 2.6vw, 2.5rem); }
+.alcance-lista > li { display: flex; gap: 1rem; padding-block: 0.95rem; border-top: 1px solid var(--border); font-size: 1.125rem; line-height: 1.45; }
+.alcance-lista > li:last-child { border-bottom: 1px solid var(--border); }
+.alcance-lista > li > svg { flex: none; width: 1.35rem; height: 1.35rem; margin-top: 0.15rem; }
+.alcance-lista > li > span > span { font-size: 1.0625rem; line-height: 1.55; }
+@media (min-width: 64rem) {
+  .alcance { display: grid; grid-template-columns: 1fr 1fr; }
+  .alcance > section:first-child { padding: var(--aire) clamp(2.5rem, 5vw, 5rem) var(--aire) max(var(--margen), calc((100vw - 100rem) / 2 + var(--margen))); }
+  .alcance > section:last-child { padding: var(--aire) max(var(--margen), calc((100vw - 100rem) / 2 + var(--margen))) var(--aire) clamp(2.5rem, 5vw, 5rem); }
+}
+
+/* ---------- Plazos: tablas sobre una regla de meses ---------- */
+.plazos { position: relative; padding-bottom: 2.25rem; }
+/* Una raya cada dos meses; van detrás de las tablas y no compiten con ellas. */
+.plazos::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 2rem;
+  background: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px calc((100% - 1px) / 8));
+}
+.plazos > div { position: relative; }
+.plazos > div + div { margin-top: 2.75rem; }
+.plazos h3 { display: inline-block; padding-right: 0.8rem; background: var(--background); }
+.plazos ul { display: grid; gap: 1.1rem; margin-top: 1rem; }
+.plazos li { padding-left: calc(var(--desde) * 100%); }
+.plazos-rotulo { display: inline-block; padding: 0 0.6rem 0.3rem 0; background: var(--background); line-height: 1.25; white-space: nowrap; }
+.plazos-rotulo > b { font-size: 1.125rem; }
+.plazos-rotulo > span { margin-left: 0.35rem; color: var(--muted-foreground); }
+.plazos li > i {
+  display: block;
+  width: calc(var(--largo) / (1 - var(--desde)) * 100%);
+  height: 1.5rem;
+  background: var(--primary);
+  transform-origin: left;
+  transition: transform 1s var(--ease-tabla) calc(var(--i) * 120ms);
+}
+.plazos [data-otro] li > i { background: color-mix(in oklab, var(--foreground) 42%, var(--background)); }
+.reveal[data-reveal="pending"].plazos li > i { transform: scaleX(0); transition: none; }
+.plazos-regla { position: absolute; inset: auto 0 0; height: 1.5rem; color: var(--muted-foreground); }
+.plazos-regla > span { position: absolute; left: calc(var(--en) * 100%); white-space: nowrap; }
+.plazos-regla > span:last-child { left: auto; right: 0; }
+.plazos-regla > span:not(:first-child, :last-child) { transform: translateX(-50%); }
+@media (max-width: 39.999rem) { .plazos-regla > span:nth-child(even) { display: none; } }
+
+/* ---------- Distancias ---------- */
+.distancias { width: 100%; border-collapse: collapse; text-align: left; }
+.distancias :is(th, td) { padding-block: 1.25rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.distancias thead :is(th, td) { padding-block: 0 0.75rem; }
+.distancias tbody th { padding-right: 1.5rem; }
+.distancias :is(td, th:last-child) { text-align: right; }
+
+/* ---------- Descuento por superficie ---------- */
+.tramos { width: 100%; border-collapse: collapse; text-align: left; }
+.tramos :is(th, td) { padding: 1.1rem 1rem 1.1rem 0; border-bottom: 1px solid var(--border); vertical-align: baseline; }
+.tramos thead th { padding-top: 0; font-weight: 500; }
+.tramos :is(th, td):last-child { padding-right: 0; }
+
+/* ---------- Mobiliario: cada mueble es una tabla que abre WhatsApp ---------- */
+.muebles { display: grid; gap: clamp(1.1rem, 1.7vw, 1.75rem) clamp(1.75rem, 3.4vw, 3.5rem); margin-top: clamp(2.25rem, 4vw, 4rem); }
+.muebles > ul { display: grid; align-content: space-between; gap: inherit; }
+.muebles a { display: block; padding-block: 0.35rem; transition: color 0.3s ease; }
+.muebles a:is(:hover, :focus-visible) { color: var(--primary); }
+@media (min-width: 48rem) { .muebles { grid-template-columns: 1fr 1fr; } }
+
+.pedir > li { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: baseline; padding-block: 1.35rem; border-top: 1px solid var(--border); }
+.pedir > li:last-child { border-bottom: 1px solid var(--border); }
+
+/* ---------- Preguntas y otros servicios ---------- */
+.servicio-preguntas { display: grid; gap: 0 clamp(2rem, 5vw, 5rem); margin-top: clamp(2rem, 3.4vw, 3.25rem); }
+.servicio-preguntas > div { padding-block: 1.75rem; border-top: 1px solid var(--border); }
+@media (min-width: 64rem) { .servicio-preguntas { grid-template-columns: 1fr 1fr; } }
+
+.servicio-otros { display: grid; }
+.servicio-otros > a { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: clamp(2rem, 4vw, 4rem) var(--margen); transition: background-color 0.35s ease; }
+.servicio-otros > a + a { border-top: 1px solid var(--border); }
+@media (hover: hover) { .servicio-otros > a:hover { background: var(--secondary); } }
+@media (min-width: 64rem) {
+  .servicio-otros { grid-template-columns: 1fr 1fr; }
+  .servicio-otros > a + a { border-top: 0; border-left: 1px solid var(--border); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plazos li > i, .muebles a, .servicio-otros > a { transition: none; }
+}

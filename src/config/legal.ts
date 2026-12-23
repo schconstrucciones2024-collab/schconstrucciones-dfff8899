@@ -19,7 +19,6 @@ export type LegalBlock = { title: string; paragraphs?: string[]; items?: string[
 export const LEGAL_PAGES = {
   privacidad: {
     path: "/privacidad",
-    eyebrow: "Privacidad",
     title: "Política de privacidad",
     metaTitle: "Política de privacidad | SCH Construcciones",
     description: "Qué datos recibe SCH Construcciones a través de este sitio, para qué los usa y cómo ejercer tus derechos.",
@@ -27,7 +26,6 @@ export const LEGAL_PAGES = {
   },
   avisoLegal: {
     path: "/aviso-legal",
-    eyebrow: "Aviso legal",
     title: "Aviso legal y derechos de autor",
     metaTitle: "Aviso legal y derechos de autor | SCH Construcciones",
     description: "Titular del sitio, derechos de autor y condiciones de uso de los contenidos de SCH Construcciones.",

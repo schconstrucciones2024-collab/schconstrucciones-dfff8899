@@ -1,14 +1,25 @@
-import { LOGISTICS_ZONES, SYSTEMS, EXCLUDED, formatUSD } from "@/lib/cotizador";
+import { LOGISTICS_ZONES, SYSTEMS, EXCLUDED } from "@/lib/cotizador";
 
 export const SITE_URL = "https://schconstrucciones.lovable.app";
-export const SERVICE_WHATSAPP = "https://wa.me/59895564068";
 export const SERVICE_LINKS = [
-  { to: "/woodframe", label: "Woodframe" },
-  { to: "/construccion-tradicional", label: "Construcción tradicional" },
-  { to: "/mobiliario", label: "Mobiliario" },
+  { to: "/woodframe", label: "Woodframe", detail: "Cabañas de madera llave en mano", image: "/images/servicios/woodframe.webp" },
+  { to: "/construccion-tradicional", label: "Construcción tradicional", detail: "Viviendas de ladrillo y hormigón", image: "/images/servicios/tradicional.webp" },
+  { to: "/mobiliario", label: "Mobiliario", detail: "Mesadas, mesas, camas y muebles a medida", image: "/images/servicios/mobiliario.webp" },
 ] as const;
 
 export type ServiceFaq = { question: string; answer: string };
+
+/** Plazos orientativos, en meses, que SCH informa para cada sistema según la superficie. */
+export const PLAZOS: Record<"woodframe" | "tradicional", readonly { m2: string; desde: number; hasta: number }[]> = {
+  woodframe: [
+    { m2: "48 a 60 m²", desde: 3, hasta: 5 },
+    { m2: "80 a 100 m²", desde: 4, hasta: 8 },
+  ],
+  tradicional: [
+    { m2: "48 a 60 m²", desde: 4.5, hasta: 10 },
+    { m2: "80 a 100 m²", desde: 6, hasta: 16 },
+  ],
+};
 
 export const localBusinessJsonLd = {
   "@context": "https://schema.org",
@@ -92,4 +103,3 @@ export const LOGISTICS_ROWS = LOGISTICS_ZONES.filter((z) => z.id === "near" || z
 export const SERVICE_EXCLUDED = [...EXCLUDED.map((e) => e.replace(/\.$/, "")), "Gestión de trámites"];
 export const woodframeCategories = SYSTEMS.woodframe.categories;
 export const tradicionalCategories = SYSTEMS.tradicional.categories;
-export const priceRange = (ids: { price: number }[]) => ids.map((c) => `${formatUSD(c.price)}/m²`);

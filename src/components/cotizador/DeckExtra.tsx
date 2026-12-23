@@ -37,8 +37,6 @@ export function DeckPanel({
   variant,
   idPrefix,
   frontLength = null,
-  embedded = false,
-  children,
 }: {
   deck: DeckConfig;
   onChange: (patch: Partial<DeckConfig>) => void;
@@ -47,50 +45,23 @@ export function DeckPanel({
   frontLength?: number | null;
   variant: "page" | "panel";
   idPrefix: string;
-  /** Dentro de «Extras y opcionales»: sin título ni margen propios (los pone la sección). */
-  embedded?: boolean;
-  /** Lo que va entre el precio del extra y los desplegables (en el cotizador, el resumen por categoría). */
-  children?: ReactNode;
 }) {
   const page = variant === "page",
     rates = deckRates(deck.line);
   return (
-    <section aria-labelledby={`${idPrefix}-title`} className={page && !embedded ? "mt-16" : ""}>
-      {page && !embedded ? (
-        <>
-          <p className="flex items-center gap-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-primary sm:text-xs">
-            <span aria-hidden="true" className="h-px w-10 shrink-0 bg-primary" />
-            Extra opcional
-          </p>
-          <h3
-            id={`${idPrefix}-title`}
-            className="mt-4 text-2xl font-semibold text-foreground sm:text-3xl"
-          >
-            {DECK_TEXTOS.titulo}
-          </h3>
-          <p className="mt-3 max-w-3xl text-sm leading-7 text-foreground/70">
-            {DECK_TEXTOS.subtitulo}
-          </p>
-        </>
-      ) : (
-        <>
-          <h4 id={`${idPrefix}-title`} className="sr-only">
-            {DECK_TEXTOS.titulo}
-          </h4>
-          <p className="text-xs leading-5 text-foreground/70">{DECK_TEXTOS.subtitulo}</p>
-        </>
-      )}
-      <p
-        role="note"
-        className="mt-4 border border-primary/30 bg-primary/5 px-4 py-3 text-xs font-medium leading-5 text-foreground sm:text-sm"
-      >
+    <section aria-labelledby={`${idPrefix}-title`}>
+      <h3 id={`${idPrefix}-title`} className="sr-only">
+        {DECK_TEXTOS.titulo}
+      </h3>
+      <p className={page ? "max-w-[68ch]" : "text-xs leading-5 text-muted-foreground"}>{DECK_TEXTOS.subtitulo}</p>
+      <p role="note" className="mt-3 text-sm font-semibold">
         {DECK_TEXTOS.aviso}
       </p>
 
       <div
         className={
           page
-            ? "mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]"
+            ? "mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]"
             : "mt-4 space-y-4"
         }
       >
@@ -123,9 +94,9 @@ export function DeckPanel({
           />
 
           {deck.enabled && (
-            <div className="space-y-4 border border-border bg-card p-4">
+            <div className="space-y-4 bg-card p-4">
               <fieldset className="min-w-0">
-                <legend className="text-xs uppercase tracking-[0.15em] text-foreground/60">
+                <legend className="text-xs text-muted-foreground">
                   {DECK_TEXTOS.medidas}
                 </legend>
                 {frontLength !== null && (
@@ -136,7 +107,7 @@ export function DeckPanel({
                       checked={deck.fullFront}
                       onChange={(on) => onChange({ fullFront: on })}
                     />
-                    <p className="text-xs text-foreground/60">
+                    <p className="text-xs text-muted-foreground">
                       {DECK_TEXTOS.frenteCompletoAyuda} ({fmt(frontLength)} m)
                     </p>
                   </div>
@@ -161,7 +132,7 @@ export function DeckPanel({
                     onChange={(depth) => onChange({ depth })}
                   />
                 </div>
-                <p className="mt-2 text-xs text-foreground/60">
+                <p className="mt-2 text-xs text-muted-foreground">
                   {fmt(deckArea(deck))} m² · {fmt(deck.width)} × {fmt(deck.depth)} m.{" "}
                   {Number.isFinite(DECK_LIMITES.frenteMax) &&
                   Number.isFinite(DECK_LIMITES.profundidadMax)
@@ -171,7 +142,7 @@ export function DeckPanel({
               </fieldset>
 
               <fieldset className="min-w-0">
-                <legend className="text-xs uppercase tracking-[0.15em] text-foreground/60">
+                <legend className="text-xs text-muted-foreground">
                   {DECK_TEXTOS.barandas}
                 </legend>
                 <div className="mt-2 grid gap-1 sm:grid-cols-3">
@@ -194,7 +165,7 @@ export function DeckPanel({
                     onChange={(on) => onChange({ railRight: on })}
                   />
                 </div>
-                <p className="mt-1 text-xs text-foreground/60">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {DECK_TEXTOS.barandaNota} USD {rates.baranda} por metro lineal
                   {deckRailMl(deck) > 0 ? ` · ${fmt(deckRailMl(deck))} ml elegidos` : ""}.
                 </p>
@@ -202,7 +173,7 @@ export function DeckPanel({
 
               {deck.line === "premium" && deck.roofed && (
                 <fieldset className="min-w-0">
-                  <legend className="text-xs uppercase tracking-[0.15em] text-foreground/60">
+                  <legend className="text-xs text-muted-foreground">
                     {DECK_TEXTOS.desague}
                   </legend>
                   <div role="radiogroup" aria-label={DECK_TEXTOS.desague} className="mt-2 grid grid-cols-2 gap-2">
@@ -217,14 +188,14 @@ export function DeckPanel({
                         className={`min-h-11 border px-3 text-sm transition-colors ${
                           deck.downspout === d
                             ? "border-primary bg-primary/10 font-semibold text-foreground"
-                            : "border-border text-foreground/70 hover:border-primary/60"
+                            : "border-border text-muted-foreground hover:border-primary/60"
                         }`}
                       >
                         {d === "izquierda" ? DECK_TEXTOS.desagueIzquierda : DECK_TEXTOS.desagueDerecha}
                       </button>
                     ))}
                   </div>
-                  <p className="mt-1 text-xs text-foreground/60">{DECK_TEXTOS.desagueAyuda}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{DECK_TEXTOS.desagueAyuda}</p>
                 </fieldset>
               )}
 
@@ -235,7 +206,7 @@ export function DeckPanel({
                   checked={deck.steps}
                   onChange={(on) => onChange({ steps: on })}
                 />
-                <span className="text-xs font-semibold uppercase tracking-[0.1em] text-primary">
+                <span className="text-xs font-semibold text-primary">
                   {DECK_TEXTOS.escalonesPrecio}
                 </span>
               </div>
@@ -246,12 +217,10 @@ export function DeckPanel({
         <PriceBlock deck={deck} logistics={logistics} />
       </div>
 
-      {children}
-
-      <div className="mt-6 space-y-2">
+      <div className="mt-6 space-y-1.5">
         <Disclosure title={`${DECK_TEXTOS.incluyeTitulo} · línea ${deckLineName(deck.line)}`}>
           <LineSpecs line={deck.line} />
-          <p className="mt-4 text-xs leading-5 text-foreground/70">{DECK_NOTA_TECHO}</p>
+          <p className="mt-4 text-xs leading-5 text-muted-foreground">{DECK_NOTA_TECHO}</p>
         </Disclosure>
         <Disclosure title={DECK_TEXTOS.compararTitulo}>
           <LineComparison />
@@ -299,7 +268,7 @@ function SpecGroup({ group }: { group: DeckSpecGroup }) {
 function LineComparison() {
   return (
     <div className="space-y-6">
-      <div className="hidden grid-cols-2 gap-4 text-xs font-semibold uppercase tracking-[0.12em] text-primary sm:grid">
+      <div className="hidden grid-cols-2 gap-4 text-xs font-semibold text-primary sm:grid">
         {DECK_LINES.map((l) => (
           <p key={l}>
             {DECK_LINEAS[l].nombre} · {DECK_LINEAS[l].apodo}
@@ -312,7 +281,7 @@ function LineComparison() {
           <div className="mt-2 space-y-3">
             {DECK_LINEAS.esencial.specs[k].items.map((base, i) => (
               <div key={base.label}>
-                <p className="text-xs font-medium uppercase tracking-[0.1em] text-foreground/60">{base.label}</p>
+                <p className="text-xs font-semibold text-muted-foreground">{base.label}</p>
                 <div className="mt-1 grid gap-2 sm:grid-cols-2 sm:gap-4">
                   {DECK_LINES.map((l) => (
                     <p key={l} className="text-sm leading-6 text-foreground/85">
@@ -345,7 +314,7 @@ function LineSelector({
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="text-xs uppercase tracking-[0.15em] text-foreground/60">
+      <legend className="text-xs text-muted-foreground">
         {DECK_TEXTOS.lineaTitulo}
       </legend>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -363,14 +332,14 @@ function LineSelector({
                 onChange={() => onChange(l)}
                 className="peer sr-only"
               />
-              <span className="flex h-full flex-col border border-border bg-card p-4 transition-colors hover:border-primary/60 peer-checked:border-primary peer-checked:bg-primary/5 peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+              <span className="flex h-full flex-col pieza pieza--elegible p-4">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="text-base font-semibold text-foreground">{info.nombre}</span>
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
+                  <span className="text-xs font-semibold text-primary">
                     {info.apodo}
                   </span>
                 </span>
-                <span className="mt-1 text-xs leading-5 text-foreground/70">{info.resumen}</span>
+                <span className="mt-1 text-xs leading-5 text-muted-foreground">{info.resumen}</span>
                 <span className="mt-3 space-y-0.5 text-xs text-foreground/80">
                   <span className="flex justify-between gap-2">
                     <span>{DECK_TEXTOS.lineaDeckSolo}</span>
@@ -390,7 +359,7 @@ function LineSelector({
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-foreground/60">{DECK_TEXTOS.lineaAyuda}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{DECK_TEXTOS.lineaAyuda}</p>
     </fieldset>
   );
 }
@@ -413,11 +382,7 @@ export function ToggleRow({
   onChange: (on: boolean) => void;
 }) {
   return (
-    <div
-      className={`flex items-start gap-4 border p-4 transition-colors ${
-        checked ? "border-primary bg-primary/5" : "border-border bg-card"
-      } ${disabled ? "opacity-60" : ""}`}
-    >
+    <div data-on={checked} className={`pieza flex items-start gap-4 p-4 ${disabled ? "!bg-transparent outline outline-1 -outline-offset-1 outline-border" : ""}`}>
       <Switch
         id={id}
         checked={checked}
@@ -429,14 +394,14 @@ export function ToggleRow({
       <div className="min-w-0">
         <label
           htmlFor={id}
-          className={`block min-h-6 text-sm font-semibold text-foreground ${disabled ? "" : "cursor-pointer"}`}
+          className={`block min-h-6 text-sm font-semibold ${disabled ? "text-muted-foreground" : "cursor-pointer text-foreground"}`}
         >
           {label}
         </label>
-        <p id={`${id}-desc`} className="mt-1 text-xs leading-5 text-foreground/70">
+        <p id={`${id}-desc`} className="mt-1 text-xs leading-5 text-muted-foreground">
           {description}
         </p>
-        {hint && <p className="mt-1 text-xs font-medium text-foreground/60">{hint}</p>}
+        {hint && <p className="mt-1 text-xs font-semibold text-muted-foreground">{hint}</p>}
       </div>
     </div>
   );
@@ -505,10 +470,10 @@ function Measure({
     onChange(Math.min(max, Math.max(min, aDecimas(value + delta))));
   };
   const boton =
-    "h-11 w-11 shrink-0 border border-border bg-background text-xl font-semibold leading-none text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40";
+    "h-11 w-11 shrink-0 border border-border bg-background text-xl font-semibold leading-none text-foreground transition-colors hover:border-primary hover:text-primary  disabled:cursor-not-allowed disabled:opacity-40";
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="block text-xs text-foreground/70">
+      <label htmlFor={id} className="block text-xs text-muted-foreground">
         {label}
       </label>
       <div className="mt-1 flex items-stretch gap-2">
@@ -576,23 +541,23 @@ function PriceBlock({ deck, logistics }: { deck: DeckConfig; logistics: Logistic
   const extra = deckExtra(deck, logistics);
   const sample = deckPrice({ ...DEFAULT_DECK, enabled: true, line: deck.line });
   return (
-    <div className="border border-border bg-card p-5" aria-live="polite" aria-atomic="true">
+    <div className="bg-card p-5" aria-live="polite" aria-atomic="true">
       {!deck.enabled ? (
         <>
-          <p className="text-xs uppercase tracking-[0.15em] text-foreground/60">Precio del extra</p>
+          <p className="text-xs text-muted-foreground">Precio del extra</p>
           <p className="mt-2 text-2xl font-semibold text-primary">
             Desde {formatUSD(sample.subtotal ?? 0)}
           </p>
-          <p className="mt-1 text-xs text-foreground/70">
+          <p className="mt-1 text-xs text-muted-foreground">
             Deck {deckLineName(sample.line)} de {fmt(sample.area)} m² ({fmt(DEFAULT_DECK.width)} ×{" "}
             {fmt(DEFAULT_DECK.depth)} m). Activá el deck para calcular el tuyo.
           </p>
         </>
       ) : !extra.quotable ? (
         <>
-          <p className="text-xs uppercase tracking-[0.15em] text-foreground/60">Total del extra</p>
+          <p className="text-xs text-muted-foreground">Total del extra</p>
           <p className="mt-2 text-3xl font-semibold text-primary">{DECK_A_COTIZAR}</p>
-          <p className="mt-2 text-xs leading-5 text-foreground/70">{DECK_TEXTOS.fueraDeLimite}</p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{DECK_TEXTOS.fueraDeLimite}</p>
         </>
       ) : (
         <>
@@ -618,7 +583,7 @@ function PriceBlock({ deck, logistics }: { deck: DeckConfig; logistics: Logistic
             )}
           </dl>
           <div className="mt-4 border-t border-border pt-4">
-            <p className="text-xs uppercase tracking-[0.15em] text-foreground/60">
+            <p className="text-xs text-muted-foreground">
               Total del extra
             </p>
             <p className="mt-1 text-3xl font-semibold text-primary">
@@ -627,7 +592,7 @@ function PriceBlock({ deck, logistics }: { deck: DeckConfig; logistics: Logistic
           </div>
         </>
       )}
-      <p className="mt-4 text-[11px] leading-5 text-foreground/60">{DECK_TEXTOS.letraChica}</p>
+      <p className="mt-4 text-xs leading-5 text-muted-foreground">{DECK_TEXTOS.letraChica}</p>
     </div>
   );
 }
@@ -635,7 +600,7 @@ function PriceBlock({ deck, logistics }: { deck: DeckConfig; logistics: Logistic
 export function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <dt className="text-foreground/70">{label}</dt>
+      <dt className="text-muted-foreground">{label}</dt>
       <dd className="font-semibold text-foreground">{value}</dd>
     </div>
   );
@@ -643,7 +608,7 @@ export function Row({ label, value }: { label: string; value: string }) {
 
 export function Disclosure({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <details className="group border border-border bg-card">
+    <details className="group bg-card">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden">
         {title}
         <ChevronDown

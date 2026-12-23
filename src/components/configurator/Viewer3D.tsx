@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, OrthographicCamera } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -20,6 +20,8 @@ import {
   Square,
   Loader2,
   X,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import logo from "@/assets/logo-sch-construcciones.png.asset.json";
@@ -42,18 +44,20 @@ import {
   useLandscapeLevel,
 } from "./landscape/Landscape";
 import { Mar } from "./landscape/Mar";
-import { PalancaPaseo, Paseo, type Palanca } from "./Paseo";
+import { Rocas } from "./landscape/Rocas";
+import { useAberturas } from "./aberturasVivas";
+import { AberturasEnMarcha, PalancaPaseo, Paseo, type Palanca } from "./Paseo";
 import { PostFX, type PostApi } from "./PostFX";
 import { FixedReflections, SkyReflections } from "./Reflections";
 import { SombrasAlCambiar } from "./SombrasAlCambiar";
-import { alPaisaje, colorDelRebote, escenarioDe, type EscenarioId } from "@/config/escenarios";
+import { alMundo, alPaisaje, colorDelRebote, escenarioDe, type EscenarioId } from "@/config/escenarios";
 import { useEffectiveFx } from "./useEffectiveFx";
 import { useHouseVolume } from "./useHouseVolume";
 import { useParrilleroSpot } from "./useParrilleroSpot";
 import { useEntorno } from "@/store/useEntorno";
 import { useRenderFx } from "@/store/useRenderFx";
-import { FOV, constrainCamera, parrilleroPose, presetPose } from "@/lib/cameraViews";
-import { NIVEL_MAR } from "@/lib/biomas";
+import { FOV, constrainCamera, marPose, parrilleroPose, presetPose } from "@/lib/cameraViews";
+import { techoDeMacizos } from "@/lib/rocas";
 import { watchViewerContext } from './viewerLifecycle';
 import { interiorCamera } from './interiorCamera';
 import { TOUR_EXTERIOR_S, TOUR_INTERIOR_S, TOUR_TAIL_MS, exteriorOrbitPose, interiorSweepPose, type CameraPose } from './tour';
@@ -249,6 +253,13 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     g.moving = true;
     invalidate();
   }, [c.m2, c.floors, c.shape, c.position.x, c.position.z,c.rotation,c.pileHeight,c.foundation, view, floor, under, resetKey, size.width, size.height, invalidate, landscape]);
+  // Si la ventana cambió de tamaño mientras se miraba la planta (otra cámara), la de perspectiva vuelve con las medidas de ahora.
+  useLayoutEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    camera.aspect = size.width / Math.max(1, size.height);
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [camera, size.width, size.height, invalidate]);
   // Teclado: gira, inclina y acerca con la misma transición suave que las vistas (directo si el sistema pide menos movimiento).
   useEffect(() => {
     nudge.current = (turn, tilt, zoom) => {
@@ -283,7 +294,9 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
       pose =
         preset.id === "parrillero"
           ? parrillero && parrilleroPose(parrillero, house, aspect)
-          : presetPose(preset.id, house, aspect, trees);
+          : preset.id === "mar"
+            ? escenario.mar && marPose(alMundo(...escenario.mar.mirada, giro), house, aspect)
+            : presetPose(preset.id, house, aspect, trees);
     if (!pose) return;
     g.position.fromArray(pose.position);
     g.target.fromArray(pose.target);
@@ -358,8 +371,8 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
       // Con el paisaje, fuera del lote el terreno sube: la cámara queda siempre por encima de las lomas.
       if (landscape && view !== "interior") {
         const at = alPaisaje(camera.position.x, camera.position.z, giro);
-        // (en la costa el terreno también baja: sobre el agua, la cámara queda por encima de las olas)
-        const ground = Math.max(bioma.height(at.x, at.z), escenario.mar ? NIVEL_MAR : 0);
+        // (en la costa el terreno también baja: sobre el agua, la cámara queda por encima de las olas, y en la punta, de las rocas)
+        const ground = Math.max(bioma.height(at.x, at.z), bioma.mar?.nivel ?? 0, techoDeMacizos(bioma, at.x, at.z));
         const minY = ground + TERRAIN_CLEARANCE * Math.min(1, Math.abs(ground));
         if (ground !== 0 && camera.position.y < minY) {
           camera.position.y = minY;
@@ -416,6 +429,27 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     />
   );
 }
+/** Qué puerta o ventana se tiene adelante en el paseo, y el botón para usarla (con el dedo, el mouse o la tecla E). */
+function AvisoDeAbertura({ tactil, onUsar }: { tactil: boolean; onUsar: () => void }) {
+  const adelante = useAberturas((s) => s.adelante);
+  return (
+    <div
+      className={`pointer-events-none absolute flex justify-center ${tactil ? "bottom-20 right-3" : "inset-x-3 bottom-6"}`}
+      aria-live="polite"
+    >
+      {adelante && (
+        <button type="button" className="boton boton--solido boton--chico pointer-events-auto" onClick={onUsar}>
+          {!tactil && (
+            <kbd className="cifras grid size-6 place-items-center border border-current text-xs" aria-hidden="true">
+              E
+            </kbd>
+          )}
+          {adelante.abierta ? "Cerrar" : "Abrir"} {adelante.nombre}
+        </button>
+      )}
+    </div>
+  );
+}
 export default function Viewer3D({ onFail }: { onFail: () => void }) {
   const s = useConfigurator(),
     [palette, setPalette] = useState<ScenePalette | null>(null),
@@ -434,7 +468,11 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
   const paseo = useEntorno((st) => st.paseo),
     setPaseo = useEntorno((st) => st.setPaseo),
     palanca = useRef<Palanca>({ x: 0, y: 0 }),
+    usarAbertura = useRef<(() => void) | null>(null),
     [tactil, setTactil] = useState(false),
+    // Pantalla completa: a pedido y, en el celular, siempre que se camina.
+    [amplio, setAmplio] = useState(false),
+    pleno = amplio || (paseo && tactil),
     // En pantallas chicas la ayuda del paseo se va con los primeros pasos, para no tapar la vista.
     [ayuda, setAyuda] = useState(true);
   // Al empezar a caminar, el visor queda a la vista y con el foco (las teclas valen enseguida).
@@ -446,12 +484,13 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     holder.current?.scrollIntoView({ block: "nearest", behavior: suave ? "smooth" : "auto" });
     holder.current?.focus({ preventScroll: true });
   }, [paseo]);
-  // Se camina solo por afuera: cambiar de vista, mirar bajo la casa o apagar el entorno termina el paseo.
+  // El paseo es con la casa entera a la vista: cambiar de vista, mirar bajo la casa o apagar el entorno lo termina.
   useEffect(() => {
     if (paseo && (s.view !== "exterior" || s.underHouse || !landscape)) setPaseo(false);
   }, [paseo, s.view, s.underHouse, landscape, setPaseo]);
   /** Teclado con el foco en el visor: flechas para girar e inclinar, + y − para acercar y alejar, 0 o Inicio para volver. */
   const onKeyDown = (ev: KeyboardEvent<HTMLDivElement>) => {
+    if (amplio && !paseo && ev.key === "Escape") return setAmplio(false);
     if (paseo || ev.target !== ev.currentTarget || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const step = ev.shiftKey ? 0.4 : 0.18;
     const actions: Record<string, () => void> = {
@@ -474,7 +513,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     action();
   };
   // Entorno a la vista (mientras se prepara uno nuevo sigue el anterior) y velo del cambio.
-  const { escenario } = useEscenarioVisto(),
+  const { escenario, bioma } = useEscenarioVisto(),
     pedido = useEntorno((st) => (st.escenarioLoading ? st.escenario : null)),
     velo = useCambioDeEntorno();
   const fx = useEffectiveFx();
@@ -664,6 +703,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
   return (
     <div
       ref={holder}
+      data-pleno={pleno || undefined}
       className="config-viewer relative min-w-0 overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       role="region"
       aria-roledescription="visor 3D"
@@ -676,13 +716,14 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
       <p id="visor-3d-teclado" className="sr-only">
         Arrastrá para girar, usá dos dedos o la rueda para acercar. Con el teclado, en el visor:
         flechas para girar e inclinar la vista, más y menos para acercar y alejar, cero para volver
-        a la vista inicial. Con el botón Caminar recorrés el entorno a la altura de los ojos: W, A,
-        S y D para moverte, flechas izquierda y derecha para girar y Escape para terminar.
+        a la vista inicial. Con el botón Caminar recorrés la casa y el entorno a la altura de los ojos:
+        W, A, S y D para moverte, flechas izquierda y derecha para girar, E para abrir y cerrar la
+        puerta o la ventana que tengas adelante y Escape para terminar.
       </p>
       {palette && (
         <Canvas
           frameloop="demand"
-          shadows
+          shadows="percentage"
           dpr={[1, fx.post ? fx.profile.dprMax : low ? 1.5 : 2]}
           camera={{ position: [12, 9, 14], fov: 45, near: 0.08, far: 1400 }}
           gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: "high-performance" }}
@@ -702,7 +743,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
           }}
           fallback={
             <div className="p-8 text-foreground">
-              El visor no está disponible. Podés usar el cotizador de abajo.
+              El visor 3D no está disponible en este dispositivo. El precio y los pasos del panel funcionan igual.
             </div>
           }
         >
@@ -742,7 +783,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             <Trees shadows={fx.shadows.enabled} palette={palette} />
             <TreeInteraction palette={palette} />
           </SafeBoundary>
-          {/* Entorno alrededor del lote (árboles, arbustos, pastos y, en la costa, el mar): se arma cuando el navegador queda libre. */}
+          {/* Entorno alrededor del lote (árboles, arbustos, pastos y, en la costa, el mar y las rocas): se arma cuando el navegador queda libre. */}
           {landscape && (
             <SafeBoundary
               key={escenario.id}
@@ -754,9 +795,13 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
                 shadows={fx.shadows.enabled && fx.post}
               />
               {escenario.mar && <Mar animado={visible && !low} />}
+              {bioma.rocas && <Rocas />}
             </SafeBoundary>
           )}
-          {paseo && <Paseo holder={holder} palanca={palanca} onAndar={() => setAyuda(false)} />}
+          <AberturasEnMarcha />
+          {paseo && (
+            <Paseo holder={holder} palanca={palanca} usar={usarAbertura} onAndar={() => setAyuda(false)} />
+          )}
           <CameraRig
             nudge={nudge}
             onControls={ctrl => { orbit.current = ctrl; }}
@@ -777,60 +822,50 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
         aria-hidden="true"
         className={`pointer-events-none absolute inset-0 bg-secondary transition-opacity duration-200 motion-reduce:transition-none ${velo ? "opacity-100" : "opacity-0"}`}
       />
-      <div className="absolute inset-x-3 top-3 flex flex-wrap gap-1.5">
-        {views.map(({ id, name, Icon }) => (
-          <Button
-            key={id}
-            variant={s.view === id ? "default" : "secondary"}
-            className={`min-h-11 gap-2 px-3 text-xs ${paseo ? "max-sm:hidden" : ""}`}
-            aria-pressed={s.view === id}
-            onClick={() => s.setView(id)}
-          >
-            <Icon size={15} />
-            {name}
-          </Button>
-        ))}
-        {landscape && (
-          <Button
-            variant={paseo ? "default" : "secondary"}
-            className="min-h-11 gap-2 px-3 text-xs"
-            aria-pressed={paseo}
-            title="Recorré el entorno a la altura de los ojos"
-            onClick={() => {
-              if (!paseo && s.view !== "exterior") s.setView("exterior");
-              if (!paseo && s.underHouse) s.toggleUnder();
-              setPaseo(!paseo);
-            }}
-          >
-            <Footprints size={15} />
-            Caminar
-          </Button>
-        )}
-        {paseo && (
-          <>
-            <Button
-              variant="secondary"
-              className="min-h-11 gap-2 px-3 text-xs max-sm:ml-auto"
-              onClick={() => setPaseo(false)}
+      <div className="taller-encima absolute inset-x-3 top-3 flex flex-wrap items-start gap-2">
+        <div role="group" aria-label="Vistas" className="taller-vistas" data-paseo={paseo || undefined}>
+          {views.map(({ id, name, Icon }) => (
+            <button key={id} type="button" data-vista aria-pressed={!paseo && s.view === id} onClick={() => s.setView(id)}>
+              <Icon size={16} aria-hidden="true" />
+              {name}
+            </button>
+          ))}
+          {landscape && (
+            <button
+              type="button"
+              aria-pressed={paseo}
+              title="Recorré la casa y el entorno a la altura de los ojos"
+              onClick={() => {
+                if (!paseo && s.view !== "exterior") s.setView("exterior");
+                if (!paseo && s.underHouse) s.toggleUnder();
+                setPaseo(!paseo);
+              }}
             >
-              <X size={15} />
+              <Footprints size={16} aria-hidden="true" />
+              Caminar
+            </button>
+          )}
+          {paseo && (
+            <button type="button" onClick={() => setPaseo(false)}>
+              <X size={16} aria-hidden="true" />
               Salir{tactil ? "" : " (Esc)"}
-            </Button>
-            <p
-              className={`max-w-md rounded-sm border border-border bg-background/90 px-3 py-2 text-xs leading-relaxed text-foreground sm:mr-[40%] ${ayuda ? "" : "max-sm:hidden"}`}
-            >
-              {tactil
-                ? "Caminá con la palanca o tocando el suelo. Arrastrá para mirar alrededor."
-                : "Caminá con W A S D o las flechas (Mayús, más rápido) o con un clic en el suelo. Arrastrá para mirar alrededor."}
-            </p>
-          </>
+            </button>
+          )}
+        </div>
+        {paseo && (
+          <p className={`max-w-md bg-background px-3 py-2 text-xs leading-relaxed text-foreground ${ayuda ? "" : "max-sm:hidden"}`}>
+            {tactil
+              ? "Caminá con la palanca o tocando el piso. Arrastrá para mirar alrededor. Tocá una puerta o una ventana para abrirla o cerrarla."
+              : "Caminá con W A S D o las flechas (Mayús, más rápido) o con un clic en el piso. Arrastrá para mirar alrededor. Con E, o con un clic, abrís y cerrás puertas y ventanas."}
+          </p>
         )}
       </div>
       {paseo && tactil && (
         <PalancaPaseo palanca={palanca} onChange={() => invalidateRef.current?.()} />
       )}
+      {paseo && <AvisoDeAbertura tactil={tactil} onUsar={() => usarAbertura.current?.()} />}
       {(s.view === "interior" || s.view === "corte" || s.view === "planta") && s.config.floors > 1 && (
-        <div className="absolute left-3 top-28 flex gap-1">
+        <div className="absolute left-3 top-[4.25rem] flex gap-px">
           {Array.from({ length: s.config.floors }, (_, i) => (
             <Button
               key={i}
@@ -845,11 +880,11 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
         </div>
       )}
       <div className="absolute bottom-3 left-3 right-3 flex justify-between gap-2">
-        <div className={`flex gap-1 ${paseo ? "invisible" : ""}`}>
+        <div className={`flex gap-px ${paseo ? "invisible" : ""}`}>
           <Button
             variant="secondary"
             size="icon"
-            className="h-11 w-11"
+            className="h-11 w-11 bg-background disabled:opacity-100 disabled:text-muted-foreground/60"
             title="Centrar casa"
             aria-label="Centrar casa"
             onClick={() => setResetKey((v) => v + 1)}
@@ -870,7 +905,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
           <Button
             variant="secondary"
             size="icon"
-            className="h-11 w-11"
+            className="h-11 w-11 bg-background disabled:opacity-100 disabled:text-muted-foreground/60"
             disabled={!s.past.length}
             title="Deshacer"
             aria-label="Deshacer"
@@ -881,7 +916,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
           <Button
             variant="secondary"
             size="icon"
-            className="h-11 w-11"
+            className="h-11 w-11 bg-background disabled:opacity-100 disabled:text-muted-foreground/60"
             disabled={!s.future.length}
             title="Rehacer"
             aria-label="Rehacer"
@@ -890,7 +925,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             <Redo2 size={17} />
           </Button>
         </div>
-        <div className="flex gap-1">
+        <div className="flex gap-px">
           <Button
             variant={recording ? "destructive" : "secondary"}
             size="icon"
@@ -913,14 +948,30 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             onClick={capture}
           >
             {busy ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" /> : <Camera size={18} />}
-            <span aria-hidden="true" className="absolute -right-1 -top-1 rounded-sm bg-primary px-1 text-[9px] font-bold leading-4 text-primary-foreground">4K</span>
+            <span aria-hidden="true" className="absolute right-0 top-0 bg-primary px-1 text-[0.6875rem] font-bold leading-4 text-primary-foreground">4K</span>
           </Button>
+          {!(paseo && tactil) && (
+            <Button
+              variant="secondary"
+              size="icon"
+              className="h-11 w-11"
+              aria-label="Pantalla completa"
+              title={amplio ? "Volver al tamaño normal" : "Pantalla completa"}
+              aria-pressed={amplio}
+              onClick={() => {
+                setAmplio(!amplio);
+                holder.current?.focus({ preventScroll: true });
+              }}
+            >
+              {amplio ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+            </Button>
+          )}
         </div>
       </div>
       <div className="pointer-events-none absolute inset-x-3 bottom-[4.25rem] flex items-end justify-between gap-2">
-        <p role="status" aria-live="polite" className={`max-w-[75%] rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs text-foreground ${note ? "" : "sr-only"}`}>{note}</p>
+        <p role="status" aria-live="polite" className={`max-w-[75%] border border-border bg-background/90 px-3 py-1.5 text-xs text-foreground ${note ? "" : "sr-only"}`}>{note}</p>
         {pedido && (
-          <span className="inline-flex items-center gap-2 rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs text-foreground">
+          <span className="inline-flex items-center gap-2 border border-border bg-background/90 px-3 py-1.5 text-xs text-foreground">
             <Loader2
               size={14}
               className="animate-spin motion-reduce:animate-none"
@@ -930,13 +981,13 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
           </span>
         )}
         {recording && (
-          <span className="ml-auto inline-flex items-center gap-2 rounded-sm border border-border bg-background/90 px-3 py-1.5 text-xs font-semibold tabular-nums text-foreground">
+          <span className="ml-auto inline-flex items-center gap-2 border border-border bg-background/90 px-3 py-1.5 text-xs font-semibold tabular-nums text-foreground">
             <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-destructive motion-reduce:animate-none" />
             REC {formatClock(clock)}
           </span>
         )}
       </div>
-      {s.view === 'interior' && <div className="absolute right-3 top-28 flex flex-col gap-1">
+      {s.view === 'interior' && <div className="absolute right-3 top-[4.25rem] flex flex-col gap-px">
         <Button variant="secondary" size="icon" className="h-11 w-11" aria-label="Acercar interior" title="Acercar interior" onClick={() => zoomView(0.8)}><ZoomIn size={18} /></Button>
         <Button variant="secondary" size="icon" className="h-11 w-11" aria-label="Alejar interior" title="Alejar interior" onClick={() => zoomView(1.25)}><ZoomOut size={18} /></Button>
       </div>}

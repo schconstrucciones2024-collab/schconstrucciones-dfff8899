@@ -23,6 +23,7 @@ import { systemOf } from "@/config/systems";
 import { SYSTEMS } from "@/lib/cotizador";
 import { buildLayoutProposal, useConfigurator, type HouseConfig } from "@/store/useConfigurator";
 import { PlanPreview } from "./PlanPreview";
+import { medida } from "@/lib/texto";
 
 type ShapeFilter = "todas" | PlanShape;
 const SHAPES: { id: ShapeFilter; label: string }[] = [
@@ -32,7 +33,7 @@ const SHAPES: { id: ShapeFilter; label: string }[] = [
 ];
 const floorLabel = (n: number) =>
   n === 1 ? "Planta baja" : n === 2 ? "Planta alta" : "2ª planta alta";
-const num = (v: number) => Number(v.toFixed(1)).toString().replace(".", ",");
+const num = (v: number) => medida(Number(v.toFixed(1)));
 
 function Chip({
   active,
@@ -68,14 +69,14 @@ function PlanCard({
     floors = planFloors(plan),
     shape = planShape(plan);
   return (
-    <article className="flex flex-col overflow-hidden rounded border border-border">
+    <article className="flex flex-col overflow-hidden border border-border">
       <div className="relative">
         <PlanPreview
           config={config}
           floor={Math.min(floor, floors - 1)}
           className="h-64 w-full bg-secondary"
         />
-        <div className="absolute left-2 top-2 flex flex-wrap gap-1 text-[10px] font-semibold uppercase">
+        <div className="absolute left-2 top-2 flex flex-wrap gap-1 text-xs font-semibold">
           {plan.recommended && (
             <span className="flex items-center gap-1 bg-primary px-2 py-1 text-primary-foreground">
               <Star size={10} aria-hidden="true" />
@@ -108,7 +109,7 @@ function PlanCard({
         </div>
       )}
       <div className="flex flex-1 flex-col space-y-3 p-4">
-        <h3 className="font-display text-xl">{plan.name}</h3>
+        <h3 className="text-xl">{plan.name}</h3>
         <div className="flex flex-wrap items-center gap-3 text-xs text-primary">
           <span>
             {num(planArea(plan))} m² cubiertos
@@ -125,9 +126,9 @@ function PlanCard({
             <span className="sr-only"> baños</span>
           </span>
         </div>
-        <p className="text-xs leading-relaxed text-foreground/75">{plan.description}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{plan.description}</p>
         {plan.notes && plan.notes.length > 0 && (
-          <details className="text-xs leading-relaxed text-foreground/75">
+          <details className="text-xs leading-relaxed text-muted-foreground">
             <summary className="min-h-8 cursor-pointer font-semibold text-foreground">
               Criterio de proyecto
             </summary>
@@ -173,22 +174,22 @@ export function LayoutGallery() {
   const count = (n: number) => all.filter((p) => planFloors(p) === n).length;
   return (
     <>
-      <Button
-        variant="outline"
-        className="min-h-11 gap-2 text-xs"
+      <button
+        type="button"
+        title="Distribuciones ya armadas"
         onClick={() => {
           setFloors(0);
           setShape("todas");
           setOpen(true);
         }}
       >
-        <LayoutTemplate size={16} />
+        <LayoutTemplate size={19} aria-hidden="true" />
         Distribuciones
-      </Button>
+      </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90svh] max-w-5xl overflow-y-auto p-4 sm:p-6">
-          <DialogTitle className="pr-7 font-display text-2xl">Elegí tu distribución</DialogTitle>
-          <DialogDescription className="text-foreground/70">
+          <DialogTitle className="pr-7 text-2xl">Elegí tu distribución</DialogTitle>
+          <DialogDescription className="text-muted-foreground">
             {all.length} propuestas para {SYSTEMS[system].name}, de una a tres plantas,
             rectangulares y en L. Las marcadas como recomendadas son las que mejor resuelven cada
             caso.
@@ -217,7 +218,7 @@ export function LayoutGallery() {
             </div>
           </div>
           {options.length === 0 ? (
-            <p className="py-10 text-center text-sm text-foreground/70">
+            <p className="py-10 text-center text-sm text-muted-foreground">
               No hay propuestas con esa combinación. Probá con otra forma o cantidad de plantas.
             </p>
           ) : (
@@ -232,7 +233,7 @@ export function LayoutGallery() {
               ))}
             </div>
           )}
-          <p className="text-xs leading-relaxed text-foreground/60">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             Anteproyectos orientativos: la orientación solar, ventilación, terreno, accesibilidad,
             estructura y normativa local requieren revisión profesional antes de construir.
           </p>

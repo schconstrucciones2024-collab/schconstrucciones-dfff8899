@@ -1,4 +1,4 @@
-import { Instagram, MessageCircle } from "lucide-react";
+import { Instagram } from "lucide-react";
 import type { ComponentType } from "react";
 import { CONTACT } from "@/data/projects";
 
@@ -20,6 +20,10 @@ export function GoogleIcon({ size = 24, className }: IconProps) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true"><path d="M21.4 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.3c-.2 1.2-.9 2.3-2 3v2.5h3.2c1.9-1.8 2.9-4.4 2.9-7.4z" /><path d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.2H3.1v2.6C4.7 19.7 8.1 22 12 22z" /><path d="M6.4 13.9c-.2-.6-.3-1.2-.3-1.9s.1-1.3.3-1.9V7.5H3.1C2.4 8.9 2 10.4 2 12s.4 3.1 1.1 4.5l3.3-2.6z" /><path d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.8-2.8C17 3 14.7 2 12 2 8.1 2 4.7 4.3 3.1 7.5l3.3 2.6C7.2 7.7 9.4 5.9 12 5.9z" /></svg>;
 }
 
+export function WhatsAppIcon({ size = 24, className }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true"><path d="M12 2.5a9.4 9.4 0 0 0-8.1 14.2L2.6 21.5l4.9-1.3A9.4 9.4 0 1 0 12 2.5zm0 17.1c-1.4 0-2.8-.4-4-1.1l-.3-.2-2.9.8.8-2.8-.2-.3A7.7 7.7 0 1 1 12 19.6zm4.3-5.7c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1-.2.2-.6.8-.8 1-.1.2-.3.2-.5.1-.7-.3-1.4-.7-2-1.3-.6-.5-1-1.1-1.4-1.8-.1-.2 0-.4.1-.5l.4-.4.2-.4v-.4l-.7-1.8c-.2-.5-.4-.4-.5-.4h-.5c-.2 0-.4.1-.6.3-.6.6-.9 1.3-.9 2.1.1.9.4 1.8 1 2.6a10.6 10.6 0 0 0 4.1 3.6c1.5.6 2 .6 2.8.5.5-.1 1.4-.6 1.6-1.1.2-.5.2-1 .1-1.1l-.3-.3z" /></svg>;
+}
+
 export type Social = { Icon: ComponentType<IconProps>; label: string; handle: string; href: string };
 
 /** Redes y canales oficiales de SCH, en el orden del sitio original. */
@@ -29,5 +33,5 @@ export const SOCIALS: Social[] = [
   { Icon: TikTokIcon, label: "TikTok", handle: "@sch_construcciones_", href: CONTACT.tiktok },
   { Icon: PinterestIcon, label: "Pinterest", handle: "SCH Construcciones", href: CONTACT.pinterest },
   { Icon: GoogleIcon, label: "Google", handle: "SCH Construcciones", href: CONTACT.google },
-  { Icon: MessageCircle, label: "WhatsApp", handle: CONTACT.whatsappLabel, href: CONTACT.whatsapp },
+  { Icon: WhatsAppIcon, label: "WhatsApp", handle: CONTACT.whatsappLabel, href: CONTACT.whatsapp },
 ];

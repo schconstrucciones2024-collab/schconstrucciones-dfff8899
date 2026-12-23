@@ -1,294 +1,254 @@
-import { useEffect, useState } from "react";
-import { Check, Copy, MessageCircle, Minus, Plus, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useId, useState, type ReactNode } from "react";
+import { Check, X } from "lucide-react";
 import { Reveal } from "@/lib/motion";
-import { LogisticsCalculator } from "./LogisticsCalculator";
-import { ExtrasSection } from "./ExtrasSection";
-import { ExtrasTotals } from "./ExtrasTotals";
-import { EXTRAS_TEXTOS } from "@/config/extras";
+import { capital } from "@/lib/texto";
+import { Titular } from "@/components/sitio/Titular";
+import { BotonEnlace, BotonPagina } from "@/components/sitio/Boton";
+import { EXTRAS_TEXTOS, type ExtraId } from "@/config/extras";
 import { DEFAULT_DECK, normalizeDeck, type DeckConfig } from "@/config/deck";
 import { DEFAULT_PAINT, PAINT_TEXTOS, estimatePaintSurfaces, normalizePaint, type PaintConfig } from "@/config/paint";
 import { DEFAULT_PARRILLERO, normalizeParrillero, type ParrilleroConfig } from "@/config/parrillero";
-import { CATEGORY_COLOR, SYSTEM_COLOR, tone } from "./palette";
+import { TRADICIONAL_TEXTOS } from "@/config/tradicional";
 import {
-  AREA_CONSULT_URL, AREA_MAX, AREA_MIN, SYSTEMS, createAreas, updateAreas, buildWhatsAppUrl,
-  DEFAULT_LOGISTICS, buildSummary, clampArea, estimateFor, formatUSD, hasVolumeDiscount, nextBonusHint, rateFor, volumeBonus,
-  type CategoryId, type LogisticsSelection, type SystemId,
+  AREA_CONSULT_URL, AREA_MAX, AREA_MIN, DEFAULT_LOGISTICS, SYSTEMS, buildSummary, buildWhatsAppUrl, clampArea, createAreas, estimateFor,
+  formatUSD, nextBonusHint, rateFor, updateAreas, volumeBonus, type CategoryId, type LogisticsSelection, type SystemId,
 } from "@/lib/cotizador";
-import { TRADICIONAL_TEXTOS, type TradicionalId } from "@/config/tradicional";
-import { BonusNote, ExclusionNote, IncluyeAccordion } from "./PrecioTradicional";
+import type { Busqueda } from "./busqueda";
+import { Comparacion } from "./Comparacion";
+import { CopiarResumen } from "./CopiarResumen";
+import { Cuenta, CuentaBarra } from "./Cuenta";
+import { ExtrasSection } from "./ExtrasSection";
+import { BonusNote } from "./PrecioTradicional";
+import { Regla } from "./Regla";
+import { ZonaObra } from "./ZonaObra";
+import "./cotizador.css";
 
-type Areas = Record<CategoryId, number>;
+const MARCAS = [10, 100, 200, 300, 400, 500];
+const SISTEMAS = Object.keys(SYSTEMS) as SystemId[];
+/** La opción con la que arranca cada sistema: la del medio de la lista en woodframe y la de mayor terminación en tradicional. */
+const ARRANQUE: Record<SystemId, CategoryId> = { woodframe: "moderna", tradicional: "clasica" };
+/** Metros de arranque: los mismos que muestra la home. */
+const M2_INICIAL = 60;
 
-/** Nombre de la categoría con su color (el texto es el mismo que antes). */
-function Named({ id, children }: { id: CategoryId; children: string }) {
-  return <span style={tone(CATEGORY_COLOR[id])} className="font-semibold text-(--tone)">{children}</span>;
-}
+/** En woodframe las tres opciones son iguales por fuera: se muestra lo que cambia, el interior. */
+const imagenDe = (s: SystemId, c: CategoryId) => (s === "woodframe" ? `interior-${c}` : `${c}-720`);
 
-export function Cotizador() {
-  // Keep #cotizar (and legacy #cotiza) anchored while content above (3D designer) loads and shifts layout.
-  useEffect(() => {
-    let timers: number[] = [];
-    const follow = () => {
-      timers.forEach(clearTimeout);
-      timers = [];
-      const h = window.location.hash;
-      if (h !== "#cotizar" && h !== "#cotiza") return;
-      const go = () => document.getElementById("cotizar")?.scrollIntoView({ block: "start" });
-      go();
-      timers = [150, 500, 1200, 2500].map((ms) => window.setTimeout(go, ms));
-    };
-    follow();
-    window.addEventListener("hashchange", follow);
-    const stop = () => { timers.forEach(clearTimeout); timers = []; };
-    window.addEventListener("wheel", stop, { passive: true });
-    window.addEventListener("touchstart", stop, { passive: true });
-    return () => {
-      stop();
-      window.removeEventListener("hashchange", follow);
-      window.removeEventListener("wheel", stop);
-      window.removeEventListener("touchstart", stop);
-    };
-  }, []);
-  const [areas, setAreas] = useState<Areas>(createAreas);
-  const [system, setSystem] = useState<SystemId>("woodframe");
-  const [syncBySystem, setSyncBySystem] = useState({ woodframe: false, tradicional: false });
-  const sync = syncBySystem[system];
-  const config = SYSTEMS[system];
-  const categories = config.categories;
-  const categoryNames = categories.map((c) => c.name).join(" · ");
-  const [logistics, setLogistics] = useState<LogisticsSelection>(DEFAULT_LOGISTICS);
-  const [copyState, setCopyState] = useState<"idle" | "ok" | "fail">("idle");
-  const [fallback, setFallback] = useState("");
-  // Extra opcional «Deck y techado»: arranca apagado y no cambia ningún precio de la vivienda.
+/** `inicio`: lo que se eligió en la home antes de entrar. */
+export function Cotizador({ inicio = {} }: { inicio?: Busqueda }) {
+  const id = useId();
+  const [sistema, setSistema] = useState<SystemId>(inicio.sistema ?? "woodframe");
+  const [elegidas, setElegidas] = useState<Record<SystemId, CategoryId>>(() => ({
+    ...ARRANQUE,
+    ...(inicio.sistema && inicio.terminacion ? { [inicio.sistema]: inicio.terminacion } : {}),
+  }));
+  const [areas, setAreas] = useState(() => {
+    const m2 = inicio.m2 ?? M2_INICIAL;
+    return Object.fromEntries(Object.keys(createAreas()).map((c) => [c, m2])) as Record<CategoryId, number>;
+  });
+  // De entrada los metros valen para todas las opciones, así se comparan entre sí. Se pueden separar.
+  const [porOpcion, setPorOpcion] = useState(false);
+  const [logistica, setLogistica] = useState<LogisticsSelection>(DEFAULT_LOGISTICS);
+  // Los extras arrancan apagados y no cambian ningún precio de la vivienda.
   const [deck, setDeck] = useState<DeckConfig>(DEFAULT_DECK);
-  const changeDeck = (patch: Partial<DeckConfig>) => { setDeck((prev) => normalizeDeck({ ...prev, ...patch })); setCopyState("idle"); setFallback(""); };
-  // Extra opcional «Pintura»: también arranca apagado. Los m² de pared se estiman según los m² de cada opción.
-  const [paint, setPaint] = useState<PaintConfig>(DEFAULT_PAINT);
-  const changePaint = (patch: Partial<PaintConfig>) => { setPaint((prev) => normalizePaint({ ...prev, ...patch })); setCopyState("idle"); setFallback(""); };
-  // Extra opcional «Parrilleros SCH»: apagado de entrada. Acá (la página) el estado es local; en el diseñador 3D vive en el diseño.
+  const [pintura, setPintura] = useState<PaintConfig>(DEFAULT_PAINT);
   const [parrillero, setParrillero] = useState<ParrilleroConfig>(DEFAULT_PARRILLERO);
-  const changeParrillero = (patch: Partial<ParrilleroConfig>) => { setParrillero((prev) => normalizeParrillero({ ...prev, ...patch })); setCopyState("idle"); setFallback(""); };
+  const [extra, setExtra] = useState<ExtraId>("deck");
 
-  const setArea = (id: CategoryId, v: number) => {
-    setAreas((prev) => updateAreas(prev, system, id, v, sync));
-    setCopyState("idle"); setFallback("");
+  const config = SYSTEMS[sistema];
+  const categorias = config.categories;
+  const categoria = categorias.find((c) => c.id === elegidas[sistema]) ?? categorias[0];
+  const m2 = areas[categoria.id];
+  const bono = volumeBonus(categoria, m2);
+
+  const cambiaMetros = (de: CategoryId, valor: number) => setAreas((prev) => updateAreas(prev, sistema, de, valor, !porOpcion));
+  const separa = (si: boolean) => {
+    setPorOpcion(si);
+    // Al volver a juntarlos, mandan los metros de la opción elegida.
+    if (!si) setAreas((prev) => updateAreas(prev, sistema, categoria.id, prev[categoria.id], true));
   };
-  const toggleSync = (on: boolean) => {
-    setSyncBySystem((prev) => ({ ...prev, [system]: on }));
-    const first = categories[0];
-    if (on && first) setAreas((prev) => updateAreas(prev, system, first.id, prev[first.id], true));
-    setCopyState("idle"); setFallback("");
-  };
-  const copy = async (categoryId?: CategoryId) => {
-    const text = buildSummary(areas, logistics, system, categoryId, deck, paint, parrillero);
-    try {
-      if (!navigator.clipboard) throw new Error("no clipboard");
-      await navigator.clipboard.writeText(text);
-      setCopyState("ok"); setFallback("");
-    } catch {
-      setCopyState("fail"); setFallback(text);
-    }
-  };
-  const equal = categories.every((c) => areas[c.id] === areas[categories[0]?.id ?? "rustica"]);
-  // Con la misma regla que el diseñador 3D: tarifa de la categoría, con la bonificación por superficie si corresponde (tradicional).
-  const valueFor = (id: CategoryId) => {
-    const category = categories.find((c) => c.id === id);
-    return category ? estimateFor(category, areas[id]) : 0;
-  };
-  const r = valueFor("rustica"), m = valueFor("moderna"), w = valueFor("allwood");
-  const maxValue = Math.max(1, ...categories.map((c) => valueFor(c.id)));
+  const elige = (c: CategoryId) => setElegidas((prev) => ({ ...prev, [sistema]: c }));
+
+  const cotizacion = { areas, logistics: logistica, system: sistema, deck, paint: pintura, parrillero };
+  const whatsapp = (de?: CategoryId) => buildWhatsAppUrl(areas, logistica, sistema, de, deck, pintura, parrillero);
+  const resumen = (de?: CategoryId) => () => buildSummary(areas, logistica, sistema, de, deck, pintura, parrillero);
 
   return (
-    <section id="cotizar" className="scroll-mt-20 bg-background" aria-labelledby="cotiza-title">
-      <span id="cotiza" aria-hidden="true" className="block scroll-mt-20" />
-      <div className="mx-auto max-w-7xl px-5 py-24 lg:px-8 lg:py-36">
-        <p className="flex items-center gap-4 text-[11px] font-semibold uppercase tracking-[0.3em] text-primary sm:text-xs"><span aria-hidden="true" className="h-px w-10 shrink-0 bg-primary" />Cotizá tu casa · Cotizador interactivo · Valores en USD</p>
-        <h2 id="cotiza-title" className="mt-5 max-w-4xl font-display text-4xl font-semibold leading-[1.05] tracking-[-0.01em] text-foreground sm:text-5xl lg:text-6xl">TU PROYECTO. TU SUPERFICIE. TU INVERSIÓN.</h2>
-        <p className="mt-6 max-w-3xl text-lg text-foreground/75">Calculá el costo estimado de tu futura vivienda y compará nuestras {config.count} alternativas de construcción.</p>
-        <p className="mt-3 max-w-3xl text-sm leading-7 text-foreground/55">Elegí los metros cuadrados que necesitás, explorá nuestras categorías y descubrí el valor estimado de tu proyecto con SCH CONSTRUCCIONES.</p>
+    <section id="cotizar" data-tema="claro" className="cotizador" aria-labelledby="cotiza-title">
+      <div className="cotizador-pasos">
+        <Titular as="h1" id="cotiza-title" texto="Cotizá tu casa" lineas={["Cotizá tu casa"]} alto={9.4} celular={{ lineas: ["Cotizá", "tu casa"], alto: 17 }} />
+        <p className="bajada mt-[clamp(1.5rem,2.4vw,2.25rem)] max-w-[56ch]">Elegí el sistema, los metros y la terminación. La cuenta se arma capa por capa y ves qué suma cada cosa.</p>
 
-        <Tabs value={system} onValueChange={(value) => { if (value === "woodframe" || value === "tradicional") { setSystem(value); setCopyState("idle"); setFallback(""); } }} className="mt-10">
-          <TabsList aria-label="Sistema de construcción" className="grid h-auto w-full grid-cols-2 rounded-sm border border-border bg-card p-1 sm:w-fit">
-            {(["woodframe", "tradicional"] as const).map((id) => (
-              <TabsTrigger key={id} value={id} style={tone(SYSTEM_COLOR[id])} className="group min-h-12 min-w-0 gap-2 whitespace-normal rounded-sm px-3 text-sm text-foreground/75 transition-[background-color,color] duration-300 hover:text-foreground data-[state=active]:bg-(--tone) data-[state=active]:text-background sm:px-6">
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--tone) transition-colors duration-300 group-data-[state=active]:bg-background" />
-                {SYSTEMS[id].name}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <TabsContent value={system} className="mt-0">
-        <label className={`mt-8 flex cursor-pointer items-center gap-3 border p-4 text-sm text-foreground transition-[background-color,border-color] duration-300 sm:inline-flex ${sync ? "border-primary bg-primary/10" : "border-primary/30 bg-card hover:border-primary/60"}`}>
-          <input type="checkbox" checked={sync} onChange={(e) => toggleSync(e.target.checked)} className="h-5 w-5 accent-primary" />
-          COMPARAR LAS {config.count.toUpperCase()} OPCIONES CON LOS MISMOS m²
-        </label>
-
-        <div key={system} className={`fade-up mt-8 grid gap-5 ${system === "woodframe" ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
-          {categories.map((c, i) => (
-            <Reveal key={c.id} delay={i * 90} className="flex">
-            <CategoryCard id={c.id} name={c.name} description={c.description} price={c.price} interior={c.interior} area={areas[c.id]} onChange={(v) => setArea(c.id, v)} materialsLabel={config.materialsLabel} onCopy={() => copy(c.id)} whatsappUrl={buildWhatsAppUrl(areas, logistics, system, c.id, deck, paint, parrillero)} />
-            </Reveal>
-          ))}
-        </div>
-
-        {system === "woodframe" && <p className="mt-5 border border-border bg-card px-5 py-4 text-sm leading-6 text-foreground/75">
-          <span className="font-semibold text-foreground">Revestimiento exterior:</span> las tres categorías llevan siding, modificable según el proyecto del cliente.
-        </p>}
-
-
-        <div className="mt-16">
-          <h3 className="text-2xl font-semibold text-foreground">COMPARÁ TU INVERSIÓN</h3>
-          <div className="mt-6">
-            <table className="w-full text-left text-sm">
-              <thead className="hidden text-xs uppercase tracking-[0.15em] text-foreground/50 sm:table-header-group"><tr><th className="py-3 pr-4">Categoría</th><th className="py-3 pr-4">Precio por m²</th><th className="py-3 pr-4">Superficie</th><th className="py-3 text-right">Inversión estimada</th></tr></thead>
-              <tbody>{categories.map((c) => (
-                <tr key={c.id} style={tone(CATEGORY_COLOR[c.id])} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-t border-border py-4 text-foreground sm:table-row sm:py-0"><td className="col-span-2 pb-2 font-semibold sm:py-4 sm:pr-4"><span aria-hidden="true" className="mr-3 inline-block size-2.5 rounded-full bg-(--tone) align-baseline" />{c.name}</td><td className="py-1 sm:py-4 sm:pr-4">{formatUSD(rateFor(c.id, c.price, areas[c.id]))}/m²{volumeBonus(c, areas[c.id]) && <span className="ml-2 text-xs font-semibold text-(--tone)">-{volumeBonus(c, areas[c.id])?.discount}%</span>}</td><td className="py-1 text-right sm:py-4 sm:pr-4 sm:text-left">{areas[c.id]} m²</td><td className="col-span-2 pt-2 font-semibold text-(--tone) sm:py-4 sm:text-right"><span className="mr-2 font-normal text-foreground/75 sm:hidden">Inversión estimada</span><span key={valueFor(c.id)} className="tone-tick inline-block">{formatUSD(valueFor(c.id))}</span><span aria-hidden="true" className="mt-2 block h-1 overflow-hidden bg-foreground/10 sm:ml-auto sm:w-56"><span className="block h-full origin-left bg-(--tone) transition-transform duration-700 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${valueFor(c.id) / maxValue})` }} /></span></td></tr>
-              ))}</tbody>
-            </table>
+        <Paso titulo="¿Cómo la construimos?" className="!mt-[clamp(2.25rem,3.6vw,3.5rem)]">
+          <div role="group" aria-label="Sistema de construcción" className="cotizador-sistemas">
+            {SISTEMAS.map((s) => {
+              const desde = SYSTEMS[s].categories.reduce((a, b) => (b.price < a.price ? b : a));
+              return (
+                <button key={s} type="button" aria-pressed={sistema === s} onClick={() => setSistema(s)}>
+                  <b className="titulo-4">{SYSTEMS[s].name}</b>
+                  <span className="cifras">Desde <span className="whitespace-nowrap">{formatUSD(rateFor(desde.id, desde.price, areas[desde.id]))}/m²</span></span>
+                </button>
+              );
+            })}
           </div>
-          <div className="mt-6 text-sm leading-7 text-foreground/70" aria-live="polite">
-            {equal ? (
-              <ul className="space-y-1">
-                {system === "woodframe" ? <>
-                <li><Named id="moderna">MODERNA</Named> cuesta {formatUSD(m - r)} más que <Named id="rustica">RÚSTICA</Named>.</li>
-                <li><Named id="allwood">ALLWOOD</Named> cuesta {formatUSD(w - m)} más que <Named id="moderna">MODERNA</Named>.</li>
-                <li><Named id="allwood">ALLWOOD</Named> cuesta {formatUSD(w - r)} más que <Named id="rustica">RÚSTICA</Named>.</li>
-                </> : <li><Named id="clasica">CLÁSICA</Named> cuesta {formatUSD(valueFor("clasica") - valueFor("esencial"))} más que <Named id="esencial">ESENCIAL</Named>.</li>}
-              </ul>
-            ) : (
-              <p>Las superficies seleccionadas son distintas, por lo que las diferencias de inversión no se deben solo a la categoría. Activá “Comparar las {config.count} opciones con los mismos m²” para ver la diferencia entre tarifas.</p>
-            )}
-          </div>
-        </div>
+        </Paso>
 
-        <LogisticsCalculator categories={categories} areas={areas} selection={logistics} onChange={(next) => { setLogistics(next); setCopyState("idle"); setFallback(""); }} />
-
-        <ExtrasSection
-          variant="page"
-          idPrefix="cotiza-extras"
-          logistics={logistics}
-          deck={deck}
-          onDeckChange={changeDeck}
-          paint={paint}
-          onPaintChange={changePaint}
-          parrillero={parrillero}
-          onParrilleroChange={changeParrillero}
-          paintOptions={categories.map((c) => ({ finish: c.id, name: c.name, tone: tone(CATEGORY_COLOR[c.id]), surfaces: estimatePaintSurfaces(areas[c.id], system) }))}
-          paintNota={PAINT_TEXTOS.superficieEstimada}
+        <Paso
+          titulo={porOpcion ? `¿Cuántos metros en ${capital(categoria.name)}?` : "¿Cuántos metros?"}
+          al={<Metros id={`${id}-exactos`} etiqueta="Metros exactos" m2={m2} onChange={(v) => cambiaMetros(categoria.id, v)} />}
         >
-          <ExtrasTotals categories={categories} areas={areas} system={system} logistics={logistics} deck={deck} paint={paint} parrillero={parrillero} />
-        </ExtrasSection>
-
-        <div className="mt-16 grid gap-5 md:grid-cols-2">
-          <div className="border border-primary/30 bg-card p-6 sm:p-8">
-            <h3 className="text-xl font-semibold text-foreground">¿QUÉ INCLUYE TU PROYECTO CON SCH?</h3>
-            <p className="mt-3 text-sm text-foreground/60">Las {config.count} categorías comparten las siguientes prestaciones incluidas en el precio base.</p>
-            <ul className="mt-6 space-y-3">{config.included.map((t) => <li key={t} className="flex gap-3 text-sm text-foreground/85"><Check size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />{t} <span className="sr-only">Incluido en {categoryNames}.</span></li>)}</ul>
-            <p className="mt-5 text-xs text-foreground/50">Incluido en {categoryNames}</p>
+          <Regla id={`${id}-m2`} m2={m2} max={AREA_MAX} marcas={MARCAS} valor={`${m2} metros cuadrados`} onChange={(v) => cambiaMetros(categoria.id, v)} />
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-8 gap-y-1">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3">
+              <input type="checkbox" checked={porOpcion} onChange={(e) => separa(e.target.checked)} className="size-5 accent-primary" />
+              Usar distintos metros en cada opción
+            </label>
+            <p className="rotulo text-muted-foreground">¿Más de {AREA_MAX} m²? <a href={AREA_CONSULT_URL} target="_blank" rel="noopener noreferrer" className="enlace text-foreground">Consultalo con SCH</a></p>
           </div>
-          <div className="border border-border bg-card p-6 sm:p-8">
-            <h3 className="text-xl font-semibold text-foreground">ELEMENTOS NO INCLUIDOS EN EL PRECIO BASE</h3>
-            <p className="mt-3 text-sm text-foreground/60">Para que puedas planificar tu inversión con transparencia, estos elementos no están incluidos en ninguna de nuestras {config.count} categorías y deben evaluarse por separado.</p>
-            <ul className="mt-6 grid grid-cols-2 gap-3">{config.excluded.map((t) => <li key={t} className="flex gap-3 text-sm text-foreground/85"><X size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />{t}</li>)}</ul>
-            <p className="mt-5 text-xs leading-5 text-foreground/60">{EXTRAS_TEXTOS.nota}</p>
-          </div>
-        </div>
+        </Paso>
 
-        <div className="mt-10">
-          <Button variant="ghost" type="button" onClick={() => copy()} className="inline-flex h-auto min-h-11 w-full whitespace-normal rounded-none items-center justify-center gap-2 border border-primary px-6 py-3.5 text-sm font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto">
-            <Copy size={16} aria-hidden="true" /> COPIAR RESUMEN DE MI COTIZACIÓN
-          </Button>
-          <p role="status" className="mt-3 min-h-5 text-sm text-foreground/75">{copyState === "ok" ? "Resumen copiado al portapapeles." : copyState === "fail" ? "No se pudo copiar automáticamente. Seleccioná el texto de abajo para copiarlo o reintentá." : ""}</p>
-          {copyState === "fail" && (
-            <div className="mt-2">
-              <label htmlFor="resumen-cotizacion" className="text-xs uppercase tracking-[0.15em] text-foreground/50">Resumen de cotización</label>
-              <textarea id="resumen-cotizacion" readOnly value={fallback} rows={12} onFocus={(e) => e.currentTarget.select()} className="mt-2 w-full border border-border bg-card p-4 text-sm text-foreground" />
-              <Button variant="ghost" type="button" onClick={() => copy()} className="mt-2 min-h-11 text-sm text-primary underline">Reintentar copia</Button>
+        <Paso titulo="Elegí la terminación">
+          <fieldset className="opciones" data-cuantas={categorias.length}>
+            <legend className="sr-only">Terminación</legend>
+            {categorias.map((c) => (
+              <div key={c.id} className="opcion">
+                <label>
+                  <input type="radio" name={`${id}-terminacion`} checked={categoria.id === c.id} onChange={() => elige(c.id)} className="sr-only" />
+                  <img src={`/images/disenador/${imagenDe(sistema, c.id)}.webp`} width={720} height={600} alt="" loading="lazy" decoding="async" />
+                  <span className="opcion-datos">
+                    <b className="titulo-4">{capital(c.name)}</b>
+                    <span className="cifras">{formatUSD(rateFor(c.id, c.price, areas[c.id]))}/m²</span>
+                    <strong className="cifras titulo-4">{formatUSD(estimateFor(c, areas[c.id]))}</strong>
+                  </span>
+                  <span className="opcion-texto">{c.interior}</span>
+                </label>
+                {porOpcion && <Metros id={`${id}-${c.id}`} etiqueta={`Metros de ${capital(c.name)}`} m2={areas[c.id]} onChange={(v) => cambiaMetros(c.id, v)} />}
+              </div>
+            ))}
+          </fieldset>
+          <div className="mt-6 max-w-[70ch]" aria-live="polite">
+            <p>{categoria.description}</p>
+            <BonusNote bonus={bono} hint={nextBonusHint(categoria, m2)} />
+          </div>
+          <p className="rotulo mt-4 max-w-[70ch] text-muted-foreground">
+            {sistema === "woodframe" && "Las tres llevan siding por fuera, modificable según tu proyecto. "}
+            Las imágenes son vistas ilustrativas del diseñador 3D, no obras de SCH.
+          </p>
+        </Paso>
+
+        <Paso titulo="¿Dónde se construye?">
+          <ZonaObra selection={logistica} onChange={setLogistica} />
+        </Paso>
+
+        <Paso id="extras" titulo={EXTRAS_TEXTOS.titulo}>
+          <ExtrasSection
+            variant="page"
+            idPrefix="cotiza-extras"
+            active={extra}
+            onActive={setExtra}
+            logistics={logistica}
+            deck={deck}
+            onDeckChange={(patch) => setDeck((prev) => normalizeDeck({ ...prev, ...patch }))}
+            paint={pintura}
+            onPaintChange={(patch) => setPintura((prev) => normalizePaint({ ...prev, ...patch }))}
+            parrillero={parrillero}
+            onParrilleroChange={(patch) => setParrillero((prev) => normalizeParrillero({ ...prev, ...patch }))}
+            paintOptions={[{ finish: categoria.id, name: capital(categoria.name), surfaces: estimatePaintSurfaces(m2, sistema) }]}
+            paintNota={PAINT_TEXTOS.superficieEstimada}
+          />
+        </Paso>
+
+        <Paso titulo={`Compará las ${config.count} opciones`}>
+          <Comparacion {...cotizacion} categories={categorias} elegida={categoria.id} onElegir={elige} />
+          <div className="mt-8 flex flex-wrap items-start gap-x-6 gap-y-3">
+            <BotonEnlace aspecto="linea" href={whatsapp()}>Consultar por las {config.count}</BotonEnlace>
+            <CopiarResumen texto={resumen()} etiqueta={`Copiar las ${config.count}`} />
+          </div>
+        </Paso>
+
+        <Paso titulo="Qué incluye el precio y qué no">
+          <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[7fr_5fr]">
+            <div>
+              <h3 className="titulo-4">Incluido en todas las opciones</h3>
+              <ul className="mt-4 divide-y divide-border border-y border-border">
+                {config.included.map((t) => <li key={t} className="flex gap-3.5 py-3"><Check size={20} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />{t}</li>)}
+              </ul>
             </div>
-          )}
+            <div>
+              <h3 className="titulo-4">Se evalúa por separado</h3>
+              <ul className="mt-4 divide-y divide-border border-y border-border">
+                {config.excluded.map((t) => <li key={t} className="flex gap-3.5 py-3"><X size={20} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />{t}</li>)}
+              </ul>
+              <p className="mt-4 text-muted-foreground">{EXTRAS_TEXTOS.nota}</p>
+              {sistema === "tradicional" && <p className="mt-3 text-muted-foreground">{TRADICIONAL_TEXTOS.exclusiones}</p>}
+            </div>
+          </div>
+        </Paso>
+
+        <div className="cotizador-cierre">
+          <div>
+            <h2 className="titulo-3">¿Querés verla antes de decidir?</h2>
+            <p className="mt-2 max-w-[48ch] text-muted-foreground">En el diseñador armás la casa en 3D, con sus paredes, aberturas y techo, y el precio te acompaña.</p>
+          </div>
+          <BotonPagina to="/disenar">Diseñar en 3D</BotonPagina>
         </div>
 
-        <div className="mt-16 border border-primary/40 bg-card p-8 text-center sm:p-12">
-          <h3 className="text-3xl font-semibold text-foreground">¿LISTO PARA HACER REALIDAD TU PROYECTO?</h3>
-          <p className="mx-auto mt-4 max-w-2xl text-foreground/70">Ya conocés el valor estimado de tu futura vivienda.</p>
-          <p className="mx-auto mt-2 max-w-2xl text-foreground/70">El próximo paso es conversar con SCH CONSTRUCCIONES para evaluar los detalles de tu proyecto y solicitar un presupuesto personalizado.</p>
-          <a href={buildWhatsAppUrl(areas, logistics, system, undefined, deck, paint, parrillero)} target="_blank" rel="noopener noreferrer" className="mt-8 inline-flex w-full items-center justify-center gap-2 bg-whatsapp px-7 py-4 text-sm font-semibold text-background sm:w-auto">
-            <MessageCircle size={18} aria-hidden="true" /> SOLICITAR PRESUPUESTO POR WHATSAPP
-          </a>
-        </div>
-
-          </TabsContent>
-        </Tabs>
-        <div className="mt-12 border-t border-border pt-8 text-sm text-foreground/60">
-          <p className="font-semibold text-foreground">SCH CONSTRUCCIONES</p>
-          <p className="mt-1 text-primary">Construimos confianza. Edificamos futuro.</p>
-          <p className="mt-1">Punta del Diablo · Rocha · Uruguay</p>
-          <p className="mt-4 max-w-4xl text-xs leading-6">“Los importes mostrados son estimaciones calculadas según la superficie seleccionada y la tarifa por metro cuadrado de cada categoría. El presupuesto definitivo deberá ser confirmado por SCH CONSTRUCCIONES según las características, los requerimientos y el alcance específico de cada proyecto.” Los elementos no incluidos deben evaluarse y presupuestarse por separado.</p>
-        </div>
+        <CuentaBarra {...cotizacion} category={categoria} />
       </div>
+
+      <Cuenta {...cotizacion} category={categoria} whatsapp={whatsapp(categoria.id)} resumen={resumen(categoria.id)} onExtra={setExtra} />
     </section>
   );
 }
 
-function CategoryCard({ id, name, description, price, interior, area, onChange, onCopy, materialsLabel, whatsappUrl }: { id: CategoryId; name: string; description: string; price: number; interior: string; area: number; onChange: (v: number) => void; onCopy: () => void; materialsLabel: string; whatsappUrl: string }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const invalid = draft !== null && (draft.trim() === "" || !Number.isFinite(Number(draft)) || Number(draft) < AREA_MIN || Number(draft) > AREA_MAX);
-  const commit = () => { if (draft !== null) { onChange(clampArea(draft === "" ? area : draft)); setDraft(null); } };
-  const inputId = `area-${id}`;
-  // Total y precio por m² salen de la misma función que usa el diseñador 3D (`estimateFor` / `rateFor`).
-  const category = { id, price },
-    total = estimateFor(category, area),
-    rate = rateFor(id, price, area),
-    bonus = volumeBonus(category, area),
-    tradicional = hasVolumeDiscount(id);
+/** Un tramo del cotizador: título, algo opcional a la derecha y el control. */
+function Paso({ id, titulo, al, className = "", children }: { id?: string; titulo: string; al?: ReactNode; className?: string; children: ReactNode }) {
+  const propio = useId();
   return (
-    <article style={tone(CATEGORY_COLOR[id])} className="tone-card flex w-full flex-col bg-card p-6 sm:p-7">
-      <h3 className="flex items-center gap-3 text-2xl font-semibold tracking-wide text-foreground"><span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-(--tone) shadow-[0_0_0_5px_color-mix(in_oklab,var(--tone)_22%,transparent)]" />{name}</h3>
-      <p className="mt-3 min-h-[72px] text-sm leading-6 text-foreground/60">{description}</p>
-
-      <p className="mt-6 text-xs uppercase tracking-[0.15em] text-foreground/50">{materialsLabel}</p>
-      <p className="mt-2 min-h-[144px] text-sm leading-6 text-foreground/85">{interior}</p>
-
-
-      <p className="mt-6 text-xs uppercase tracking-[0.15em] text-foreground/50">{bonus ? TRADICIONAL_TEXTOS.precioEfectivo : "Precio por metro cuadrado"}</p>
-      <p className="mt-1 flex flex-wrap items-baseline gap-x-3 text-lg font-semibold text-foreground" aria-live="polite">
-        <span key={rate} className="tone-tick inline-block">{formatUSD(rate)}/m²</span>
-        {bonus && <s className="text-sm font-normal text-foreground/50">{formatUSD(bonus.baseRate)}/m²</s>}
-      </p>
-
-
-      <label htmlFor={inputId} className="mt-6 text-xs uppercase tracking-[0.15em] text-foreground/50">Superficie de tu proyecto</label>
-      <div className="mt-2 grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2">
-        <Button variant="ghost" type="button" aria-label={`Reducir superficie de ${name}`} onClick={() => onChange(area - 1)} disabled={area <= AREA_MIN} className="grid h-11 w-11 rounded-none p-0 place-items-center border border-border text-foreground transition-[border-color,color,transform] duration-200 hover:border-(--tone) hover:text-(--tone) active:scale-95 disabled:cursor-not-allowed disabled:border-dashed disabled:text-foreground/30 disabled:opacity-60 disabled:hover:border-border disabled:hover:text-foreground/30 focus-visible:outline-2 focus-visible:outline-(--tone)"><Minus size={16} /></Button>
-        <div className="relative flex-1">
-          <input id={inputId} type="number" inputMode="numeric" min={AREA_MIN} max={AREA_MAX} step={1} value={draft ?? area}
-            onChange={(e) => { const v = e.target.value; setDraft(v); const n = Number(v); if (v !== "" && Number.isInteger(n) && n >= AREA_MIN && n <= AREA_MAX) onChange(n); }}
-            onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()}
-            aria-invalid={invalid} aria-describedby={`${inputId}-hint`}
-            className="h-11 w-full border border-border bg-background px-3 pr-10 text-center text-lg font-semibold text-foreground focus:border-(--tone) focus:outline-none" />
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-foreground/50">m²</span>
-        </div>
-        <Button variant="ghost" type="button" aria-label={`Aumentar superficie de ${name}`} onClick={() => onChange(area + 1)} disabled={area >= AREA_MAX} className="grid h-11 w-11 rounded-none p-0 place-items-center border border-border text-foreground transition-[border-color,color,transform] duration-200 hover:border-(--tone) hover:text-(--tone) active:scale-95 disabled:cursor-not-allowed disabled:border-dashed disabled:text-foreground/30 disabled:opacity-60 disabled:hover:border-border disabled:hover:text-foreground/30 focus-visible:outline-2 focus-visible:outline-(--tone)"><Plus size={16} /></Button>
+    <section id={id} aria-labelledby={propio} className={`cotizador-paso ${className}`}>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <Reveal as="h2" id={propio} className="titulo-3">{titulo}</Reveal>
+        {al}
       </div>
-      <p id={`${inputId}-hint`} className={`mt-2 text-xs ${invalid ? "text-destructive" : "text-foreground/40"}`}>{invalid ? `Ingresá un número entre ${AREA_MIN} y ${AREA_MAX} m².` : `Entre ${AREA_MIN} y ${AREA_MAX} m².`} ¿Necesitás más de {AREA_MAX} m²? <a href={AREA_CONSULT_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Consultalo con SCH</a>.</p>
-      <input type="range" min={AREA_MIN} max={AREA_MAX} step={1} value={area} onChange={(e) => { setDraft(null); onChange(Number(e.target.value)); }} aria-label={`Superficie de ${name} en m²`} className="mt-4 h-11 w-full cursor-pointer accent-(--tone)" />
+      {children}
+    </section>
+  );
+}
 
-      <div className="mt-6 border-t border-border pt-5">
-        <p className="text-xs uppercase tracking-[0.15em] text-foreground/50">Inversión estimada · {area} m²</p>
-        <p className="mt-1 text-3xl font-semibold text-(--tone) sm:text-4xl" aria-live="polite"><span key={total} className="tone-tick inline-block">{formatUSD(total)}</span></p>
-        {tradicional && <BonusNote bonus={bonus} hint={nextBonusHint(category, area)} />}
-      </div>
-      {tradicional && (
-        <div className="mt-4 space-y-3">
-          <ExclusionNote />
-          <IncluyeAccordion option={id as TradicionalId} />
-        </div>
-      )}
-      <div className="mt-6 grid gap-2">
-        <Button variant="ghost" type="button" onClick={onCopy} className="inline-flex h-auto min-h-11 rounded-none items-center justify-center gap-2 border border-border px-4 py-3 text-xs font-semibold text-foreground transition-colors hover:border-(--tone) hover:text-(--tone)"><Copy size={14} aria-hidden="true" /> Copiar cotización</Button>
-        <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 bg-whatsapp px-4 py-3 text-xs font-semibold text-background"><MessageCircle size={14} aria-hidden="true" /> CONSULTAR ESTA OPCIÓN</a>
-      </div>
-    </article>
+/** Los metros, escritos. Mientras se escribe se acepta cualquier número válido; al salir vuelve al rango permitido. */
+function Metros({ id, etiqueta, m2, onChange }: { id: string; etiqueta: string; m2: number; onChange: (m2: number) => void }) {
+  const [borrador, setBorrador] = useState<string | null>(null);
+  const n = Number(borrador);
+  const invalido = borrador !== null && (borrador.trim() === "" || !Number.isFinite(n) || n < AREA_MIN || n > AREA_MAX);
+  const cierra = () => {
+    if (borrador === null) return;
+    if (borrador !== "") onChange(clampArea(borrador));
+    setBorrador(null);
+  };
+  return (
+    <div className="metros">
+      <label htmlFor={id} className="rotulo text-muted-foreground">{etiqueta}</label>
+      <span className="metros-campo">
+        <input
+          id={id}
+          type="number"
+          inputMode="numeric"
+          min={AREA_MIN}
+          max={AREA_MAX}
+          step={1}
+          value={borrador ?? m2}
+          aria-invalid={invalido}
+          aria-describedby={invalido ? `${id}-error` : undefined}
+          onChange={(e) => {
+            const v = e.target.value;
+            setBorrador(v);
+            if (v !== "" && Number.isInteger(Number(v)) && Number(v) >= AREA_MIN && Number(v) <= AREA_MAX) onChange(Number(v));
+          }}
+          onBlur={cierra}
+          onKeyDown={(e) => { if (e.key === "Enter") cierra(); }}
+        />
+        <span aria-hidden="true">m²</span>
+      </span>
+      {invalido && <p id={`${id}-error`} role="alert" className="metros-error rotulo text-destructive">Entre {AREA_MIN} y {AREA_MAX} m²</p>}
+    </div>
   );
 }

@@ -311,7 +311,6 @@ export const TRADICIONAL: SystemDef = {
 export const SYSTEMS: Record<SystemId, SystemDef> = { woodframe: WOOD_FRAME, tradicional: TRADICIONAL };
 
 export const SECTION_COPY = {
-  eyebrow: "Sistemas constructivos SCH",
   title: "Dos sistemas constructivos. Una misma exigencia de calidad.",
   subtitle:
     "En SCH Construcciones trabajamos con sistemas constructivos Wood Frame y construcción tradicional. Analizamos cada proyecto para desarrollar soluciones adaptadas al terreno, las necesidades y las expectativas de cada cliente.",

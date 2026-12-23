@@ -14,30 +14,40 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Analytics } from "../components/home/Analytics";
 import { ImageGuard } from "../components/home/ImageGuard";
+import { SiteFooter } from "../components/home/SiteFooter";
+import { SiteHeader } from "../components/home/SiteHeader";
+import { AnuncioDePagina } from "../components/sitio/AnuncioDePagina";
+import { Aviso } from "../components/sitio/Aviso";
+import { Barras } from "../components/sitio/Barras";
+import { BotonAccion, BotonEnlace } from "../components/sitio/Boton";
 import { copyrightNotice } from "../config/legal";
+import { CONTACT } from "../data/projects";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="font-display text-7xl font-semibold text-primary">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Página no encontrada</h2>
-        <p className="mt-2 text-sm text-foreground/70">
-          La página que buscás no existe o cambió de lugar.
-        </p>
-        <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex min-h-11 items-center justify-center bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-foreground"
-          >
-            Volver al inicio
-          </Link>
-        </div>
-      </div>
-    </div>
+    <>
+      <title>Página no encontrada | SCH Construcciones</title>
+      <SiteHeader home={false} tema="noche" />
+      <Aviso
+        titulo="Acá no hay nada construido"
+        lineas={["Acá no hay", "nada construido"]}
+        alto={14}
+        imagen={{ src: "/images/servicios/woodframe.webp", srcSet: "/images/servicios/woodframe-800.webp 800w, /images/servicios/woodframe.webp 1600w", alt: "Ilustración de una cabaña a medio construir, con el entramado de madera a la vista" }}
+      >
+        <p className="bajada mt-8">La página que buscás no existe o cambió de lugar.</p>
+        <ul className="aviso-lista">
+          <li><Link to="/" className="group">Volver al inicio <Barras className="text-primary" /></Link></li>
+          <li><Link to="/" hash="proyectos" className="group">Ver las obras <Barras className="text-primary" /></Link></li>
+          <li><Link to="/cotizar" className="group">Calcular el precio de mi casa <Barras className="text-primary" /></Link></li>
+          <li><Link to="/disenar" className="group">Diseñar mi casa en 3D <Barras className="text-primary" /></Link></li>
+        </ul>
+      </Aviso>
+      <SiteFooter home={false} />
+    </>
   );
 }
 
+/** Si algo se rompe no se usan la cabecera ni el pie del sitio: el error puede venir de ahí. */
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
@@ -46,33 +56,23 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Esta página no se pudo cargar
-        </h1>
-        <p className="mt-2 text-sm text-foreground/70">
-          Algo salió mal de nuestro lado. Probá actualizar la página o volver al inicio.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <button
-            onClick={() => {
-              router.invalidate();
-              reset();
-            }}
-            className="inline-flex min-h-11 items-center justify-center bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-foreground"
-          >
-            Intentar de nuevo
-          </button>
-          <a
-            href="/"
-            className="inline-flex min-h-11 items-center justify-center border border-foreground/30 px-5 py-2 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
-          >
-            Volver al inicio
-          </a>
-        </div>
+    <Aviso titulo="Esta página no se pudo cargar" lineas={["Esta página", "no se pudo cargar"]} alto={11}>
+      <title>Esta página no se pudo cargar | SCH Construcciones</title>
+      <p className="bajada mt-8 max-w-[44ch]">Algo salió mal de nuestro lado. Probá de nuevo o volvé al inicio. Si necesitás algo ahora, escribinos.</p>
+      <div className="mt-8 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
+        <BotonAccion
+          hacia={null}
+          onClick={() => {
+            router.invalidate();
+            reset();
+          }}
+        >
+          Intentar de nuevo
+        </BotonAccion>
+        <BotonEnlace aspecto="linea" hacia={null} href="/">Volver al inicio</BotonEnlace>
+        <BotonEnlace aspecto="linea" hacia={null} href={CONTACT.whatsapp}>Escribir por WhatsApp</BotonEnlace>
       </div>
-    </div>
+    </Aviso>
   );
 }
 
@@ -89,19 +89,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:locale", content: "es_UY" },
       { property: "og:site_name", content: "SCH Construcciones" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "theme-color", content: "#171817" },
+      { name: "theme-color", content: "#0b161d" },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
-      // Tipografías propias: se piden desde el principio para que el texto no cambie de letra al cargar.
-      { rel: "preload", as: "font", href: "/urbanist-latin.woff", type: "font/woff", crossOrigin: "anonymous" },
-      { rel: "preload", as: "font", href: "/epilogue-latin.woff", type: "font/woff", crossOrigin: "anonymous" },
-      // La foto principal de la home se pide antes de que el HTML termine de leerse (una versión por tamaño de pantalla).
-      { rel: "preload", as: "image", href: "/images/hero-obra-movil.webp", media: "(max-width: 767px)", fetchPriority: "high" },
-      { rel: "preload", as: "image", href: "/images/hero-obra-1736.webp", media: "(min-width: 768px)", imageSrcSet: "/images/hero-obra-1280.webp 1280w, /images/hero-obra-1736.webp 1736w", imageSizes: "100vw", fetchPriority: "high" },
+      // La letra del sitio se pide desde el principio, para que el texto no cambie al cargar.
+      { rel: "preload", as: "font", href: "/saira-latin.woff2", type: "font/woff2", crossOrigin: "anonymous" },
       { rel: "icon", href: "/favicon.png", type: "image/png" },
     ],
   }),
@@ -132,6 +128,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <AnuncioDePagina />
       <Analytics />
       <ImageGuard />
     </QueryClientProvider>

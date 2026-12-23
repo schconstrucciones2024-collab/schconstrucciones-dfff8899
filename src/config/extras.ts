@@ -47,7 +47,6 @@ export const EXTRA_CARDS: readonly ExtraCard[] = [
 ];
 
 export const EXTRAS_TEXTOS = {
-  eyebrow: "Personalizá tu proyecto",
   titulo: "Extras y opcionales",
   subtitulo:
     "Sumá a tu vivienda lo que necesites. Ningún extra está incluido en el precio base: cada uno se cotiza aparte y lo ves sumado en el total con extras.",
