@@ -27,12 +27,15 @@ export function VisorAlternativo({ onRetry }: { onRetry: () => void }) {
         chica: fotoDeEntorno(entorno, 720),
         alto: 960,
         alt: `Casa ilustrativa en el entorno ${escenarioDe(entorno).name}`,
+        // Si la foto se recorta, que quede la casa; en la que está tomada desde más alto, también el mar.
+        corte: escenarioDe(entorno).mar?.toma === "alto" ? "object-center" : "object-[50%_72%]",
       }
     : {
         src: `/images/disenador/${finish}.webp`,
         chica: `/images/disenador/${finish}-720.webp`,
         alto: 1200,
         alt: `Casa ilustrativa con terminación ${nombre}`,
+        corte: "object-[50%_20%]",
       };
   const conImagen = sinImagen !== imagen.src;
 
@@ -59,7 +62,7 @@ export function VisorAlternativo({ onRetry }: { onRetry: () => void }) {
             height={imagen.alto}
             decoding="async"
             alt={imagen.alt}
-            className={entorno ? "fade-up object-[50%_72%]" : "fade-up object-[50%_20%]"}
+            className={`fade-up ${imagen.corte}`}
             onError={() => setSinImagen(imagen.src)}
           />
         </div>

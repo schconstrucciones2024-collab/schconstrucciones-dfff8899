@@ -10,7 +10,7 @@ import {
 } from "@/config/escenarios";
 import {
   PLACE_MESSAGES, addTree, defaultTrees, keepClear, moveTree, removeTree, treeInfo,
-  type HouseFrame, type PlaceCheck, type Tree, type TreeKind,
+  type Arranque, type HouseFrame, type PlaceCheck, type Tree, type TreeKind,
 } from "@/lib/vegetation";
 
 /**
@@ -35,6 +35,8 @@ export type EntornoState = {
   utileriaParrillero: boolean;
   trees: Tree[];
   seeded: boolean;
+  /** De qué lugar es la vegetación inicial que está puesta; `null` cuando la persona ya la cambió y no se toca más. */
+  arranque: Arranque | null;
   selectedTree: string | null;
   placing: TreeKind | null;
   movingTree: string | null;
@@ -91,7 +93,7 @@ const initial = {
   landscape: true,
   showVegetation: true,
   utileriaParrillero: false,
-  trees: [] as Tree[], seeded: false, selectedTree: null as string | null, placing: null as TreeKind | null, movingTree: null as string | null,
+  trees: [] as Tree[], seeded: false, arranque: null as Arranque | null, selectedTree: null as string | null, placing: null as TreeKind | null, movingTree: null as string | null,
   notice: null as string | null,
   preset: { n: 0, id: null as VistaId | null },
   escenario: ESCENARIO_INICIAL as EscenarioId,
@@ -133,7 +135,13 @@ export const useEntorno = create<EntornoState>()((set, get) => ({
         ? "Parrilla, brasero y leña a modo ilustrativo: no están incluidos en el precio."
         : null,
     }),
-  seed: (frame) => { if (!get().seeded) set({ trees: defaultTrees(frame), seeded: true }); },
+  // Siembra al abrir el visor y, mientras nadie la toque, acomoda la vegetación inicial al entorno que está a la vista.
+  seed: (frame) => {
+    const { seeded, arranque, escenarioVisto, selectedTree } = get(),
+      nuevo = escenarioDe(escenarioVisto).arranque ?? "campo";
+    if (seeded && (arranque === null || arranque === nuevo || selectedTree)) return;
+    set({ trees: defaultTrees(frame, nuevo), seeded: true, arranque: nuevo });
+  },
   clear: (frame) => { const next = keepClear(get().trees, frame); if (next !== get().trees) set({ trees: next }); },
   setPlacing: (placing) =>
     set({
@@ -147,7 +155,7 @@ export const useEntorno = create<EntornoState>()((set, get) => ({
     const { placing, trees } = get();
     if (!placing) return { ok: false, reason: "fuera-del-terreno" };
     const r = addTree(trees, placing, at, frame);
-    if (r.check.ok) set({ trees: r.trees, selectedTree: r.id ?? null, notice: `${treeInfo(placing).name} plantado. Seguí tocando para agregar más o tocá "Listo".` });
+    if (r.check.ok) set({ trees: r.trees, arranque: null, selectedTree: r.id ?? null, notice: `${treeInfo(placing).name} plantado. Seguí tocando para agregar más o tocá "Listo".` });
     else set({ notice: PLACE_MESSAGES[r.check.reason] });
     return r.check;
   },
@@ -155,15 +163,15 @@ export const useEntorno = create<EntornoState>()((set, get) => ({
   setMoving: (movingTree) => set({ movingTree }),
   move: (id, at, frame) => {
     const r = moveTree(get().trees, id, at, frame);
-    if (r.check.ok) set({ trees: r.trees });
+    if (r.check.ok) set({ trees: r.trees, arranque: null });
     return r.check;
   },
-  remove: (id) => set((s) => ({ trees: removeTree(s.trees, id), selectedTree: s.selectedTree === id ? null : s.selectedTree, movingTree: null, notice: "Árbol quitado." })),
-  removeAll: () => set({ trees: [], selectedTree: null, movingTree: null, placing: null, notice: "Quitaste toda la vegetación." }),
+  remove: (id) => set((s) => ({ trees: removeTree(s.trees, id), arranque: null, selectedTree: s.selectedTree === id ? null : s.selectedTree, movingTree: null, notice: "Árbol quitado." })),
+  removeAll: () => set({ trees: [], arranque: null, selectedTree: null, movingTree: null, placing: null, notice: "Quitaste toda la vegetación." }),
   setNotice: (notice) => set({ notice }),
   // Pedir una vista de cámara termina el paseo.
   goTo: (id) => set((s) => ({ preset: { n: s.preset.n + 1, id }, paseo: false })),
-  reset: (frame) => set({ ...initial, trees: defaultTrees(frame), seeded: true, preset: { n: get().preset.n, id: null } }),
+  reset: (frame) => set({ ...initial, trees: defaultTrees(frame), seeded: true, arranque: "campo", preset: { n: get().preset.n, id: null } }),
   setEscenario: (id) => {
     const st = get(),
       { name, hint } = escenarioDe(id);

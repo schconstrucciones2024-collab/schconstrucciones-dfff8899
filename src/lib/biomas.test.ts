@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { alPaisaje, type Giro } from "@/config/escenarios";
+import { apoyoDe, conApoyo } from "./apoyo";
 import { BIOMAS } from "./biomas";
 import { desdeCosta, enCosta, marAdentro } from "./costa";
 import {
@@ -11,7 +13,7 @@ import {
   terrainNormal,
   type BiomaId,
 } from "./landscape";
-import { LOT_HALF } from "./vegetation";
+import { LOT_HALF, toWorld, type HouseFrame } from "./vegetation";
 
 const IDS = Object.keys(BIOMAS) as BiomaId[];
 const alto = LANDSCAPE_BUDGET.alto;
@@ -19,10 +21,43 @@ const alto = LANDSCAPE_BUDGET.alto;
 describe.each(IDS)("terreno de %s", (id) => {
   const bioma = BIOMAS[id];
 
-  it("es plano en todo el lote, donde se apoyan la casa y los árboles plantados", () => {
+  it("es plano debajo de la casa, esté donde esté y mire para donde mire", () => {
+    const casa = (x: number, z: number, rotation: number): HouseFrame => ({
+      position: { x, z },
+      rotation,
+      contour: [
+        { x: -5, z: -4 },
+        { x: 5, z: -4 },
+        { x: 5, z: 4 },
+        { x: -5, z: 4 },
+      ],
+    });
+    for (const [x, z, rot, giro] of [
+      [0, 0, 0, 0],
+      [7, -6, 0.6, 90],
+      [-9, 8, 2.2, 270],
+    ] as [number, number, number, Giro][]) {
+      const h = casa(x, z, rot),
+        suelo = conApoyo(bioma, apoyoDe(h, giro));
+      for (let u = -6; u <= 6; u += 2)
+        for (let v = -5; v <= 5; v += 2) {
+          const w = toWorld({ x: u, z: v }, h),
+            q = alPaisaje(w.x, w.z, giro);
+          expect(Math.abs(suelo(q.x, q.z))).toBeLessThan(1e-5);
+        }
+    }
+  });
+
+  it("el lote entero es plano o, si tiene relieve propio, de lomas bajas y suaves", () => {
     for (let x = -LOT_HALF; x <= LOT_HALF; x += 3)
-      for (let z = -LOT_HALF; z <= LOT_HALF; z += 3)
-        expect(Math.abs(terrainHeight(x, z, bioma))).toBe(0);
+      for (let z = -LOT_HALF; z <= LOT_HALF; z += 3) {
+        const h = terrainHeight(x, z, bioma);
+        if (!bioma.relieveEnLote) expect(Math.abs(h)).toBe(0);
+        else {
+          expect(Math.abs(h)).toBeLessThan(Math.hypot(x, z) < 24 ? 2 : 4.6);
+          expect(terrainNormal(x, z, 0.75, bioma)[1]).toBeGreaterThan(0.85);
+        }
+      }
   });
 
   it("es finito hasta el horizonte y solo donde hay mar baja del nivel del lote", () => {
@@ -80,14 +115,26 @@ const CON_MAR = Object.values(BIOMAS).flatMap((b) =>
 
 describe.each(CON_MAR)("mar de $id", ({ bioma, mar }) => {
   it("la orilla queda a distancia de la casa y el fondo del mar baja desde ahí", () => {
-    for (let t = -200; t <= 200; t += 20) {
-      const s = mar.orilla(t),
-        enLaOrilla = desdeCosta(s, t),
-        adentro = desdeCosta(s + 30, t);
-      expect(marAdentro(mar, enLaOrilla.x, enLaOrilla.z)).toBeCloseTo(0, 2);
-      expect(terrainHeight(enLaOrilla.x, enLaOrilla.z, bioma)).toBeCloseTo(mar.nivel, 0);
-      expect(terrainHeight(adentro.x, adentro.z, bioma)).toBeLessThan(mar.nivel - 1);
-    }
+    let enLaOrilla = 0,
+      adentro = 0;
+    for (let s = -40; s <= 260; s += 1.5)
+      for (let t = -200; t <= 200; t += 5) {
+        const p = desdeCosta(s, t),
+          m = marAdentro(mar, p.x, p.z);
+        // donde hay piedra, la orilla es un escalón y no una playa
+        if (bioma.piedra && bioma.piedra(p.x, p.z) > mar.nivel - 3) continue;
+        const h = terrainHeight(p.x, p.z, bioma);
+        if (Math.abs(m) < 0.7) {
+          enLaOrilla++;
+          expect(Math.abs(h - mar.nivel)).toBeLessThan(0.5);
+        }
+        if (m > 28 && m < 32) {
+          adentro++;
+          expect(h).toBeLessThan(mar.nivel - 0.9);
+        }
+      }
+    expect(enLaOrilla).toBeGreaterThan(40);
+    expect(adentro).toBeGreaterThan(80);
     expect(marAdentro(mar, 0, 0)).toBeLessThan(-LOT_HALF * Math.SQRT2);
   });
 
@@ -110,14 +157,15 @@ describe("coordenadas de la costa", () => {
 
 describe("viento del mar", () => {
   it("de cara al mar los árboles son más bajos y se inclinan tierra adentro", () => {
-    const arboles = scatterForest(alto.trees, BIOMAS.punta).filter((a) => a.kind === "nativo"),
+    const arboles = scatterForest(alto.trees, BIOMAS.punta).filter((a) => a.kind === "pinoCosta"),
       mar = BIOMAS.punta.mar as NonNullable<typeof BIOMAS.punta.mar>,
       promedio = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length,
-      cerca = arboles.filter((a) => marAdentro(mar, a.x, a.z) > -110),
-      lejos = arboles.filter((a) => marAdentro(mar, a.x, a.z) < -170);
+      cerca = arboles.filter((a) => marAdentro(mar, a.x, a.z) > -130),
+      lejos = arboles.filter((a) => marAdentro(mar, a.x, a.z) < -215);
     expect(cerca.length).toBeGreaterThan(8);
+    expect(lejos.length).toBeGreaterThan(8);
     expect(promedio(cerca.map((a) => a.scale))).toBeLessThan(
-      promedio(lejos.map((a) => a.scale)) * 0.8,
+      promedio(lejos.map((a) => a.scale)) * 0.85,
     );
     // hacia dónde se va la punta del tronco, con el giro propio del árbol
     for (const a of cerca) {

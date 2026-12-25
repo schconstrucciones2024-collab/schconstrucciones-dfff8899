@@ -127,11 +127,20 @@ export function keepClear(trees: Tree[], frame: HouseFrame): Tree[] {
   return changed ? next : trees;
 }
 
-/** Vegetación inicial: unos pocos ejemplares a distancia razonable de la casa. Se puede quitar toda. */
-export function defaultTrees(frame: HouseFrame): Tree[] {
-  const seeds: { kind: TreeKind; x: number; z: number }[] = [
+/** De qué lugar es la vegetación inicial: la de siempre o la de un lote frente al mar. */
+export type Arranque = "campo" | "costa";
+const ARRANQUES: Record<Arranque, { kind: TreeKind; x: number; z: number }[]> = {
+  campo: [
     { kind: "pino", x: -10, z: -8 }, { kind: "eucalipto", x: 12, z: -10 }, { kind: "palmera", x: -9, z: 9 },
     { kind: "pino", x: 14, z: 7 }, { kind: "arbusto", x: 6, z: 11 },
-  ];
-  return keepClear(seeds.map((s, i) => makeTree(s.kind, s, `base-${i}`)), frame);
+  ],
+  // del lado del mar, solo una mata baja; los árboles quedan tierra adentro y no tapan la vista
+  costa: [
+    { kind: "arbusto", x: -13, z: -4 }, { kind: "arbusto", x: 9, z: 10 }, { kind: "pino", x: 17, z: 13 },
+    { kind: "eucalipto", x: 25, z: 9 }, { kind: "pino", x: -4, z: 24 },
+  ],
+};
+/** Vegetación inicial: unos pocos ejemplares a distancia razonable de la casa. Se puede quitar toda. */
+export function defaultTrees(frame: HouseFrame, arranque: Arranque = "campo"): Tree[] {
+  return keepClear(ARRANQUES[arranque].map((s, i) => makeTree(s.kind, s, `base-${i}`)), frame);
 }

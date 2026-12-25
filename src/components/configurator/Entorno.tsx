@@ -7,7 +7,7 @@ import { sceneGlow, skyClock, useEntorno } from "@/store/useEntorno";
 import { groundBounce, lightBalance, skyAt, transitionHour } from "@/lib/skyModel";
 import { canPlaceTree, toWorld, treeInfo, type Tree, type TreeKind } from "@/lib/vegetation";
 import { alMundo, escenarioDe } from "@/config/escenarios";
-import { CIELO_GLSL, NUBES_GLSL, cieloUniforms, nubesUniforms } from "./cieloUniforms";
+import { CIELO_GLSL, NUBES_GLSL, cieloUniforms, luzDelCielo, nubesUniforms } from "./cieloUniforms";
 import type { ScenePalette } from "./House";
 import { LAMPARA_ALTO, LAMPARA_LUZ, centroDeLaPlanta } from "./lampara";
 import { instalarSombraDeContacto } from "./sombraDeContacto";
@@ -20,6 +20,10 @@ import {
   useLandscapeAssets,
   useLandscapeLevel,
 } from "./landscape/Landscape";
+import { useEscenarioVisto } from "./landscape/escenarioVisto";
+import { useSuelo } from "./landscape/useApoyo";
+import type { ForestKind } from "@/lib/landscape";
+import { rayoAlSuelo } from "@/lib/apoyo";
 import { generateTree, type TreeModel } from "./landscape/treeGeometry";
 
 /**
@@ -251,6 +255,7 @@ export function Atmosphere({
         .set(s.lightPos[0], s.lightPos[1], s.lightPos[2])
         .multiplyScalar(SUN_REACH);
       arribaDeSombras(sun.current.position, c.rotation, sun.current.shadow.camera.up);
+      luzDelCielo.copy(sun.current.position).normalize();
     }
     gl.toneMappingExposure = s.exposure * e.exposure;
     scene.environmentIntensity = balance.env;
@@ -415,13 +420,24 @@ const plantedVariant = (id: string) => {
  * con corteza escaneada, follaje con hojas reales), con copa de árbol aislado y sombra. Mientras se descargan las
  * texturas (o si no se pueden cargar) se ven los modelos simples de antes. El seleccionado lleva un aro y se puede arrastrar.
  */
+/** En los médanos, lo que planta la persona toma la forma que ahí le da el viento: el arbusto es una acacia. */
+const EN_LA_COSTA: Partial<Record<TreeKind, ForestKind>> = {
+  pino: "pinoCosta",
+  eucalipto: "eucaliptoCosta",
+  arbusto: "acacia",
+};
+const especieDe = (k: TreeKind, deCosta: boolean): ForestKind => (deCosta && EN_LA_COSTA[k]) || k;
+
 export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePalette }) {
   const trees = useEntorno((s) => s.trees);
   const show = useEntorno((s) => s.showVegetation);
   const selected = useEntorno((s) => s.selectedTree);
   const placing = useEntorno((s) => s.placing);
-  const assets = useLandscapeAssets(useLandscapeLevel() === "economico");
+  const { bioma } = useEscenarioVisto(),
+    deCosta = !!bioma.acacias,
+    assets = useLandscapeAssets(useLandscapeLevel() === "economico", deCosta);
   const editando = !!(selected || placing);
+  const suelo = useSuelo();
   const { despejar, transparente } = useDespeje();
   useDespejePlantados(editando);
   const geometries = useMemo(() => {
@@ -434,9 +450,9 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
   const models = useMemo(() => {
     const m: Partial<Record<TreeKind, TreeModel[]>> = {};
     for (const k of kinds.split(",").filter(Boolean) as TreeKind[])
-      m[k] = Array.from({ length: PLANTED_VARIANTS }, (_, v) => generateTree(k, 900 + v * 37, { detail: 0, form: "aislado", height: treeInfo(k).height }));
+      m[k] = Array.from({ length: PLANTED_VARIANTS }, (_, v) => generateTree(especieDe(k, deCosta), 900 + v * 37, { detail: 0, form: "aislado", height: treeInfo(k).height }));
     return m;
-  }, [kinds]);
+  }, [kinds, deCosta]);
   useEffect(() => () => Object.values(models).flat().forEach((md) => { md.wood?.dispose(); md.leaves.dispose(); }), [models]);
   const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0 }), []);
   useEffect(() => () => { Object.values(geometries).forEach((g) => g.dispose()); material.dispose(); }, [geometries, material]);
@@ -444,11 +460,15 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
   return (
     <group>
       {trees.map((t: Tree) => {
-        const model = models[t.kind]?.[plantedVariant(t.id)];
+        const model = models[t.kind]?.[plantedVariant(t.id)],
+          especie = especieDe(t.kind, deCosta),
+          tronco = assets?.wood[especie],
+          hojas = assets?.leaves[especie],
+          recorte = assets?.depth[especie];
         return (
         <group
           key={t.id}
-          position={[t.x, 0, t.z]}
+          position={[t.x, suelo(t.x, t.z), t.z]}
           rotation-y={t.rot}
           scale={t.scale}
           onPointerDown={(e) => {
@@ -461,12 +481,12 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
             else st.selectTree(t.id);
           }}
         >
-          {assets && model ? (
+          {hojas && recorte && model ? (
             <>
-                {model.wood && t.kind !== "arbusto" && (
+                {model.wood && tronco && (
                   <mesh
                     geometry={model.wood}
-                    material={assets.wood[t.kind]}
+                    material={tronco}
                     onBeforeRender={despejar}
                     castShadow={shadows}
                     receiveShadow
@@ -474,8 +494,8 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
                 )}
                 <mesh
                   geometry={model.leaves}
-                  material={assets.leaves[t.kind]}
-                  customDepthMaterial={assets.depth[t.kind]}
+                  material={hojas}
+                  customDepthMaterial={recorte}
                   onBeforeRender={despejar}
                   castShadow={shadows}
                   receiveShadow
@@ -511,17 +531,18 @@ export function TreeInteraction({ palette }: { palette: ScenePalette }) {
   const [ghost, setGhost] = useState<{ x: number; z: number; ok: boolean } | null>(null);
   const houseRef = useRef(house);
   houseRef.current = house;
+  const suelo = useSuelo(), sueloRef = useRef(suelo);
+  sueloRef.current = suelo;
 
   useEffect(() => {
     if (!placing && !moving) { setGhost(null); return; }
-    const el = gl.domElement, ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const hit = new THREE.Vector3(), ndc = new THREE.Vector2();
+    const el = gl.domElement, ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
     let down: { x: number; y: number; t: number } | null = null;
     const ground = (ev: PointerEvent) => {
       const r = el.getBoundingClientRect();
       ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, get().camera);
-      return ray.ray.intersectPlane(plane, hit) ? { x: hit.x, z: hit.z } : null;
+      return rayoAlSuelo(ray.ray.origin, ray.ray.direction, sueloRef.current);
     };
     const onMove = (ev: PointerEvent) => {
       const p = ground(ev);
@@ -563,7 +584,7 @@ export function TreeInteraction({ palette }: { palette: ScenePalette }) {
   const kind = placing ?? useEntorno.getState().trees.find((t) => t.id === moving)?.kind ?? "pino";
   const r = treeInfo(kind).radius;
   return (
-    <mesh position={[ghost.x, 0.06, ghost.z]} rotation-x={-Math.PI / 2} raycast={() => null}>
+    <mesh position={[ghost.x, suelo(ghost.x, ghost.z) + 0.06, ghost.z]} rotation-x={-Math.PI / 2} raycast={() => null}>
       <ringGeometry args={[r * 0.7, r * 0.7 + 0.18, 40]} />
       <meshBasicMaterial color={ghost.ok ? palette.accent : palette.invalid} transparent opacity={0.9} depthWrite={false} side={THREE.DoubleSide} />
     </mesh>

@@ -1,5 +1,5 @@
 import type { Point } from "@/config/geometry";
-import { apoyo, cabe, type MundoPaseo } from "./paseo";
+import { CUESTA, apoyo, cabe, type MundoPaseo } from "./paseo";
 import { CUERPO } from "./solidos";
 
 /**
@@ -10,17 +10,23 @@ export type Pie = { x: number; z: number; y: number };
 
 /** Separación al revisar un tramo derecho (m). */
 const PASO_RECTO = 0.09;
-/** Camina derecho de `a` a `b`: devuelve a qué altura llega, o `null` si algo lo frena o si hay un desnivel que no se baja caminando. */
+/** Cuántos tramos entran en lo que mide un paso: en esa distancia se mira si el terreno sube demasiado. */
+const TRAMOS_POR_PASO = Math.ceil(CUESTA.adelante / PASO_RECTO);
+/** Camina derecho de `a` a `b`: devuelve a qué altura llega, o `null` si algo lo frena o si hay un desnivel que no se camina. */
 export function derecho(a: Pie, b: Point, mundo: MundoPaseo, holgura = 0.004): number | null {
   const l = Math.hypot(b.x - a.x, b.z - a.z),
     n = Math.max(1, Math.ceil(l / PASO_RECTO));
+  // alturas de los últimos tramos: el terreno puede subir de a poco, pero no de golpe
+  const antes: number[] = [];
   let y = a.y;
   for (let i = 1; i <= n; i++) {
     const x = a.x + ((b.x - a.x) * i) / n,
       z = a.z + ((b.z - a.z) * i) / n;
     if (!cabe(x, z, y, mundo, holgura)) return null;
-    const p = apoyo(x, z, y, mundo).y;
-    if (p < y - CUERPO.sube - 0.05) return null;
+    const { y: p, sobre } = apoyo(x, z, y, mundo);
+    if (p < y - CUERPO.sube - 0.05 || p < (mundo.vado ?? -Infinity)) return null;
+    antes.push(y);
+    if (!sobre && p > (antes[antes.length - TRAMOS_POR_PASO] ?? a.y) + CUESTA.alza) return null;
     if (p !== y && !cabe(x, z, p, mundo, holgura)) return null;
     y = p;
   }
@@ -108,7 +114,12 @@ export function camino(
       let a: number | null = null;
       if (cabe(x, z, h, mundo, 0.004)) {
         const p = apoyo(x, z, h, mundo).y;
-        if (p >= h - CUERPO.sube - 0.05 && (p === h || cabe(x, z, p, mundo, 0.004))) a = p;
+        if (
+          p >= h - CUERPO.sube - 0.05 &&
+          p >= (mundo.vado ?? -Infinity) &&
+          (p === h || cabe(x, z, p, mundo, 0.004))
+        )
+          a = p;
       }
       sabidos.set(k, a);
       return a;
@@ -141,8 +152,15 @@ export function camino(
         j = n.j + dj,
         llega = pisar(i, j, n.y);
       if (llega === null) continue;
+      // lo que tiene cuerpo ya se subió de a un escalón; el terreno, con la pendiente que se camina
+      const tramo = Math.hypot(di, dj) * paso;
+      if (
+        llega - n.y > Math.max(CUERPO.sube, (tramo / CUESTA.adelante) * CUESTA.alza) + 1e-3 &&
+        llega <= mundo.suelo(desde.x + i * paso, desde.z + j * paso) + 1e-6
+      )
+        continue;
       const k = clave(i, j, llega),
-        costo = n.costo + Math.hypot(di, dj) * paso + Math.abs(llega - n.y) * 0.8,
+        costo = n.costo + tramo + Math.abs(llega - n.y) * 0.8,
         ya = vistos.get(k);
       if (ya && ya.costo <= costo + 1e-9) continue;
       const nuevo: Nodo = {

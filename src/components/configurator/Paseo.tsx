@@ -13,7 +13,9 @@ import { alMundo, alPaisaje } from "@/config/escenarios";
 import type { Point } from "@/config/geometry";
 import { exteriorThickness } from "@/config/systems";
 import { aberturaCerca, correrse, cortes, paradaFrente } from "@/lib/aberturas";
-import { RUMBO_MAR, marAdentro } from "@/lib/costa";
+import { marAdentro, tierraAdentro } from "@/lib/costa";
+import type { ForestKind } from "@/lib/landscape";
+import { solidosDelPueblo } from "@/lib/pueblo";
 import { solidosDeRocas } from "@/lib/rocas";
 import { camino, derecho } from "@/lib/caminos";
 import {
@@ -56,6 +58,7 @@ import {
   useAberturas,
 } from "./aberturasVivas";
 import { useEscenarioVisto, useLandscapeData, useLandscapeLevel } from "./landscape/Landscape";
+import { useSuelo } from "./landscape/useApoyo";
 import { aberturasDeLaCasa, entradaDe, solidosDeLaCasa, type DeckEnPlanta } from "./mundoDePaseo";
 import { useHouseVolume } from "./useHouseVolume";
 import { useParrilleroInfo } from "./useParrilleroInfo";
@@ -78,8 +81,22 @@ const PRIMEROS_PASOS = 2;
 const suave = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 const menosMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Radio del tronco de cada especie plantada o del bosque, para una planta de tamaño 1 (m). */
-const TRONCO = { pino: 0.26, eucalipto: 0.28, palmera: 0.34, nativo: 0.32, arbusto: 0.55 } as const;
+/** Radio del tronco de cada especie plantada o del bosque, para una planta de tamaño 1 (m). Las matas cerradas chocan enteras. */
+const TRONCO: Record<ForestKind, number> = {
+  pino: 0.26,
+  eucalipto: 0.28,
+  palmera: 0.34,
+  nativo: 0.32,
+  arbusto: 0.55,
+  acacia: 1.6,
+  pinoCosta: 0.3,
+  eucaliptoCosta: 0.32,
+};
+
+/** Hasta dónde se entra al agua desde la orilla (m): en la playa abierta, a mojarse los pies. */
+const EN_EL_AGUA = { playa: 2.4, orilla: -0.6 } as const;
+/** Lo más hondo que se pisa entre las rocas (m). */
+const HASTA_LA_RODILLA = 0.35;
 
 /** Todo lo que hay que saber del diseño y del entorno para caminar. */
 function useMundo() {
@@ -88,6 +105,7 @@ function useMundo() {
     { status, obstacle } = useParrilleroInfo(c),
     { escenario, bioma, giro } = useEscenarioVisto(),
     data = useLandscapeData(bioma, useLandscapeLevel()),
+    suelo = useSuelo(),
     plantados = useEntorno((s) => (s.showVegetation ? s.trees : null)),
     conParrillero = c.parrillero.enabled;
   const casa = useMemo(() => {
@@ -118,15 +136,22 @@ function useMundo() {
       for (const t of data.plants)
         if (t.kind === "cortadera") lista.push({ ...alMundo(t.x, t.z, giro), r: 0.4 * t.scale });
     }
+    for (const p of bioma.pueblo?.().postes ?? [])
+      lista.push({ ...alMundo(p.x, p.z, giro), r: 0.13 });
     return indiceDeTroncos(lista);
-  }, [plantados, data, giro]);
-  const rocas = useMemo(
-    () =>
-      data?.rocas.length
-        ? indiceDeSolidos(solidosDeRocas(data.rocas, giro, escenario.camara.paseo))
-        : null,
-    [data, giro, escenario],
-  );
+  }, [plantados, data, bioma, giro]);
+  // Las rocas y las casas del lugar: lo que hay afuera del lote.
+  const alrededor = useMemo(() => {
+    const { paseo, centro = [0, 0] } = escenario.camara,
+      alcance = paseo + Math.hypot(...centro),
+      pueblo = bioma.pueblo?.(),
+      solidos = solidosDeRocas(data?.rocas ?? [], giro, alcance);
+    if (pueblo)
+      for (const s of solidosDelPueblo(pueblo))
+        if (s.ring.some((p) => Math.hypot(p.x, p.z) < alcance + 2))
+          solidos.push({ ...s, ring: s.ring.map((p) => alMundo(p.x, p.z, giro)) });
+    return solidos.length ? indiceDeSolidos(solidos) : null;
+  }, [data, bioma, giro, escenario]);
   return useMemo(() => {
     const planta = footprintWorld(house),
       centro = {
@@ -134,12 +159,12 @@ function useMundo() {
         z: planta.reduce((a, p) => a + p.z / planta.length, 0),
       },
       { mar } = bioma,
-      tierra = alMundo(-RUMBO_MAR.x, -RUMBO_MAR.z, giro);
+      moja = mar?.oleaje ? EN_EL_AGUA.playa : EN_EL_AGUA.orilla;
     const mundo: MundoPaseo = {
-      solidos: rocas
+      solidos: alrededor
         ? (x, z) => {
             const a = casa.solidos(x, z),
-              b = rocas(x, z);
+              b = alrededor(x, z);
             return !b.length ? a : a.length ? [...a, ...b] : b;
           }
         : casa.solidos,
@@ -148,17 +173,19 @@ function useMundo() {
         return hojasAhora();
       },
       troncos,
-      suelo: (x, z) => {
-        const p = alPaisaje(x, z, giro);
-        return bioma.height(p.x, p.z);
-      },
+      suelo,
       limite: escenario.camara.paseo,
+      ...(escenario.camara.centro && { centro: alMundo(...escenario.camara.centro, giro) }),
       agua: mar
         ? (x, z) => {
-            const q = alPaisaje(x, z, giro);
-            return { falta: -0.6 - marAdentro(mar, q.x, q.z), tierra };
+            const q = alPaisaje(x, z, giro),
+              falta = moja - marAdentro(mar, q.x, q.z);
+            if (falta >= 0) return { falta, tierra: q };
+            const t = tierraAdentro(mar, q.x, q.z);
+            return { falta, tierra: alMundo(t.x, t.z, giro) };
           }
         : null,
+      ...(mar?.oleaje && { vado: mar.nivel - HASTA_LA_RODILLA }),
     };
     return {
       mundo,
@@ -167,7 +194,7 @@ function useMundo() {
       entrada: casa.entrada,
       aberturas: casa.aberturas,
     };
-  }, [house, casa, troncos, rocas, escenario, bioma, giro]);
+  }, [house, casa, troncos, alrededor, suelo, escenario, bioma, giro]);
 }
 
 /**

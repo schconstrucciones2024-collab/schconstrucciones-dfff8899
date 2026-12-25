@@ -43,8 +43,12 @@ import {
   useEscenarioVisto,
   useLandscapeLevel,
 } from "./landscape/Landscape";
+import { Granito } from "./landscape/Granito";
+import { Pueblo } from "./landscape/Pueblo";
+import { SombraLejana } from "./landscape/SombraLejana";
 import { Mar } from "./landscape/Mar";
 import { Rocas } from "./landscape/Rocas";
+import { useSuelo } from "./landscape/useApoyo";
 import { useAberturas } from "./aberturasVivas";
 import { AberturasEnMarcha, PalancaPaseo, Paseo, type Palanca } from "./Paseo";
 import { PostFX, type PostApi } from "./PostFX";
@@ -56,8 +60,8 @@ import { useHouseVolume } from "./useHouseVolume";
 import { useParrilleroSpot } from "./useParrilleroSpot";
 import { useEntorno } from "@/store/useEntorno";
 import { useRenderFx } from "@/store/useRenderFx";
-import { FOV, constrainCamera, marPose, parrilleroPose, presetPose } from "@/lib/cameraViews";
-import { techoDeMacizos } from "@/lib/rocas";
+import { FOV, alCambiarDeForma, arranquePose, constrainCamera, marPose, parrilleroPose, presetPose } from "@/lib/cameraViews";
+import { techoDelPueblo } from "@/lib/pueblo";
 import { watchViewerContext } from './viewerLifecycle';
 import { interiorCamera } from './interiorCamera';
 import { TOUR_EXTERIOR_S, TOUR_INTERIOR_S, TOUR_TAIL_MS, exteriorOrbitPose, interiorSweepPose, type CameraPose } from './tour';
@@ -159,14 +163,18 @@ export type CameraNudge = (turn: number, tilt: number, zoom: number) => void;
 const MAX_DISTANCE = 120;
 /** Altura mínima sobre el terreno fuera del lote (m). */
 const TERRAIN_CLEARANCE = 1.4;
+/** Dónde estaba la cámara al empezar el cuadro. */
+const PASO = new THREE.Vector3();
 function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetKey: number; dragging: boolean; onCamera:(camera:THREE.Camera)=>void; onControls:(controls:OrbitControlsImpl|null)=>void; nudge: { current: CameraNudge | null } }) {
   const landscape = useEntorno((s) => s.landscape);
   const { escenario, bioma, giro } = useEscenarioVisto();
+  const suelo = useSuelo();
   const c = useConfigurator((s) => s.config),
     view = useConfigurator((s) => s.view),
     floor = useConfigurator((s) => s.activeFloor),
     under = useConfigurator((s) => s.underHouse);
   const { camera, invalidate, size } = useThree(),
+    aspecto = size.width / Math.max(1, size.height),
     controls = useRef<OrbitControlsImpl>(null);
   const paseo = useEntorno((s) => s.paseo),
     antesDelPaseo = useRef<CameraPose | null>(null);
@@ -218,41 +226,58 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al empezar y al terminar el paseo
   }, [paseo]);
-  useEffect(() => {
+  /**
+   * De dónde sale lo que se ve: el arranque de cada modo, una vista pedida (frontal, con el mar de fondo…) o la mano de la persona, y
+   * para qué forma del visor quedó. Con eso, al agrandar el visor, girar el celular o cambiar la casa, la cámara se acomoda sin perder lo elegido.
+   */
+  const vista = useRef({ de: "arranque" as "arranque" | "pedida" | "propia", aspecto: 1, modo: "" });
+  const arranque = (): CameraPose => {
+    if (view === "interior" || (view === "recorrido" && goal.current.reduced))
+      return interiorCamera(c.contour, floorBase(c) + floor * FLOOR_STEP + 0.1, aspecto);
     const { width, depth } = houseDimensions(c),
       h = FLOOR_BASE + c.floors * FLOOR_STEP,
-      extent = Math.max(width, depth, h),
-      portrait = size.width < size.height ? 1.4 : 1;
+      modo = under ? "abajo" : view === "corte" ? "corte" : landscape ? "paisaje" : "liso";
+    const { position: [x, y, z], target: [tx, ty, tz] } = arranquePose(Math.max(width, depth, h), h, aspecto, modo);
+    return { position: [x + c.position.x, y, z + c.position.z], target: [tx + c.position.x, ty, tz + c.position.z] };
+  };
+  const pedida = (): CameraPose | null => {
+    const { preset, trees } = useEntorno.getState();
+    if (!preset.id) return null;
+    if (preset.id === "parrillero") return parrillero && parrilleroPose(parrillero, house, aspecto);
+    if (preset.id === "mar")
+      return escenario.mar
+        ? marPose(alMundo(...escenario.mar.mirada, giro), house, aspecto, escenario.mar.toma)
+        : null;
+    return presetPose(preset.id, house, aspecto, trees);
+  };
+  /** La cámara va hacia esa vista con su transición suave (o directo, si el sistema pide menos movimiento). */
+  const ir = (pose: CameraPose, de: "arranque" | "pedida" | "propia") => {
     const g = goal.current;
+    g.position.fromArray(pose.position);
+    g.target.fromArray(pose.target);
+    g.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    g.moving = true;
+    vista.current.de = de;
+    vista.current.aspecto = aspecto;
+    invalidate();
+  };
+  useEffect(() => {
+    const g = goal.current,
+      v = vista.current,
+      modo = [view, floor, under, resetKey, landscape].join(),
+      // si solo cambió la casa, la vista pedida se vuelve a encuadrar
+      sigue = v.de === "pedida" && v.modo === modo ? pedida() : null;
+    v.modo = modo;
     g.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     g.elapsed = 0;
     g.tour = view === "recorrido" && !g.reduced;
-    if (view === "interior" || (view === "recorrido" && g.reduced)) {
-      const overview = interiorCamera(c.contour, floorBase(c) + floor * FLOOR_STEP + 0.1, size.width / size.height);
-      g.position.fromArray(overview.position);
-      g.target.fromArray(overview.target);
-    } else if (under) {
-      g.position.set(extent * 0.95, 0.45, extent * 1.15 * portrait);
-      g.target.set(0, 0.4, 0);
-    } else if (landscape && view !== "corte") {
-      // Con el paisaje, encuadre de render: un poco más bajo y abierto, con el bosque y el cielo detrás de la casa.
-      g.position.set(extent * 1.08 * portrait, h * 0.62 + extent * 0.3, extent * 1.32 * portrait);
-      g.target.set(0, h * 0.45, 0);
-    } else {
-      g.position.set(
-        extent * 0.95 * portrait,
-        h + extent * (view === "corte" ? 0.7 : 0.4),
-        extent * 1.15 * portrait,
-      );
-      g.target.set(0, h * 0.42, 0);
-    }
-    g.position.x+=c.position.x;g.position.z+=c.position.z;g.target.x+=c.position.x;g.target.z+=c.position.z;
-    g.base = { position: g.position.toArray() as CameraPose["position"], target: g.target.toArray() as CameraPose["target"] };
+    const pose = sigue ?? arranque();
+    g.base = pose;
     g.sweepT = view === "interior" && g.sweepNext && !g.reduced ? 0 : -1;
     g.sweepNext = false;
-    g.moving = true;
-    invalidate();
-  }, [c.m2, c.floors, c.shape, c.position.x, c.position.z,c.rotation,c.pileHeight,c.foundation, view, floor, under, resetKey, size.width, size.height, invalidate, landscape]);
+    ir(pose, sigue ? "pedida" : "arranque");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cuando cambia la casa o el modo; el tamaño del visor va más abajo
+  }, [c.m2, c.floors, c.shape, c.position.x, c.position.z,c.rotation,c.pileHeight,c.foundation, view, floor, under, resetKey, invalidate, landscape]);
   // Si la ventana cambió de tamaño mientras se miraba la planta (otra cámara), la de perspectiva vuelve con las medidas de ahora.
   useLayoutEffect(() => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
@@ -274,6 +299,7 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
       sph.radius = Math.min(ctrl.maxDistance, Math.max(ctrl.minDistance, sph.radius * zoom));
       g.position.copy(target).add(new THREE.Vector3().setFromSpherical(sph));
       g.target.copy(target);
+      vista.current.de = "propia";
       g.tour = false;
       g.sweepT = -1;
       g.sweepNext = false;
@@ -287,33 +313,39 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
   }, [nudge, camera, view, invalidate]);
   // Vistas predefinidas (frontal, lateral, aérea, fachada, encuadre automático): se aplican al pedirlas, una vez por pedido.
   useEffect(() => {
-    const { preset, trees } = useEntorno.getState();
-    if (!preset.id || presetN === 0) return;
     const g = goal.current,
-      aspect = size.width / Math.max(1, size.height),
-      pose =
-        preset.id === "parrillero"
-          ? parrillero && parrilleroPose(parrillero, house, aspect)
-          : preset.id === "mar"
-            ? escenario.mar && marPose(alMundo(...escenario.mar.mirada, giro), house, aspect)
-            : presetPose(preset.id, house, aspect, trees);
+      pose = presetN ? pedida() : null;
     if (!pose) return;
-    g.position.fromArray(pose.position);
-    g.target.fromArray(pose.target);
     g.tour = false;
     g.sweepT = -1;
     g.sweepNext = false;
-    g.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    g.moving = true;
-    invalidate();
+    ir(pose, "pedida");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia el pedido (presetN)
   }, [presetN]);
+  // El visor cambió de forma (pantalla completa, celular girado, vuelta del paseo): la misma vista, acomodada.
+  useEffect(() => {
+    const g = goal.current,
+      v = vista.current,
+      ctrl = controls.current;
+    if (paseo || view === "planta" || g.tour || g.sweepT >= 0 || v.aspecto === aspecto) return;
+    if (v.de !== "propia") return ir((v.de === "pedida" && pedida()) || arranque(), v.de);
+    const aleja = alCambiarDeForma(v.aspecto, aspecto);
+    v.aspecto = aspecto;
+    if (!ctrl || view === "interior" || aleja === 1) return;
+    const desde = g.moving ? g.position : camera.position,
+      hacia = g.moving ? g.target.clone() : ctrl.target.clone(),
+      ojo = hacia.clone().add(desde.clone().sub(hacia).multiplyScalar(aleja));
+    ir({ position: ojo.toArray(), target: hacia.toArray() }, "propia");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia la forma del visor o termina el paseo
+  }, [aspecto, paseo]);
   useFrame((_, raw) => {
     const g = goal.current,
       ctrl = controls.current;
     // Caminando, la cámara es del paseo.
     if (!ctrl || paseo) return;
-    const dt = Math.min(raw, 0.05);
+    const dt = Math.min(raw, 0.05),
+      desde = PASO.copy(camera.position);
+    let paso = 0;
     if (g.volver && camera instanceof THREE.PerspectiveCamera) {
       // el paseo usa un ángulo más abierto: se cierra junto con la vuelta de la cámara
       const falta = FOV - camera.fov;
@@ -348,6 +380,7 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     }
     if (g.moving && view!=="planta") {
       const alpha = g.reduced ? 1 : 1 - Math.exp(-8 * dt);
+      if (ctrl.target.distanceTo(g.target) < 0.015) paso = alpha * camera.position.distanceTo(g.position);
       camera.position.lerp(g.position, alpha);
       ctrl.target.lerp(g.target, alpha);
       ctrl.update();
@@ -362,7 +395,11 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
         camera.position.toArray() as [number, number, number],
         house,
         view === "interior" ? "interior" : under ? "under" : "exterior",
-        floorBase(c) + floor * FLOOR_STEP,
+        view === "interior"
+          ? floorBase(c) + floor * FLOOR_STEP
+          : landscape
+            ? Math.min(0, suelo(camera.position.x, camera.position.z))
+            : 0,
       );
       if (fix.changed) {
         camera.position.set(fix.position[0], fix.position[1], fix.position[2]);
@@ -371,14 +408,18 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
       // Con el paisaje, fuera del lote el terreno sube: la cámara queda siempre por encima de las lomas.
       if (landscape && view !== "interior") {
         const at = alPaisaje(camera.position.x, camera.position.z, giro);
-        // (en la costa el terreno también baja: sobre el agua, la cámara queda por encima de las olas, y en la punta, de las rocas)
-        const ground = Math.max(bioma.height(at.x, at.z), bioma.mar?.nivel ?? 0, techoDeMacizos(bioma, at.x, at.z));
+        // (en la costa el terreno también baja: sobre el agua, la cámara queda por encima de las olas, y en la punta, de las rocas y los techos)
+        const pueblo = bioma.pueblo?.(),
+          techo = pueblo ? techoDelPueblo(pueblo, at.x, at.z) : -Infinity;
+        const ground = Math.max(suelo(camera.position.x, camera.position.z), bioma.mar?.nivel ?? 0, techo);
         const minY = ground + TERRAIN_CLEARANCE * Math.min(1, Math.abs(ground));
         if (ground !== 0 && camera.position.y < minY) {
           camera.position.y = minY;
           invalidate();
         }
       }
+      // Si algo la frena antes de llegar (el suelo, una pared, el límite para alejarse), se queda ahí: no sigue empujando ni dibujando.
+      if (paso > 0 && camera.position.distanceTo(desde) < paso * 0.02) g.moving = false;
     }
   });
   const interior = view === "interior";
@@ -421,6 +462,7 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
       enablePan
       touches={{ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN}}
       onStart={() => {
+        vista.current.de = "propia";
         goal.current.moving = false;
         goal.current.tour = false;
         goal.current.sweepT = -1;
@@ -521,12 +563,12 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
   const post = useRef<PostApi | null>(null);
   const invalidateRef = useRef<(() => void) | null>(null);
   const houseVol = useHouseVolume();
-  // Vegetación inicial (una sola vez) y, si la casa cambia de lugar o de tamaño, la aleja de las paredes.
+  // Vegetación inicial (la del entorno a la vista, mientras nadie la cambie) y, si la casa cambia de lugar o de tamaño, la aleja de las paredes.
   useEffect(() => {
     const st = useEntorno.getState();
     st.seed(houseVol);
     st.clear(houseVol);
-  }, [houseVol]);
+  }, [houseVol, escenario.id]);
   const holder = useRef<HTMLDivElement>(null);
   const renderer = useRef<THREE.WebGLRenderer | null>(null),
     scene = useRef<THREE.Scene | null>(null),
@@ -795,6 +837,11 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
                 shadows={fx.shadows.enabled && fx.post}
               />
               {escenario.mar && <Mar animado={visible && !low} />}
+              {bioma.piedra && <Granito />}
+              {bioma.pueblo && <Pueblo />}
+              {bioma.sombraLejana && fx.shadows.enabled && (
+                <SombraLejana />
+              )}
               {bioma.rocas && <Rocas />}
             </SafeBoundary>
           )}

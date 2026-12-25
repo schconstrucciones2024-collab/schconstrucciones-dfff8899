@@ -115,6 +115,8 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
   };
   const caminar = (on: boolean) => {
     if (on && view !== "exterior") setView("exterior");
+    // El panel tapa medio visor y se quedaría con el teclado: al salir a caminar se cierra.
+    if (on) setOpen(null);
     e.setPaseo(on);
   };
   const nudge = (dx: number, dz: number) => {

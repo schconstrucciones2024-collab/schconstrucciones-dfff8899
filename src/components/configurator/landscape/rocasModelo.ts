@@ -3,7 +3,7 @@ import { PIEDRAS } from "@/lib/rocas";
 
 /**
  * Lee `public/paisaje/rocas.bin` (lo arma `tools/paisaje/rocas.py`): por piedra y nivel de detalle, posiciones, normales, cuánto cielo
- * ve cada vértice, cuán metido está en una grieta y los triángulos. Todo en enteros chicos: 230 KB para siete piedras.
+ * ve cada vértice, cuán metido está en una grieta y los triángulos. Todo en enteros chicos: 72 KB para tres piedras.
  */
 
 export type ModeloRoca = { niveles: THREE.BufferGeometry[] };

@@ -37,10 +37,13 @@ export type MundoPaseo = {
   troncos: (x: number, z: number) => readonly Circulo[];
   /** Altura del terreno. */
   suelo: (x: number, z: number) => number;
-  /** Radio máximo desde el centro del lote (m). */
+  /** Radio máximo (m) desde el centro del lote o desde `centro`. */
   limite: number;
+  centro?: Point;
   /** Metros que faltan para el agua (negativo = ya en el agua) y hacia dónde queda tierra adentro; sin mar, `null`. */
   agua: ((x: number, z: number) => { falta: number; tierra: Point }) | null;
+  /** Lo más bajo que se pisa: entre las rocas, más abajo el agua ya tapa las rodillas. */
+  vado?: number;
 };
 
 const SIN_TRONCOS: readonly Circulo[] = [];
@@ -209,15 +212,68 @@ export function despegar(p: Point, y: number, mundo: MundoPaseo): Point {
         movio = true;
       }
     }
-    const r = Math.hypot(x, z);
+    const cx = mundo.centro?.x ?? 0,
+      cz = mundo.centro?.z ?? 0,
+      r = Math.hypot(x - cx, z - cz);
     if (r > mundo.limite) {
-      x *= mundo.limite / r;
-      z *= mundo.limite / r;
+      x = cx + ((x - cx) * mundo.limite) / r;
+      z = cz + ((z - cz) * mundo.limite) / r;
     }
     if (!movio) break;
   }
   return { x, z };
 }
+
+// ---------- El terreno ----------
+
+/** Cuánto puede subir el terreno en lo que mide un paso (m): con más que eso no se camina, se trepa o se rodea. */
+export const CUESTA = { adelante: 0.3, alza: 0.36 } as const;
+
+/** ¿El terreno corta el paso en esa dirección (largo 1)? Porque es demasiado empinado o porque el agua es honda. */
+function corta(c: Caminante, ux: number, uz: number, largo: number, mundo: MundoPaseo): boolean {
+  if (
+    mundo.vado !== undefined &&
+    c.y >= mundo.vado &&
+    apoyo(c.x + ux * largo, c.z + uz * largo, c.y, mundo).y < mundo.vado
+  )
+    return true;
+  return (
+    !c.aire &&
+    mundo.suelo(c.x + ux * CUESTA.adelante, c.z + uz * CUESTA.adelante) > c.y + CUESTA.alza
+  );
+}
+
+/** Contra una piedra empinada o al borde del agua honda se sigue por el costado, a la misma altura; `null` si tampoco se puede. */
+function porLaCuesta(c: Caminante, p: Point, mundo: MundoPaseo): Point | null {
+  const dx = p.x - c.x,
+    dz = p.z - c.z,
+    l = Math.hypot(dx, dz);
+  if (l < 1e-6 || !corta(c, dx / l, dz / l, l, mundo)) return p;
+  const e = CUESTA.adelante,
+    gx = mundo.suelo(c.x + e, c.z) - mundo.suelo(c.x - e, c.z),
+    gz = mundo.suelo(c.x, c.z + e) - mundo.suelo(c.x, c.z - e),
+    g = Math.hypot(gx, gz);
+  if (g < 1e-4) return null;
+  const k = (dz * gx - dx * gz) / g,
+    largo = Math.abs(k),
+    ux = (-gz / g) * Math.sign(k),
+    uz = (gx / g) * Math.sign(k);
+  if (largo < 1e-4 || corta(c, ux, uz, largo, mundo)) return null;
+  const q = { x: c.x + ux * largo, z: c.z + uz * largo };
+  return cabe(q.x, q.z, c.y, mundo) ? q : null;
+}
+
+/** ¿Alcanza el lugar para pararse? En una cara empinada no. */
+const seSostiene = (x: number, z: number, mundo: MundoPaseo) => {
+  const e = 0.2;
+  return (
+    Math.hypot(
+      mundo.suelo(x + e, z) - mundo.suelo(x - e, z),
+      mundo.suelo(x, z + e) - mundo.suelo(x, z - e),
+    ) <
+    2 * e
+  );
+};
 
 // ---------- El cuerpo ----------
 
@@ -277,7 +333,7 @@ export const TREPAR = { alto: 1.05, tarda: 1.05, insiste: 0.22 } as const;
 export const largoDePaso = (v: number) => 0.42 + 0.23 * v;
 const suave = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 
-/** Un borde alto justo adelante, con lugar para pararse arriba. */
+/** Un borde alto justo adelante, con lugar para pararse arriba: un deck, un piso o una piedra. */
 function dondeTrepar(c: Caminante, dir: Point, mundo: MundoPaseo): Caminante["trepa"] {
   for (const d of [0.42, 0.55, 0.7]) {
     const x = c.x + dir.x * d,
@@ -292,6 +348,9 @@ function dondeTrepar(c: Caminante, dir: Point, mundo: MundoPaseo): Caminante["tr
         sobre(x, z, s)
       )
         alto = Math.max(alto, s.y1);
+    const tierra = mundo.suelo(x, z);
+    if (tierra > c.y + CUERPO.sube && tierra <= c.y + TREPAR.alto && seSostiene(x, z, mundo))
+      alto = Math.max(alto, tierra);
     if (alto === -Infinity) continue;
     // Entre el borde y ese lugar no puede haber nada: por arriba de una baranda no se pasa.
     let libre = true;
@@ -332,9 +391,11 @@ export function caminar(c: Caminante, quiere: Point, dt: number, mundo: MundoPas
   for (let i = 0; i < tramos; i++) {
     const nx = c.x + (c.vx * dt) / tramos,
       nz = c.z + (c.vz * dt) / tramos,
-      p = despegar({ x: nx, z: nz }, c.y, mundo);
+      libre = despegar({ x: nx, z: nz }, c.y, mundo);
     // Un lugar más angosto que el cuerpo: no se pasa.
-    if (!cabe(p.x, p.z, c.y, mundo)) break;
+    if (!cabe(libre.x, libre.z, c.y, mundo)) break;
+    const p = porLaCuesta(c, libre, mundo);
+    if (!p) break;
     c.x = p.x;
     c.z = p.z;
     if (c.aire) continue;
@@ -372,7 +433,7 @@ export function caminar(c: Caminante, quiere: Point, dt: number, mundo: MundoPas
       c.vx = rx;
       c.vz = rz;
     }
-    // Empujar contra el borde de un deck o de un piso sin escalones: se sube.
+    // Empujar contra el borde de un deck, de un piso sin escalones o de una piedra: se sube.
     if (!c.aire && pide > 0.4 && r < pide * 0.45) {
       c.empuja += dt;
       if (c.empuja > TREPAR.insiste) {

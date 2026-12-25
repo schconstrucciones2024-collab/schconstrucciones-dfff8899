@@ -7,6 +7,7 @@ import {
   type FoliageTexture,
   type SoilTexture,
 } from "./atlas";
+import { conSombraLejana } from "./sombraLejana";
 
 /**
  * Materiales del paisaje: follaje, corteza y terreno. Son `MeshStandardMaterial` de three.js (la misma luz, sombras,
@@ -160,6 +161,8 @@ export function createFoliageMaterial(
     alto?: number;
     /** Cuánto se rellena el follaje a la distancia: una copa no se tiene que vaciar; un pasto, sí. */
     lleno?: number;
+    /** Pastos y matas: les llega la sombra de lo que tienen alrededor (ver `sombraLejana.ts`). */
+    alPie?: boolean;
   } = {},
 ) {
   const material = new THREE.MeshStandardMaterial({
@@ -220,8 +223,9 @@ export function createFoliageMaterial(
           reflectedLight.directDiffuse += leafIrradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );`,
         ),
       );
+    if (o.alPie) conSombraLejana(shader, { planta: true });
   };
-  material.customProgramCacheKey = () => `follaje-${wrap}-${trans}-${lleno}`;
+  material.customProgramCacheKey = () => `follaje-${wrap}-${trans}-${lleno}-${!!o.alPie}`;
   return material;
 }
 
@@ -340,7 +344,34 @@ vec3 entonarSuelo( vec3 c, vec4 tinte, float gris, float mancha ) {
   c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, ( 1.0 - 0.24 * tinte.a ) * ( 1.0 - gris ) );
   c = mix( c, c * vec3( 1.34, 1.13, 0.6 ), smoothstep( 0.5, 0.8, mancha ) * 0.8 * tinte.a );
   return mix( c, c * vec3( 0.8, 0.9, 0.74 ), ( 1.0 - smoothstep( 0.16, 0.42, mancha ) ) * 0.6 * tinte.a );
-}`;
+}
+#ifdef COSTERO
+/**
+ * Médanos y calles de arena (Punta del Diablo): el pasto ralo lleva sus propios tonos, verde apagado en los bajos y pajizo en lo alto,
+ * con el detalle de la foto, y avanza sobre la arena brizna por brizna. La calle queda apisonada, con las dos huellas de los autos.
+ * "base" y "otro" son las lecturas de los dos suelos y uDonde dice cuál es el pasto. Deja en "cual" cuánto se ve del segundo.
+ */
+vec3 sueloDeCosta( vec3 base, vec3 otro, vec2 en, float calle, float n1, float n2, inout float cual ) {
+  vec3 yerba = mix( base, otro, uDonde ), arena = mix( otro, base, uDonde );
+  float cubre = mix( 1.0 - cual, cual, uDonde ), hebra = dot( yerba, vec3( 0.2126, 0.7152, 0.0722 ) ) / 0.072;
+  float medio = terrainNoise( en * 0.83 + 5.0 ), menudo = terrainNoise( en * 3.7 ), brizna = terrainNoise( en * 17.0 ) * 0.6 + terrainNoise( en * 43.0 ) * 0.4;
+  // claros de arena dentro del pasto, más chicos que las manchas del reparto
+  cubre *= 1.0 - 0.85 * smoothstep( 0.54, 0.9, medio * 0.62 + menudo * 0.38 + 0.42 * ( brizna - 0.5 ) );
+  float orilla = 4.0 * cubre * ( 1.0 - cubre );
+  cubre = smoothstep( 0.3, 0.7, cubre + orilla * ( 0.3 * ( hebra - 1.0 ) + 0.3 * ( menudo - 0.5 ) + 1.3 * ( brizna - 0.5 ) ) );
+  float bajo = smoothstep( 0.34, 0.66, terrainFbm( en * 0.05 + 21.0 ) );
+  vec3 verde = mix( vec3( 0.165, 0.17, 0.068 ), vec3( 0.088, 0.115, 0.036 ), bajo );
+  float pajizo = clamp( 0.18 + 0.75 * smoothstep( 0.36, 0.72, 0.55 * medio + 0.45 * n1 ) - 0.32 * bajo + 0.3 * ( menudo - 0.5 ), 0.0, 1.0 );
+  yerba = mix( verde, vec3( 0.315, 0.25, 0.135 ), pajizo ) * mix( 1.0, clamp( hebra, 0.2, 2.4 ), 0.9 ) * ( 0.78 + 0.44 * brizna );
+  arena *= mix( vec3( 0.76, 0.69, 0.575 ), vec3( 0.84, 0.77, 0.655 ), n1 ) * ( 0.95 + 0.1 * medio );
+  // la calle: arena apisonada y más gris, con dos huellas
+  float huella = smoothstep( 0.34, 0.5, calle ) * ( 1.0 - smoothstep( 0.66, 0.86, calle + 0.12 * ( menudo - 0.5 ) ) );
+  float pisada = smoothstep( 0.25, 0.7, calle + 0.3 * ( medio - 0.5 ) );
+  arena *= mix( vec3( 1.0 ), vec3( 0.86, 0.86, 0.87 ), pisada ) * ( 1.0 - 0.13 * huella );
+  cual = mix( 1.0 - cubre, cubre, uDonde );
+  return mix( arena, yerba, cubre );
+}
+#endif`;
 
 const TERRAIN_MAP = /* glsl */ `
 vec2 wxz = vSuelo.xz;
@@ -362,7 +393,12 @@ float lugar = 0.0;
   lugar = smoothstep( uCasa.z + 3.0, uCasa.z + 9.0, length( wxz - uCasa.xy ) + ( n1 - 0.5 ) * 11.0 );
   #ifdef POR_MANCHAS
     // detrás de la playa se reparten: el pasto donde hay pastizal y la arena donde no
-    float cubre = smoothstep( 0.12, 0.88, masks.b * 0.95 + ( n1 - 0.5 ) * 0.9 + ( n2 - 0.5 ) * 0.5 );
+    float corre = ( n1 - 0.5 ) * 0.9 + ( n2 - 0.5 ) * 0.5;
+    #ifdef COSTERO
+      // donde no hay nada de pasto, la arena queda limpia
+      corre *= smoothstep( 0.0, 0.16, masks.b );
+    #endif
+    float cubre = smoothstep( 0.12, 0.88, masks.b * 0.95 + corre );
     lugar *= mix( 1.0 - cubre, cubre, uDonde );
   #endif
   // el borde no es un degradé: el pasto avanza sobre la arena en manchas y briznas
@@ -374,10 +410,14 @@ float lugar = 0.0;
   float mancha = terrainFbm( wxz * 0.11 + 11.0 ) + ( n2 - 0.5 ) * 0.4;
   // segunda lectura girada y a otra escala: suma variación amplia
   vec3 baseCol = mix( LEER( map, vMapUv ).rgb, texture2D( map, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 );
-  baseCol = entonarSuelo( baseCol, uBaseTint, uGris.x, mancha );
-  #ifdef OTRO_SUELO
-    vec3 lugarCol = mix( LEER( uLugarMap, vMapUv ).rgb, texture2D( uLugarMap, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 );
-    baseCol = mix( baseCol, entonarSuelo( lugarCol, uLugarTint, uGris.y, mancha ), lugar );
+  #ifdef COSTERO
+    baseCol = sueloDeCosta( baseCol, mix( LEER( uLugarMap, vMapUv ).rgb, texture2D( uLugarMap, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 ), wxz, masks.a, n1, n2, lugar );
+  #else
+    baseCol = entonarSuelo( baseCol, uBaseTint, uGris.x, mancha );
+    #ifdef OTRO_SUELO
+      vec3 lugarCol = mix( LEER( uLugarMap, vMapUv ).rgb, texture2D( uLugarMap, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 );
+      baseCol = mix( baseCol, entonarSuelo( lugarCol, uLugarTint, uGris.y, mancha ), lugar );
+    #endif
   #endif
   vec3 soilCol = texture2D( uSoilMap, soilUv ).rgb;
   soilCol = mix( soilCol, texture2D( uSoilMap, terrainRot * soilUv * 0.41 + 0.17 ).rgb, 0.25 + 0.3 * n1 );
@@ -438,6 +478,8 @@ export function createTerrainMaterial(
     mar: number | null;
     /** Equipos modestos: menos lecturas de textura. */
     simple: boolean;
+    /** Médanos y calles de arena: los dos suelos (con `manchas`) llevan los tonos de `sueloDeCosta`. */
+    costero?: boolean;
   },
 ) {
   const material = new THREE.MeshStandardMaterial({
@@ -483,6 +525,7 @@ export function createTerrainMaterial(
     if (o.manchas != null) {
       defines.POR_MANCHAS = "";
       uniforms.uDonde = { value: o.manchas };
+      if (o.costero) defines.COSTERO = "";
     }
   }
   if (o.mar !== null) {
@@ -543,6 +586,7 @@ export function createTerrainMaterial(
           "float ambientOcclusion = ( mix( texture2D( aoMap, vAoMapUv ).r, texture2D( uSoilOrm, soilUv ).r, litter ) - 1.0 ) * aoMapIntensity + 1.0;",
         ),
       );
+    conSombraLejana(shader, { suelo: true });
   };
   material.customProgramCacheKey = () => `terreno ${Object.keys(defines).join(" ")}`;
   return material;
