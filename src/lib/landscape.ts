@@ -196,7 +196,7 @@ export type Bioma = {
   pueblo?: () => Pueblo;
   /** Hasta dónde se dibuja la sombra de lo que rodea a la casa (centro y medio lado del cuadrado, m). Sin esto, no proyecta. */
   sombraLejana?: { x: number; z: number; radio: number };
-  /** Cuánto de calle o senda de arena hay (0–1). */
+  /** Qué tan al medio de una calle queda cada lugar (ver `calleEn`). */
   calle?: (x: number, z: number) => number;
   /** Distancia "de claro" a la que empieza el bosque en la dirección de (x, z). */
   edge: (x: number, z: number) => number;
@@ -210,6 +210,8 @@ export type Bioma = {
   darts: number;
   /** Grupos de butiás sueltos en el pastizal. */
   palmGroups: number;
+  /** Butiás plantados en un lugar fijo: los de los jardines del pueblo. */
+  palmas?: () => readonly { x: number; z: number; porte: number }[];
   /** Probabilidad de arbustos (0–1). */
   shrubs: (x: number, z: number) => number;
   /** Matas de pasto alto: desde qué distancia "de claro" y con qué densidad. */
@@ -520,6 +522,7 @@ function fullForest(bioma: Bioma): (ForestTree & { priority: number })[] {
       make("palmera", x, z, 0.8 + rand() * 0.45, -1);
     }
   }
+  for (const p of bioma.palmas?.() ?? []) make("palmera", p.x, p.z, p.porte, -1);
   // Bosque: dardos al azar sobre el anillo, aceptados según la densidad y si no pisan a otro.
   for (let i = 0; i < bioma.darts; i++) {
     const a = rand() * Math.PI * 2,

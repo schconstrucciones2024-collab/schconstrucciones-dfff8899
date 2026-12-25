@@ -31,8 +31,8 @@ export type Escenario = {
   arranque?: Arranque;
   /** Suelo del lugar: "lote" repite el que eligió la persona; si no, el suyo rodea al del lote. "mixto": arena y pasto, por manchas. */
   suelo: "lote" | "pasto" | "arena" | "mixto";
-  /** Lo que tapa el suelo por zonas: la hojarasca bajo los árboles ("lote": según el suelo del lote) o la roca pelada. */
-  hojarasca: "lote" | "suelo-bosque" | "suelo-arena" | "granito";
+  /** Lo que tapa el suelo por zonas: la hojarasca bajo los árboles ("lote": según el suelo del lote) o el balasto de las calles. */
+  hojarasca: "lote" | "suelo-bosque" | "suelo-arena" | "suelo-balasto";
   tinteHojarasca: readonly [number, number, number];
   /** Cuánto oscurecen el suelo las copas de los árboles (0–1): más, cuanto más cerrado el monte. */
   sombraCopas: number;
@@ -137,11 +137,11 @@ export const ESCENARIOS: Escenario[] = [
     name: "Punta del Diablo",
     hint: "Una ensenada con granito, médanos y un pueblo de pescadores",
     texto:
-      "Una ensenada entre dos puntas de granito, con médanos, calles de arena, casas bajas y barcas de pesca. Se puede ir a pie de la playa al pueblo. Está inspirado en Punta del Diablo, en Rocha: no es una réplica ni un terreno real, y las casas del pueblo son ambientación.",
+      "Una ensenada entre dos puntas de granito, con médanos, calles de balasto, casas bajas y barcas de pesca. Se puede ir a pie de la playa al pueblo. Está inspirado en Punta del Diablo, en Rocha: no es una réplica ni un terreno real, y las casas del pueblo son ambientación.",
     arranque: "costa",
     suelo: "mixto",
-    hojarasca: "granito",
-    tinteHojarasca: [1.95, 1.78, 1.68],
+    hojarasca: "suelo-balasto",
+    tinteHojarasca: [1.96, 1.9, 2.3],
     sombraCopas: 0.45,
     tinteLugar: { rgb: [0.8, 0.72, 0.6], verde: 0 },
     tintePasto: { rgb: [1.86, 1.42, 0.98], verde: 0.7, gris: 0.3 },

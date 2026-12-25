@@ -61,7 +61,7 @@ export type FoliageTexture =
   | "cortadera"
   | "hoja-palmera";
 export type BarkTexture = "corteza-pino" | "corteza-eucalipto" | "corteza-palmera";
-export type SoilTexture = "suelo-bosque" | "suelo-arena" | "granito";
+export type SoilTexture = "suelo-bosque" | "suelo-arena" | "suelo-balasto" | "granito";
 
 export const foliageUrl = (name: FoliageTexture, small: boolean) =>
   `/paisaje/${name}${small ? "-512" : ""}.webp`;
@@ -78,5 +78,6 @@ export const TEXTURE_TILE_M: Record<BarkTexture | SoilTexture, number> = {
   "corteza-palmera": 1.3,
   "suelo-bosque": 2,
   "suelo-arena": 2,
+  "suelo-balasto": 1.5,
   granito: 1.5,
 };

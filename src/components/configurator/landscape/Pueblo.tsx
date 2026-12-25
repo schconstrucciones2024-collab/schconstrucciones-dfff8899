@@ -6,6 +6,7 @@ import { deUna } from "@/lib/tandas";
 import { cieloUniforms } from "../cieloUniforms";
 import { giroRad, useEscenarioVisto, useLandscapeLevel } from "./escenarioVisto";
 import { despejeRocas, useDespeje } from "./Landscape";
+import { patchHilos } from "./materials";
 import { mallasDePueblo } from "./puebloGeometria";
 import { proyectar } from "./sombraLejana";
 import { cargarFotosDelPueblo, createPuebloMaterial, type FotosDelPueblo } from "./puebloMaterial";
@@ -42,16 +43,16 @@ export function Pueblo() {
   }, [chicas]);
   const mallas = useMemo(() => deUna(mallasDePueblo(bioma, fino)), [bioma, fino]),
     material = useMemo(() => fotos && createPuebloMaterial(fotos, despejeRocas), [fotos]),
-    hilo = useMemo(
-      () =>
-        new THREE.LineBasicMaterial({
-          transparent: true,
-          opacity: 0.55,
-          // sin profundidad: si no, el sombreado de contacto dibuja un halo alrededor de cada hilo
-          depthWrite: false,
-        }),
-      [],
-    );
+    hilo = useMemo(() => {
+      const m = new THREE.LineBasicMaterial({
+        transparent: true,
+        opacity: 0.55,
+        // sin profundidad: si no, el sombreado de contacto dibuja un halo alrededor de cada hilo
+        depthWrite: false,
+      });
+      m.onBeforeCompile = (shader) => patchHilos(shader, despejeRocas);
+      return m;
+    }, []);
   useEffect(() => () => material?.dispose(), [material]);
   useEffect(() => () => hilo.dispose(), [hilo]);
   useEffect(() => invalidate(), [material, mallas, invalidate]);

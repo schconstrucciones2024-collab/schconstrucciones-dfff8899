@@ -236,7 +236,8 @@ describe("a pie por el lugar", () => {
 
   it.each([
     ["la playa", 62, 0],
-    ["las barcas", 74, 52],
+    ["las barcas", 76, 49.5],
+    ["los guinches", 57.8, 45.2],
     ["las lajas", 100, 92],
     ["la calle del pueblo", 14, 90],
     ["la ladera", -60, 30],

@@ -53,7 +53,6 @@ import { cargarFotosDelPueblo } from "./puebloMaterial";
 import { MACIZO, cambioLaSombra, proyectar } from "./sombraLejana";
 import { enTandas, idle, whenIdle } from "./libre";
 import { apoyarCasa, mallaDeCosta } from "./mallaDeCosta";
-import { GRIS_GRANITO } from "./rocaMaterial";
 import { cargarRocas } from "./rocasModelo";
 import { useApoyo } from "./useApoyo";
 import {
@@ -217,8 +216,8 @@ function loadAssetsDeCosta(small: boolean): Promise<LandscapeAssets> {
           acacia: createFoliageMaterial(acacia, despeje, {
             wrap: 0.55,
             roughness: 0.66,
-            translucency: 0.34,
-            color: new THREE.Color(0.86, 0.84, 0.72),
+            translucency: 0.24,
+            color: new THREE.Color(0.57, 0.43, 0.38),
           }),
           pinoCosta: createFoliageMaterial(pino, despeje, {
             wrap: 0.62,
@@ -688,7 +687,7 @@ export function Terrain({ ground, baseMap }: { ground: Suelo; baseMap: THREE.Tex
           ),
           manchas: escenario.suelo === "mixto" ? (suelo === "pasto" ? 1 : 0) : null,
           soilTint: new THREE.Color(...escenario.tinteHojarasca),
-          soilGris: escenario.hojarasca === "granito" ? GRIS_GRANITO : 0,
+          soilGris: escenario.hojarasca === "suelo-balasto" ? 0.1 : 0,
           sombra: escenario.sombraCopas,
           casa,
           mar: bioma.mar?.nivel ?? null,

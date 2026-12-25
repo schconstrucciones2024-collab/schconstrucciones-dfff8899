@@ -98,13 +98,16 @@ def lienzo():
 
 
 def brazada(azar, ramas, abre, alto):
-    """Ramas que suben desde el pie y se abren en abanico, en tres planos: el de atrás, en sombra."""
+    """
+    Ramas que suben desde el pie y se abren en abanico, en tres planos. El de atrás queda en sombra y más corto: se ve solo por los
+    huecos. Las puntas van con luz: si el contorno sale oscuro, de lejos cada mata se lee como una pelota.
+    """
     im, d = lienzo()
-    for plano, luz in ((0, 0.5), (1, 0.78), (2, 1.06)):
+    for plano, luz, mide in ((0, 0.46, 0.74), (1, 0.9, 1.0), (2, 1.02, 0.84)):
         for k in range(ramas):
             lejos = (k + 0.5) / ramas * 2 - 1 + azar.uniform(-0.12, 0.12)
-            a = -math.pi / 2 + lejos * abre * (1 - 0.12 * plano)
-            largo = N * azar.uniform(*alto) * (1 - 0.26 * abs(lejos)) * (1 - 0.13 * plano)
+            a = -math.pi / 2 + lejos * abre * (0.8 if plano == 0 else 1 - 0.1 * plano)
+            largo = N * azar.uniform(*alto) * (1 - 0.26 * abs(lejos)) * mide
             pts = tallo(d, N / 2 + lejos * N * 0.05, N * 0.975, a, largo, -lejos * 0.5 + azar.uniform(-0.2, 0.2), N * 0.009, luz)
             # brotes de costado, y encima las hojas de la rama
             for _ in range(3):
@@ -118,9 +121,9 @@ def brazada(azar, ramas, abre, alto):
 
 
 def de_frente(azar):
-    """Mata cerrada: ramitas cortas que miran hacia todos lados; las del medio, encima y con más luz."""
+    """Mata cerrada: un fondo en sombra que se ve por los huecos, y encima ramitas cortas que miran hacia todos lados, con luz hasta el borde."""
     im, d = lienzo()
-    capas = ((0.31, 30, 0.46), (0.25, 26, 0.66), (0.17, 20, 0.88), (0.1, 16, 1.08))
+    capas = ((0.14, 30, 0.44), (0.31, 26, 0.9), (0.22, 20, 0.97), (0.1, 16, 1.04))
     for radio, cuantas, luz in capas:
         for k in range(cuantas):
             g = k / cuantas * TAU + azar.uniform(-0.2, 0.2)
@@ -136,10 +139,10 @@ def de_frente(azar):
 def colgante(azar):
     """Rama de eucalipto: baja desde arriba y las hojas largas cuelgan de canto."""
     im, d = lienzo()
-    for plano, luz in ((0, 0.6), (1, 0.84), (2, 1.05)):
+    for plano, luz, mide in ((0, 0.55, 0.78), (1, 0.92, 1.0), (2, 1.03, 0.9)):
         for k in range(5):
             lejos = (k + 0.5) / 5 * 2 - 1 + azar.uniform(-0.15, 0.15)
-            largo = N * azar.uniform(0.5, 0.78) * (1 - 0.22 * abs(lejos))
+            largo = N * azar.uniform(0.5, 0.78) * (1 - 0.22 * abs(lejos)) * mide
             a = math.pi / 2 - lejos * 0.95
             pts = tallo(d, N / 2 + lejos * N * 0.03, N * 0.03, a, largo, lejos * 0.85, N * 0.006, luz)
             vestir(d, azar, pts, EUCALIPTO, luz, desde=0.16)

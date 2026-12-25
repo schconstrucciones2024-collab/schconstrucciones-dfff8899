@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { rng, type Bioma } from "@/lib/landscape";
 import {
   GALERIA,
-  type Barca,
-  type Bulto,
+  altoDelTecho,
+  cuerposDe,
   type Casa,
   type Cerco,
   type Color,
@@ -11,11 +11,16 @@ import {
   type Pueblo,
 } from "@/lib/pueblo";
 import type { Tarea } from "@/lib/tandas";
+import { armarBarca, armarBulto, armarGuinche } from "./barcasGeometria";
+import { armarPlanta } from "./jardinGeometria";
+import { Hilos } from "./puebloHilos";
 import { Malla, SIN_BASE, TODAS, type P3 } from "./puebloMalla";
+import { BLANCO, HIERRO, MADERA, MADERA_NUEVA, VIDRIO, pintada, por } from "./puebloTintes";
 
 /**
- * Las casas, los postes, los cercos y las barcas del pueblo, pieza por pieza: paredes con sus huecos, aberturas con marco y vidrio,
- * techos de quincha gruesa o de chapa con sus cenefas, galerías, balcones, pilotes con su escalera, chimeneas y tanques.
+ * Las casas, los postes y los cercos del pueblo, pieza por pieza: paredes con sus huecos, aberturas con marco y vidrio,
+ * techos de quincha gruesa, de losa o de chapa a una, dos o cuatro aguas con sus cenefas, galerías, balcones, pilotes con su escalera,
+ * chimeneas y tanques.
  *
  * El detalle baja con la distancia: lo que se puede tener cerca al caminar lleva todo (2); la loma, las piezas grandes (1), y lo que
  * queda lejos o se ve en un equipo modesto, los volúmenes con sus aberturas pintadas (0).
@@ -24,17 +29,9 @@ import { Malla, SIN_BASE, TODAS, type P3 } from "./puebloMalla";
 export type Detalle = 0 | 1 | 2;
 export type Suelo = (x: number, z: number) => number;
 
-const VIDRIO: Color = [0.035, 0.045, 0.05],
-  CORTINA: Color = [0.3, 0.28, 0.24],
-  MADERA: Color = [0.95, 0.92, 0.88],
-  MADERA_NUEVA: Color = [0.86, 0.62, 0.4],
-  HIERRO: Color = [0.07, 0.07, 0.075],
+const CORTINA: Color = [0.3, 0.28, 0.24],
   LOSA: Color = [0.42, 0.41, 0.39],
-  PAJA_CORTADA: Color = [0.62, 0.52, 0.4],
-  BLANCO: Color = [0.78, 0.76, 0.71];
-const por = (c: Color, k: number): Color => [c[0] * k, c[1] * k, c[2] * k];
-/** La foto de las tablas es gris: este tinte la lleva al color de una madera pintada. */
-const pintada = (c: Color): Color => [c[0] * 2.2, c[1] * 2.4, c[2] * 2.5];
+  PAJA_CORTADA: Color = [0.62, 0.52, 0.4];
 
 /* ------------------------------------------------------------------------------------------------ aberturas */
 
@@ -49,11 +46,66 @@ type Vano = {
 type Lado = 0 | 1 | 2 | 3;
 const ALTO_PISO = 2.62;
 
-const esPinon = (c: Casa, lado: Lado) => c.techo.tipo !== "losa" && (c.pinon ? lado < 2 : lado > 1);
+const esPinon = (c: Casa, lado: Lado) =>
+  c.techo.tipo !== "losa" && c.techo.aguas === 2 && (c.pinon ? lado < 2 : lado > 1);
 const largoDe = (c: Casa, lado: Lado) => (lado < 2 ? c.ancho : c.fondo);
+/** Hasta dónde sube una pared, de izquierda a derecha mirándola de afuera: (metros desde el medio, altura). */
+function cresta(c: Casa, lado: Lado): readonly (readonly [number, number])[] {
+  const h = largoDe(c, lado) / 2,
+    { tipo, aguas, sube } = c.techo,
+    // con techo plano, hasta el antepecho
+    y = tipo === "losa" ? c.muro + 0.34 : c.muro;
+  if (esPinon(c, lado))
+    return [
+      [-h, y],
+      [0, y + sube * h],
+      [h, y],
+    ];
+  // a un agua, el lado alto es el frente
+  const alto = tipo !== "losa" && aguas === 1 ? y + sube * c.fondo : y;
+  return [
+    [-h, lado === 0 || lado === 2 ? alto : y],
+    [h, lado === 0 || lado === 3 ? alto : y],
+  ];
+}
+/** Altura de la pared a `u` metros de su medio. */
+function altoEn(borde: ReturnType<typeof cresta>, u: number): number {
+  for (let i = 1; i < borde.length; i++) {
+    const [u0, y0] = borde[i - 1] as readonly [number, number],
+      [u1, y1] = borde[i] as readonly [number, number];
+    if (u <= u1 || i === borde.length - 1) return y0 + ((y1 - y0) * (u - u0)) / (u1 - u0);
+  }
+  return 0;
+}
+
+/** Las aberturas de una alpina: todas en los piñones, donde entran debajo del techo. */
+function vanosDeAlpina(c: Casa, lado: Lado, azar: () => number): Vano[] {
+  if (!esPinon(c, lado)) return [];
+  const borde = cresta(c, lado),
+    entra = (ancho: number, techo: number) => altoEn(borde, ancho / 2 + 0.12) > techo + 0.16,
+    out: Vano[] = [];
+  for (const [tipo, y, ancho, alto] of lado === 0
+    ? ([
+        ["ventanal", 0.03, 1.7, 2.02],
+        ["puerta", 0, 0.9, 2.02],
+        ["ventana", 2.42, 0.95, 0.85],
+        ["ventana", 2.42, 0.6, 0.66],
+      ] as const)
+    : ([
+        ["ventana", 0.95, 1, 1.05],
+        ["ventana", 2.42, 0.6, 0.66],
+      ] as const)) {
+    if (out.some((v) => v.y + v.alto > y) || !entra(ancho, y + alto)) continue;
+    if (lado === 1 && azar() < 0.3) continue;
+    out.push({ tipo, u: 0, y, ancho, alto });
+  }
+  return out;
+}
 
 function vanosDe(c: Casa, lado: Lado, azar: () => number): Vano[] {
+  if (c.muro < 1.6) return vanosDeAlpina(c, lado, azar);
   const out: Vano[] = [],
+    unAgua = c.techo.tipo !== "losa" && c.techo.aguas === 1,
     largo = largoDe(c, lado),
     dintel = Math.min(2.08, (c.pisos === 2 ? ALTO_PISO : c.muro) - 0.17),
     n = Math.max(2, Math.round(largo / 2.2)),
@@ -64,7 +116,8 @@ function vanosDe(c: Casa, lado: Lado, azar: () => number): Vano[] {
         : lado === 1 && azar() < 0.55
           ? Math.floor(azar() * n)
           : -1,
-    grandes = lado === 0 && (c.techo.tipo === "losa" || c.galeria !== null || azar() < 0.2),
+    grandes =
+      lado === 0 && (c.techo.tipo === "losa" || unAgua || c.galeria !== null || azar() < 0.2),
     aire = c.postigos ? 1.15 : 0.62,
     chicas = 0.76 + azar() * 0.2,
     anchas = 1.05 + azar() * 0.3,
@@ -104,6 +157,12 @@ function vanosDe(c: Casa, lado: Lado, azar: () => number): Vano[] {
       if ((lado === 0 && Math.abs(u) < 1.9) || azar() > (lado === 0 ? 0.8 : 0.5)) continue;
       out.push(ventana(u, ALTO_PISO + 2.08));
     }
+  } else if (unAgua && lado === 0) {
+    // el paño fijo de arriba, que aprovecha lo que sube el techo
+    const y = dintel + 0.3,
+      alto = c.muro + c.techo.sube * c.fondo - 0.3 - y;
+    if (alto > 0.34)
+      out.push({ tipo: "ventanal", u: 0, y, ancho: Math.min(largo - 1.3, 4.6), alto });
   } else if (esPinon(c, lado)) {
     // el altillo: una ventana en el piñón, si entra con aire hasta el techo
     const alto = 0.8,
@@ -143,15 +202,11 @@ function fachada(
     derecha: P3 = [ux, 0, ub],
     pinon = esPinon(c, lado),
     losa = c.techo.tipo === "losa",
-    // el antepecho del techo plano
-    alto = losa ? c.muro + 0.34 : c.muro,
-    punta = alto + (pinon ? (c.techo.sube * largo) / 2 : 0),
+    arriba = cresta(c, lado),
     borde = [
       new THREE.Vector2(-largo / 2, abajo),
       new THREE.Vector2(largo / 2, abajo),
-      new THREE.Vector2(largo / 2, alto),
-      ...(pinon ? [new THREE.Vector2(0, punta)] : []),
-      new THREE.Vector2(-largo / 2, alto),
+      ...[...arriba].reverse().map(([u, y]) => new THREE.Vector2(u, y)),
     ],
     vanos = vanosDe(c, lado, azar),
     // cara de la abertura, en metros sobre la pared y a `d` del filo
@@ -160,7 +215,8 @@ function fachada(
     dePared = () => m.pinta(c.pared.capa, c.pared.color);
   dePared();
   if (losa) m.aCieloAbierto();
-  else m.bajoTecho(punta, pinon ? c.techo.sube : 0);
+  else if (pinon) m.bajoTecho(() => altoEn(arriba, 0), c.techo.sube);
+  else m.bajoTecho((u) => altoEn(arriba, u));
   m.pared(
     borde,
     detalle === 2
@@ -419,8 +475,7 @@ function techoDeChapa(m: Malla, c: Casa, detalle: Detalle) {
     const a = en(s * largo, s * hasta, y(hasta)),
       b = en(-s * largo, s * hasta, y(hasta)),
       a1 = en(s * largo, 0, y(0)),
-      b1 = en(-s * largo, 0, y(0)),
-      bajar = (p: P3, d: number): P3 => [p[0], p[1] - d, p[2]];
+      b1 = en(-s * largo, 0, y(0));
     m.pinta("chapa", c.techo.color);
     m.cara([b, a, a1, b1], 0, -baja);
     if (detalle) {
@@ -451,6 +506,74 @@ function techoDeChapa(m: Malla, c: Casa, detalle: Detalle) {
       m.cara([c1, c0, d0, d1]);
     }
   }
+}
+
+const bajar = (p: P3, d: number): P3 => [p[0], p[1] - d, p[2]];
+
+/** A un agua: sube del fondo al frente, donde vuela más. */
+function techoDeUnAgua(m: Malla, c: Casa, detalle: Detalle) {
+  const A = c.ancho / 2 + 0.3,
+    atras = -c.fondo / 2 - 0.3,
+    adelante = c.fondo / 2 + c.techo.alero,
+    y = (b: number) => c.muro + 0.07 + c.techo.sube * (b + c.fondo / 2),
+    en = (s: number, b: number): P3 => [s * A, y(b), b],
+    p: [P3, P3, P3, P3] = [en(1, atras), en(-1, atras), en(-1, adelante), en(1, adelante)];
+  m.pinta("chapa", c.techo.color);
+  m.cara(p);
+  if (detalle) {
+    m.pinta("madera", MADERA_NUEVA, 0.46);
+    m.cara([bajar(p[1], 0.05), bajar(p[0], 0.05), bajar(p[3], 0.05), bajar(p[2], 0.05)]);
+  }
+  m.pinta("liso", c.carpinteria);
+  for (const [i, j, alto] of [
+    [0, 1, 0.13],
+    [2, 3, 0.2],
+    [1, 2, 0.17],
+    [3, 0, 0.17],
+  ] as const)
+    m.viga(
+      bajar(p[i], 0.055),
+      bajar(p[j], 0.055),
+      0.03,
+      alto,
+      i % 2 ? [1, 0, 0] : [0, 0, 1],
+      detalle === 2,
+    );
+}
+
+/** A cuatro aguas, todas con la misma pendiente: la cumbrera va a lo largo del lado mayor. */
+function techoDeCuatroAguas(m: Malla, c: Casa, detalle: Detalle) {
+  const A = c.ancho / 2 + c.techo.alero,
+    B = c.fondo / 2 + c.techo.alero,
+    corto = Math.min(A, B),
+    abajo = c.muro + 0.07 - c.techo.sube * c.techo.alero,
+    arriba = abajo + c.techo.sube * corto,
+    e: readonly P3[] = [
+      [-A, abajo, B],
+      [A, abajo, B],
+      [A, abajo, -B],
+      [-A, abajo, -B],
+    ],
+    // las dos puntas de la cumbrera (la misma, si la planta es cuadrada)
+    r0: P3 = [-(A - corto), arriba, B - corto],
+    r1: P3 = [A - corto, arriba, -(B - corto)],
+    // qué punta le toca a cada esquina
+    sobre = A >= B ? [r0, r1, r1, r0] : [r0, r0, r1, r1];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    m.pinta("chapa", c.techo.color);
+    m.cara([e[i] as P3, e[j] as P3, sobre[j] as P3, sobre[i] as P3]);
+    m.pinta("liso", c.carpinteria);
+    m.viga(bajar(e[i] as P3, 0.055), bajar(e[j] as P3, 0.055), 0.03, 0.15, undefined, false);
+    if (!detalle) continue;
+    // la lima: el caballete que tapa el encuentro de dos aguas
+    m.pinta("liso", por(c.techo.color, 0.9));
+    m.viga(e[i] as P3, sobre[i] as P3, 0.24, 0.045, undefined, false);
+  }
+  if (!detalle) return;
+  m.viga(r0, r1, 0.26, 0.05, undefined, false);
+  m.pinta("liso", BLANCO, 0.5);
+  m.caja(-A, A, abajo - 0.05, abajo, -B, B, 8);
 }
 
 function techoPlano(m: Malla, c: Casa, detalle: Detalle) {
@@ -508,9 +631,14 @@ function chimenea(m: Malla, c: Casa, detalle: Detalle, azar: () => number) {
     largo = (c.pinon ? c.fondo : c.ancho) / 2,
     r = (azar() < 0.5 ? 1 : -1) * mitad * (0.25 + azar() * 0.25),
     e = (azar() < 0.5 ? 1 : -1) * largo * (0.2 + azar() * 0.45),
-    abajo = c.muro + c.techo.sube * (mitad - Math.abs(r)) - 0.35,
-    arriba = c.muro + c.techo.sube * mitad + 0.62 + azar() * 0.25,
     [a, , b] = en(e, r, 0),
+    aca = altoDelTecho(c, a, b),
+    abajo = aca - 0.45,
+    // más alta que la cumbrera; en un techo de una sola agua o plano, lo que hace falta para que tire
+    arriba =
+      (c.techo.aguas === 2 && c.techo.tipo !== "losa" ? altoDelTecho(c, 0, 0) : aca) +
+      0.62 +
+      azar() * 0.25,
     ancho = 0.3 + azar() * 0.08,
     fondo = 0.24 + azar() * 0.06;
   if (azar() < 0.22 && c.techo.tipo === "chapa") {
@@ -643,7 +771,8 @@ function galeria(m: Malla, c: Casa, suelo: (a: number, b: number) => number, det
   const b0 = c.fondo / 2,
     b1 = b0 + GALERIA,
     A = c.ancho / 2 - 0.05,
-    contra = c.pinon ? 2.52 : Math.max(2.3, c.muro - 0.22),
+    // si la pared del frente es alta, el techo se le apoya a la altura del dintel
+    contra = c.pinon || c.techo.aguas === 1 ? 2.52 : Math.max(2.3, c.muro - 0.22),
     adelante = c.galeria === "techada" ? contra - 0.34 : contra - 0.06,
     parantes = c.ancho > 6 ? 4 : 3,
     lados = detalle === 2 ? 7 : 4,
@@ -782,6 +911,34 @@ function sobrePilotes(
   m.caja(-A - 0.03, A + 0.03, -0.24, 0.02, -B - 0.03, B + 0.03);
 }
 
+/** El cuerpo bajo del costado. Si la casa es de dos plantas, arriba lleva una terraza. */
+function armarAla(m: Malla, c: Casa, abajo: number, detalle: Detalle, azar: () => number) {
+  const ala = cuerposDe(c)[1];
+  if (!ala || !c.ala) return;
+  m.en(ala.x, c.piso, ala.z, c.giro);
+  // la pared que da a la casa no se ve
+  for (const lado of [0, 1, c.ala.lado > 0 ? 2 : 3] as const)
+    fachada(m, ala, lado, abajo, detalle, azar);
+  techoPlano(m, ala, detalle);
+  if (detalle === 2 && c.pisos === 2) {
+    const A = (ala.ancho / 2 - 0.08) * c.ala.lado,
+      contra = (-ala.ancho / 2) * c.ala.lado,
+      B = ala.fondo / 2 - 0.08;
+    baranda(
+      m,
+      [
+        [contra, B],
+        [A, B],
+        [A, -B],
+        [contra, -B],
+      ],
+      ala.muro + 0.38,
+      MADERA_NUEVA,
+    );
+  }
+  m.en(c.x, c.piso, c.z, c.giro);
+}
+
 /* ------------------------------------------------------------------------------------------------ la casa entera */
 
 export function armarCasa(m: Malla, c: Casa, suelo: Suelo, detalle: Detalle) {
@@ -805,13 +962,16 @@ export function armarCasa(m: Malla, c: Casa, suelo: Suelo, detalle: Detalle) {
     if (lado === 0) entrada = vanos.find((v) => v.tipo === "puerta")?.u ?? 0;
   }
   if (c.techo.tipo === "quincha") techoDeQuincha(m, c, detalle, azar);
-  else if (c.techo.tipo === "chapa") techoDeChapa(m, c, detalle);
-  else techoPlano(m, c, detalle);
+  else if (c.techo.tipo === "losa") techoPlano(m, c, detalle);
+  else if (c.techo.aguas === 1) techoDeUnAgua(m, c, detalle);
+  else if (c.techo.aguas === 4) techoDeCuatroAguas(m, c, detalle);
+  else techoDeChapa(m, c, detalle);
   if (c.chimenea) chimenea(m, c, detalle, azar);
   if (c.tanque) tanque(m, c, alli(c.ancho / 2 - 1, -c.fondo / 2 - 1.1) - 0.2, detalle, azar);
   if (c.pilotes) sobrePilotes(m, c, alli, detalle);
   if (c.galeria) galeria(m, c, alli, detalle);
   if (c.pisos === 2) balcon(m, c, alli(0, c.fondo / 2 + 1.2), detalle);
+  armarAla(m, c, abajo, detalle, azar);
   if (!detalle) return;
   const ancho = 1.15,
     hasta = alli(entrada, adelante + 0.5);
@@ -863,7 +1023,9 @@ export function armarCasa(m: Malla, c: Casa, suelo: Suelo, detalle: Detalle) {
 
 export function armarPoste(m: Malla, p: Poste, fino: boolean) {
   m.en(p.x, p.y, p.z, p.giro).parte(p.x, p.y + 3, p.z, 0.4, 0.5);
-  m.pinta("madera", [0.62, 0.55, 0.48]);
+  // casi todos ya grises de sol; alguno, todavía oscuro
+  const l = Math.sqrt(p.lavado);
+  m.pinta("madera", [0.52 + 0.83 * l, 0.44 + 0.84 * l, 0.38 + 0.74 * l]);
   m.palo([0, -0.6, 0], [0, p.alto, 0], 0.14, 0.09, fino ? 9 : 5);
   m.viga([-0.75, p.alto - 0.45, 0.1], [0.75, p.alto - 0.45, 0.1], 0.09, 0.11, [0, 0, 1]);
   if (fino) {
@@ -881,8 +1043,8 @@ export function armarPoste(m: Malla, p: Poste, fino: boolean) {
   m.caja(1.26, 1.66, p.alto - 1.1, p.alto - 1.07, -0.08, 0.08);
 }
 
-/** Puntos de los cables y de los alambres, de a pares (para `LineSegments`). */
-type Hilos = number[];
+/** Hasta qué distancia del lote se ven los cantos de las tablas de un cerco y las hojas de una yuca, una por una (m). */
+const CANTOS = 90;
 function armarCerco(m: Malla, c: Cerco, suelo: Suelo, fino: boolean, hilos: Hilos) {
   const azar = rng(c.semilla * 77 + 3);
   for (let i = 1; i < c.puntos.length; i++) {
@@ -926,7 +1088,8 @@ function armarCerco(m: Malla, c: Cerco, suelo: Suelo, fino: boolean, hilos: Hilo
           d * 1.7,
           0,
         );
-        if (!fino) continue;
+        // el canto de las tablas, solo donde se las puede mirar de cerca
+        if (!fino || Math.hypot(x, z) > CANTOS) continue;
         m.cara([
           [-ancho, alto, 0.012],
           [ancho, alto + baja, 0.012],
@@ -967,248 +1130,9 @@ function armarCerco(m: Malla, c: Cerco, suelo: Suelo, fino: boolean, hilos: Hilo
       const este: P3 = [x, y, z];
       if (antes && fino)
         for (const f of [0.35, 0.65, 0.92])
-          hilos.push(antes[0], antes[1] + alto * f, antes[2], x, y + alto * f, z);
+          hilos.linea([antes[0], antes[1] + alto * f, antes[2]], [x, y + alto * f, z]);
       antes = este;
     }
-  }
-}
-
-function tenderCables(p: Pueblo, tramos: number, hilos: Hilos) {
-  for (const { de, a, comba } of p.cables)
-    for (let i = 0; i < tramos; i++)
-      for (const t of [i / tramos, (i + 1) / tramos])
-        hilos.push(
-          de[0] + (a[0] - de[0]) * t,
-          de[1] + (a[1] - de[1]) * t - 4 * comba * t * (1 - t),
-          de[2] + (a[2] - de[2]) * t,
-        );
-}
-
-/* ------------------------------------------------------------------------------------------------ barcas */
-
-export function armarBarca(m: Malla, b: Barca, fino: boolean, hilos: Hilos) {
-  const L = b.eslora,
-    M = L * 0.155,
-    azar = rng(b.semilla * 911 + 7),
-    /** De popa (0) a proa (1): media manga en la borda, quilla y borda. */
-    manga = (t: number) => {
-      if (t < 0.42) return M * (0.76 + 0.24 * Math.sin((t / 0.42) * (Math.PI / 2)));
-      const haciaProa = Math.min(1, (t - 0.42) / 0.58) ** 1.7;
-      return M * Math.max(0.025, Math.max(0, Math.cos(haciaProa * (Math.PI / 2))) ** 0.8);
-    },
-    quilla = (t: number) =>
-      (t > 0.72 ? 0.55 * ((t - 0.72) / 0.28) ** 2.2 : 0) + 0.05 * Math.max(0, 0.2 - t),
-    borda = (t: number) =>
-      0.98 + (t > 0.4 ? 0.62 * ((t - 0.4) / 0.6) ** 2 : 0.1 * ((0.4 - t) / 0.4) ** 2),
-    // de la quilla (q = 0) a la borda (1): panza llena en el medio y proa abierta
-    en = (t: number, q: number, s: number, dentro = 0): P3 => {
-      const panza = 0.4 + 0.62 * Math.max(0, (t - 0.55) / 0.45) ** 1.2,
-        ancho = Math.max(0.012, manga(t) - dentro),
-        avanza = t > 0.6 ? 0.34 * ((t - 0.6) / 0.4) ** 2 * q : 0;
-      return [
-        s * ancho * Math.min(1, q ** panza),
-        quilla(t) + (borda(t) - quilla(t)) * q ** 1.18 + (dentro && q < 1 ? 0.03 : 0),
-        (t - 0.5) * L + avanza - dentro * 0.3 * t,
-      ];
-    },
-    largos = fino ? 17 : 8;
-  m.en(b.x, b.y - 0.16, b.z, b.giro, { escora: b.escora }).parte(b.x, b.y + 1, b.z, L / 2, azar());
-  const franjas: readonly (readonly [number, number, Color, number])[] = [
-    [0, 0.36, [0.2, 0.09, 0.06], fino ? 4 : 2],
-    [0.36, 0.84, b.casco, fino ? 5 : 2],
-    [0.84, 1, b.franja, 2],
-  ];
-  for (const s of [1, -1]) {
-    for (const [q0, q1, color, filas] of franjas) {
-      m.pinta("madera", pintada(por(color, 1.05)), q0 < 0.3 ? 0.6 : 1);
-      m.manto(filas, largos, (i, j) => {
-        const t = s > 0 ? 1 - j / (largos - 1) : j / (largos - 1),
-          q = q0 + ((q1 - q0) * i) / (filas - 1);
-        // las tablas del casco van a lo largo
-        return { p: en(t, q, s), u: q * 1.5, v: t * L, ao: 0.62 + 0.38 * Math.min(1, q * 1.6) };
-      });
-    }
-    // por dentro
-    m.pinta("madera", pintada([0.32, 0.3, 0.27]), 0.62);
-    const filas = fino ? 4 : 2;
-    m.manto(filas, largos, (i, j) => {
-      const t = 0.015 + 0.96 * (s > 0 ? j / (largos - 1) : 1 - j / (largos - 1)),
-        q = 0.34 + (0.66 * i) / (filas - 1);
-      return { p: en(t, q, s, 0.06), u: q * 1.5, v: t * L, ao: 0.4 + 0.6 * (i / (filas - 1)) };
-    });
-    // la regala
-    m.pinta("madera", pintada(por(b.franja, 0.95)));
-    m.manto(2, largos, (i, j) => {
-      const t = j / (largos - 1),
-        [a, y, z] = en(t, 1, s, i === (s > 0 ? 1 : 0) ? -0.035 : 0.075);
-      return { p: [a, y + 0.02, z], u: i * 0.1, v: t * L };
-    });
-  }
-  // la popa, el piso y la cubierta de proa
-  m.pinta("madera", pintada(b.casco), 0.9);
-  const popa = [0.2, 0.45, 0.72, 1];
-  for (let i = 0; i < popa.length; i++) {
-    const q0 = i ? (popa[i - 1] as number) : 0.02,
-      q1 = popa[i] as number;
-    m.cara([en(0, q0, 1), en(0, q0, -1), en(0, q1, -1), en(0, q1, 1)], 0, q0);
-  }
-  const pisoY = 0.42;
-  m.pinta("madera", por(MADERA, 0.6), 0.45);
-  const aca = (t: number) => manga(t) * 0.8;
-  for (let i = 0; i < 4; i++) {
-    const t0 = 0.02 + i * 0.2,
-      t1 = t0 + 0.2,
-      z0 = (t0 - 0.5) * L,
-      z1 = (t1 - 0.5) * L;
-    m.cara([
-      [-aca(t0), pisoY, z0],
-      [-aca(t1), pisoY, z1],
-      [aca(t1), pisoY, z1],
-      [aca(t0), pisoY, z0],
-    ]);
-  }
-  m.pinta("madera", pintada(por(b.franja, 0.8)));
-  const proa = fino ? 5 : 3;
-  m.manto(2, proa, (i, j) => {
-    const t = 0.76 + (0.235 * (proa - 1 - j)) / (proa - 1),
-      [a, y, z] = en(t, 0.985, i ? -1 : 1, 0.05);
-    return { p: [a, y, z], u: a, v: z };
-  });
-  // bancos
-  m.pinta("madera", por(MADERA, 0.85), 0.85);
-  for (const t of b.cabina ? [0.14, 0.3] : [0.14, 0.38, 0.6])
-    m.caja(
-      -manga(t) * 0.93,
-      manga(t) * 0.93,
-      0.74,
-      0.79,
-      (t - 0.5) * L - 0.13,
-      (t - 0.5) * L + 0.13,
-    );
-  if (b.cabina) {
-    const z0 = 0.02 * L,
-      z1 = 0.205 * L,
-      A = M * 0.62,
-      y0 = pisoY,
-      y1 = 2.02;
-    m.pinta("madera", pintada(por(b.cabina, 0.95)));
-    m.caja(-A, A, y0, y1, z0, z1, 1 + 2 + 16 + 32);
-    m.pinta("madera", pintada(b.casco));
-    m.caja(-A - 0.1, A + 0.1, y1, y1 + 0.06, z0 - 0.22, z1 + 0.14);
-    m.pinta("vidrio", VIDRIO);
-    const w = (z1 - z0) / 2 - 0.12;
-    for (const s of [1, -1]) {
-      const c = (z0 + z1) / 2,
-        a = s * (A + 0.012);
-      m.cara(
-        s > 0
-          ? [
-              [a, 1.35, c + w],
-              [a, 1.35, c - w],
-              [a, 1.82, c - w],
-              [a, 1.82, c + w],
-            ]
-          : [
-              [a, 1.35, c - w],
-              [a, 1.35, c + w],
-              [a, 1.82, c + w],
-              [a, 1.82, c - w],
-            ],
-      );
-      m.cara([
-        [s > 0 ? 0.04 : -A + 0.1, 1.4, z1 + 0.012],
-        [s > 0 ? A - 0.1 : -0.04, 1.4, z1 + 0.012],
-        [s > 0 ? A - 0.1 : -0.04, 1.84, z1 + 0.012],
-        [s > 0 ? 0.04 : -A + 0.1, 1.84, z1 + 0.012],
-      ]);
-    }
-  } else {
-    // el motor al medio, tapado con su cajón
-    m.pinta("madera", pintada(por(b.franja, 0.7)));
-    m.caja(-0.32, 0.32, pisoY, 0.98, -0.1 * L, 0.02 * L, SIN_BASE);
-  }
-  // palo y vientos
-  const pie: P3 = [0, pisoY, 0.235 * L],
-    tope: P3 = [0, 3.3 + azar() * 0.5, 0.2 * L];
-  m.pinta("madera", por(MADERA, 0.8));
-  m.palo(pie, tope, 0.05, 0.03, fino ? 7 : 4);
-  if (!fino) return;
-  const giro = (p: P3): P3 => {
-    // el mismo lugar que les da `Malla.en`, para los hilos
-    const c = Math.cos(b.giro),
-      s = Math.sin(b.giro),
-      ce = Math.cos(b.escora),
-      se = Math.sin(b.escora);
-    return [
-      b.x + p[0] * c * ce - p[1] * c * se + p[2] * s,
-      b.y - 0.16 + p[0] * se + p[1] * ce,
-      b.z - p[0] * s * ce + p[1] * s * se + p[2] * c,
-    ];
-  };
-  for (const [t, s] of [
-    [0.99, 0.2],
-    [0.3, 1],
-    [0.3, -1],
-  ] as const)
-    hilos.push(...giro([tope[0], tope[1] - 0.1, tope[2]]), ...giro(en(t, 1, s)));
-}
-
-function armarBulto(m: Malla, b: Bulto, fino: boolean) {
-  const azar = rng(b.semilla * 353 + 11),
-    lados = fino ? 10 : 5;
-  m.en(b.x, b.y, b.z, b.giro).parte(b.x, b.y, b.z, 0.6, azar());
-  if (b.que === "rolo") {
-    m.pinta("madera", por(MADERA, 0.55 + azar() * 0.3));
-    m.palo([-b.medida / 2, 0.06, 0], [b.medida / 2, 0.075, 0.05], 0.1, 0.09, lados);
-    m.palo([-b.medida / 2 + 0.01, 0.06, 0], [-b.medida / 2, 0.06, 0], 0.1, 0.1, lados);
-  } else if (b.que === "cajon") {
-    const a = b.medida / 2;
-    m.pinta("madera", por(azar() < 0.4 ? [0.5, 0.75, 1.1] : MADERA_NUEVA, 0.9 + azar() * 0.2));
-    m.caja(-a, a, -0.05, 0.31, -a * 0.72, a * 0.72, TODAS - 8 - 4);
-    m.pinta("madera", por(MADERA_NUEVA, 0.6), 0.4);
-    m.cara([
-      [-a, 0.2, a * 0.72],
-      [a, 0.2, a * 0.72],
-      [a, 0.2, -a * 0.72],
-      [-a, 0.2, -a * 0.72],
-    ]);
-  } else if (b.que === "tacho") {
-    m.pinta("liso", azar() < 0.5 ? [0.05, 0.13, 0.32] : [0.5, 0.49, 0.46]);
-    m.palo([0, -0.05, 0], [0, 0.88, 0], b.medida, b.medida * 0.98, lados + 2);
-  } else {
-    // boyas y redes amontonadas: un bulto torneado, más desparejo en la red
-    const red = b.que === "red",
-      r = b.medida,
-      alto = red ? 0.36 + azar() * 0.12 : r * 1.9,
-      filas = fino ? 7 : 4,
-      columnas = fino ? 13 : 7,
-      f1 = azar() * 6,
-      f2 = azar() * 6;
-    m.pinta(
-      red ? "quincha" : "liso",
-      red
-        ? azar() < 0.5
-          ? [0.12, 0.34, 0.3]
-          : [0.5, 0.36, 0.16]
-        : azar() < 0.6
-          ? [0.78, 0.2, 0.04]
-          : [0.72, 0.5, 0.08],
-    );
-    m.manto(filas, columnas, (i, j) => {
-      const h = i / (filas - 1),
-        t = -(j / (columnas - 1)) * Math.PI * 2,
-        desparejo = red ? 1 + 0.2 * Math.sin(t * 2 + f1) + 0.12 * Math.sin(t * 5 + f2 + h * 4) : 1,
-        ancho = red ? r * Math.sqrt(1 - h * h) * desparejo : r * Math.sin(Math.PI * h),
-        y = red
-          ? alto * h * (1 + 0.25 * Math.sin(t * 3 + f2) * (1 - h)) - 0.06
-          : alto / 2 - (alto / 2) * Math.cos(Math.PI * h) - 0.03;
-      return {
-        p: [Math.cos(t) * ancho, y, Math.sin(t) * ancho],
-        u: t * r,
-        v: y * 2 + h * r,
-        ao: red ? 0.6 + 0.4 * h : 0.7 + 0.3 * h,
-      };
-    });
   }
 }
 
@@ -1228,7 +1152,7 @@ export function* mallasDelPueblo(p: Pueblo, suelo: Suelo, fino: boolean): Tarea<
       sectores[
         Math.floor(((Math.atan2(z, x) / (Math.PI * 2) + 1) % 1) * SECTORES) % SECTORES
       ] as Malla,
-    hilos: Hilos = [];
+    hilos = new Hilos();
   for (const c of p.casas) {
     const lejos = Math.hypot(c.x, c.z);
     armarCasa(en(c.x, c.z), c, suelo, !fino ? 0 : lejos < CERCA ? 2 : lejos < MEDIO ? 1 : 0);
@@ -1238,22 +1162,23 @@ export function* mallasDelPueblo(p: Pueblo, suelo: Suelo, fino: boolean): Tarea<
   yield;
   for (const c of p.cercos) {
     const { x, z } = c.puntos[0] as { x: number; z: number };
-    if (fino || Math.hypot(x, z) < CERCA) armarCerco(en(x, z), c, suelo, fino, hilos);
+    if (Math.hypot(x, z) < (fino ? MEDIO : 110)) armarCerco(en(x, z), c, suelo, fino, hilos);
   }
   yield;
   for (const b of p.barcas) armarBarca(en(b.x, b.z), b, fino, hilos);
+  for (const g of p.guinches) armarGuinche(en(g.x, g.z), g, fino);
   for (const b of p.bultos) armarBulto(en(b.x, b.z), b, fino);
   yield;
-  tenderCables(p, fino ? 9 : 5, hilos);
+  for (const q of p.plantas)
+    armarPlanta(en(q.x, q.z), q, !fino ? 0 : Math.hypot(q.x, q.z) < CANTOS ? 2 : 1);
+  yield;
+  for (const c of [...p.cables, ...p.acometidas]) hilos.tender(c.de, c.a, c.comba, fino ? 9 : 5);
   const mallas: THREE.BufferGeometry[] = [];
   for (const m of sectores) {
     if (m.vertices) mallas.push(m.geometria());
     yield;
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(hilos), 3));
-  g.computeBoundingSphere();
-  return { mallas, hilos: g };
+  return { mallas, hilos: hilos.geometria() };
 }
 
 const armados = new Map<string, MallasDelPueblo>();

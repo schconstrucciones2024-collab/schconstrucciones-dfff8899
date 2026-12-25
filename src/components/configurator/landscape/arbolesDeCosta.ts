@@ -233,7 +233,13 @@ function acacia(azar: () => number, H: number, d: TreeDetail): TreeModel {
       tile,
     );
   }
-  return { wood: madera.build(), leaves: hojas.build(), height: H, crownRadius: R };
+  // de lejos los troncos no se distinguen
+  return {
+    wood: d === 2 ? null : madera.build(),
+    leaves: hojas.build(),
+    height: H,
+    crownRadius: R,
+  };
 }
 
 /* ------------------------------------------------------------------------------------------------ pino */

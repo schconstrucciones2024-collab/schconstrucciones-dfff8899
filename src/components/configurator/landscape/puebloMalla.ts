@@ -89,11 +89,11 @@ export class Malla {
     return this;
   }
   /**
-   * Las próximas caras son de una pared: a la sombra del alero. `alto` es el del techo en el medio y `sube`, su pendiente (0 si el
-   * techo corre parejo a lo largo de la pared).
+   * Las próximas caras son de una pared: a la sombra del alero. `alto` es el del techo a `u` metros del medio. En un piñón es el de la
+   * punta, y `sube`, lo que baja por metro hacia los dos lados.
    */
-  bajoTecho(alto: number, sube: number) {
-    this.techo = (_u, y) => alto - y;
+  bajoTecho(alto: (u: number) => number, sube = 0) {
+    this.techo = (u, y) => alto(u) - y;
     this.pendiente = sube;
     return this;
   }

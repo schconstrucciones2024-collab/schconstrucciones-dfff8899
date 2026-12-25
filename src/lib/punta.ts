@@ -10,13 +10,13 @@ import {
   type Bioma,
   type CostaDelBioma,
 } from "./landscape";
-import { aLaLinea, aLaOrilla } from "./litoral";
+import { aLaOrilla } from "./litoral";
 import { crearPueblo, type Pueblo } from "./pueblo";
-import { CALLES, calleEn } from "./calles";
+import { aLaCalle, calleEn, fueraDeCamino, hastaElCamino } from "./calles";
 
 /**
  * Punta del Diablo (Rocha): una ensenada entre dos puntas de granito, playa oceánica, médanos con poco pasto y, sobre la ladera,
- * el pueblo de casas bajas con sus calles de arena. La silueta de la costa sale de imágenes satelitales y está acortada (ver
+ * el pueblo de casas bajas con sus calles de balasto. La silueta de la costa sale de imágenes satelitales y está acortada (ver
  * `litoral.ts`); el relieve fino, las rocas, las plantas y las casas son una interpretación. No copia ni ubica un lugar real: el
  * lote donde está la casa es inventado.
  *
@@ -149,22 +149,28 @@ export const puebloDePunta = (): Pueblo =>
 
 /* ------------------------------------------------------------------------------------------------ plantas */
 
+/** Metros tierra adentro. Es lo primero que se mira: donde no crece nada, lo demás no se calcula. */
+function tierraAdentroDe(x: number, z: number): number {
+  const { s, t } = enCosta(x, z);
+  return -aLaOrilla(s, t).afuera;
+}
 /** Todo lo que deciden las plantas en un lugar: metros tierra adentro, lugar en la costa, calles y piedra. */
 function lugar(x: number, z: number) {
   const { s, t } = enCosta(x, z),
     o = aLaOrilla(s, t),
     d = -o.afuera,
-    calle = calleEn(s, t),
     // la piedra tapa el suelo donde queda más alta que la arena; en sus huecos sí crece pasto
-    piedra = o.roca > 0.05 || piedraEn(s, t) > 0 ? piedraDePunta(x, z) - tierraDePunta(x, z) : -1;
+    piedra = o.roca > 0.05 || piedraEn(s, t) > 0 ? piedraDePunta(x, z) - tierraDePunta(x, z) : -1,
+    /** Donde el suelo puede tener pasto: llega hasta el balasto y hasta las paredes. */
+    suelto = 1 - smoothstep(-0.12, 0.02, piedra);
   return {
     s,
     t,
     d,
     roca: o.roca,
     largo: o.largo,
-    libre:
-      (1 - calle) * (1 - smoothstep(-0.12, 0.02, piedra)) * (puebloDePunta().ocupado(x, z) ? 0 : 1),
+    suelto: suelto * hastaElCamino(s, t),
+    libre: suelto * fueraDeCamino(s, t) * (puebloDePunta().ocupado(x, z) ? 0 : 1),
   };
 }
 /** Frente a la casa, hacia el mar, solo pasto bajo: nada tapa la vista. */
@@ -179,6 +185,20 @@ const manchon = (x: number, z: number) => fbm(x * 0.047 + 2, z * 0.047 - 6, 3, 4
 /** Montecitos de acacia y otros matorrales, peinados por el viento, detrás del médano y en los bajos. */
 const acacial = (x: number, z: number) =>
   smoothstep(0.5, 0.64, fbm(x * 0.031 + 13, z * 0.031 - 4, 3, 467));
+/** El matorral del pueblo: casi continuo al borde de las calles, como cerco, y más abierto entre un terreno y otro. */
+function entreLasCasas(x: number, z: number, s: number, t: number): number {
+  const borde = aLaCalle(s, t);
+  if (borde > 44) return 0;
+  const cerco =
+      smoothstep(0.8, 1.8, borde) *
+      (1 - smoothstep(4.5, 7.5, borde)) *
+      smoothstep(0.42, 0.55, fbm(x * 0.06 + 17, z * 0.06 - 3, 2, 521)),
+    terreno =
+      smoothstep(0.8, 1.8, borde) *
+      (1 - smoothstep(28, 44, borde)) *
+      smoothstep(0.36, 0.62, fbm(x * 0.045 - 8, z * 0.045 + 21, 3, 523));
+  return Math.max(0.85 * cerco, 0.34 * terreno);
+}
 /** Pinares y eucaliptos plantados para fijar la arena, tierra adentro. */
 const pinar = (x: number, z: number) =>
   smoothstep(0.5, 0.62, fbm(x * 0.013 - 9, z * 0.013 + 3, 3, 479));
@@ -198,9 +218,10 @@ export const PUNTA: Bioma = {
   },
   edge: () => LANDSCAPE.flat + 12,
   density: (x, z) => {
-    const l = lugar(x, z),
-      r = Math.hypot(x, z);
-    if (clearingDistance(x, z) < LANDSCAPE.flat + 8 || puebloDePunta().ocupado(x, z, 2.6)) return 0;
+    const r = Math.hypot(x, z);
+    if (r > 300 || clearingDistance(x, z) < LANDSCAPE.flat + 8) return 0;
+    if (tierraAdentroDe(x, z) < 96 || puebloDePunta().ocupado(x, z, 2.6)) return 0;
+    const l = lugar(x, z);
     return clamp(
       l.libre *
         smoothstep(96, 150, l.d) *
@@ -220,9 +241,10 @@ export const PUNTA: Bioma = {
   outer: 300,
   darts: 26000,
   palmGroups: 0,
+  palmas: () => puebloDePunta().palmas,
   shrubs: (x, z) => {
+    if (clearingDistance(x, z) < LANDSCAPE.flat - 6 || tierraAdentroDe(x, z) < 50) return 0;
     const l = lugar(x, z);
-    if (clearingDistance(x, z) < LANDSCAPE.flat - 6) return 0;
     return (
       0.5 *
       l.libre *
@@ -233,14 +255,15 @@ export const PUNTA: Bioma = {
     );
   },
   acacias: (x, z) => {
+    if (clearingDistance(x, z) < LANDSCAPE.flat + 1 || Math.hypot(x, z) > 280) return 0;
+    if (tierraAdentroDe(x, z) < 46 || puebloDePunta().ocupado(x, z, 2)) return 0;
     const l = lugar(x, z);
-    if (clearingDistance(x, z) < LANDSCAPE.flat + 1 || puebloDePunta().ocupado(x, z, 2)) return 0;
     return (
       l.libre *
       (1 - smoothstep(210, 280, Math.hypot(x, z))) *
       smoothstep(46, 60, l.d) *
       (1 - vistaAlMar(l.s, l.t)) *
-      (0.05 + 0.95 * acacial(x, z)) *
+      Math.max(0.05 + 0.95 * acacial(x, z), entreLasCasas(x, z, l.s, l.t)) *
       (1 - 0.96 * arenaSuelta(l.s, l.t, l.d))
     );
   },
@@ -281,10 +304,9 @@ export const PUNTA: Bioma = {
     if (l.libre < 0.5 || l.d < 52 || vistaAlMar(l.s, l.t) > 0.1) return 0;
     if (puebloDePunta().ocupado(x, z, 2.6)) return 0;
     // al borde de las calles, donde junta agua, y sueltas en los bajos
-    let cerca = Infinity;
-    for (const { puntos } of CALLES) cerca = Math.min(cerca, aLaLinea(puntos, l.s, l.t).d);
+    const borde = aLaCalle(l.s, l.t);
     return (
-      0.9 * smoothstep(3.6, 4.6, cerca) * (1 - smoothstep(7, 11, cerca)) +
+      0.9 * smoothstep(0.8, 1.8, borde) * (1 - smoothstep(4.2, 8.2, borde)) +
       0.05 * smoothstep(0.56, 0.7, fbm(x * 0.05 - 9, z * 0.05 + 4, 2, 499))
     );
   },
@@ -292,11 +314,11 @@ export const PUNTA: Bioma = {
     const l = lugar(x, z),
       m = manchon(x, z);
     return (
-      l.libre *
+      l.suelto *
       (1 - 0.95 * arenaSuelta(l.s, l.t, l.d)) *
       Math.max(
         0.62 * smoothstep(35, 45, l.d) * smoothstep(0.42, 0.66, m),
-        0.9 * smoothstep(64, 118, l.d) * smoothstep(0.24, 0.5, m + 0.12),
+        0.92 * smoothstep(60, 100, l.d) * smoothstep(0.12, 0.38, m + 0.12),
         0.95 * smoothstep(0.4, 0.8, l.roca) * smoothstep(0.38, 0.54, m) * smoothstep(8, 18, l.d),
       )
     );
@@ -316,7 +338,7 @@ export const PUNTA: Bioma = {
       start: 215,
     };
   },
-  amount: { trees: 0.62, shrubs: 0.35, tufts: 3, ferns: 0 },
+  amount: { trees: 1, shrubs: 0.35, tufts: 3, ferns: 0 },
   lod: 0.85,
   mar: MAR,
   viento: (x, z) => {

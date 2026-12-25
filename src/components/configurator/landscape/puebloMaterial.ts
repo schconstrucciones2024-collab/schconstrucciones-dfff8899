@@ -87,10 +87,8 @@ vPieza = pieza.xyz;
 // alturas desde el piso de la casa (su centro está dos metros más arriba)
 vLugar = vec4( transformed, transformed.y - centro.y / ${ESCALA_CENTRO.toFixed(1)} + 2.0 );
 if ( uDespeje.w > 0.0 ) {
-  // la casa entera, medida en el punto que queda más cerca de la línea de la vista
-  vec3 medio = ( modelViewMatrix * vec4( centro.xyz / ${ESCALA_CENTRO.toFixed(1)}, 1.0 ) ).xyz, hacia = normalize( uDespeje.xyz );
-  vec3 lado = medio - dot( medio, hacia ) * hacia;
-  vPlanta = quedaALaVista( medio - lado * min( 1.0, centro.w / ${ESCALA_CENTRO.toFixed(1)} / max( length( lado ), 0.001 ) ), uDespeje );
+  vec4 entera = centro / ${ESCALA_CENTRO.toFixed(1)};
+  vPlanta = quedaEntera( ( modelViewMatrix * vec4( entera.xyz, 1.0 ) ).xyz, entera.w, uDespeje );
 }
 // de lejos, las aberturas pintadas sobre la pared van apenas por delante
 gl_Position.z -= pieza.w * 0.0000024 * gl_Position.w;`;

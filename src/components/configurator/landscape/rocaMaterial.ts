@@ -8,7 +8,7 @@ import { conSombraLejana } from "./sombraLejana";
 /**
  * Granito de la costa. La piedra no tiene coordenadas de textura: el grano se proyecta desde los tres ejes, en metros, así que todas
  * las rocas tienen la misma escala y ninguna se estira, sea un canto o una laja de veinte metros. Encima van las manchas de líquenes,
- * la franja oscura y mojada donde llega el mar y la arena que se junta al pie.
+ * la franja oscura y mojada donde llega el mar, con sus mejillones en Punta del Diablo, y la arena que se junta al pie.
  *
  * Los modelos traen por vértice cuánto cielo ve cada punto y cuán metido está en una grieta (ver `tools/paisaje/rocas.py`).
  *
@@ -148,7 +148,7 @@ vec3 piedra = desdeTresLados( uGranito, 1.0 ).rgb;
   piedra = mix( piedra, piedra * vec3( 1.1, 0.98, 0.9 ), smoothstep( 0.45, 0.75, veta ) );
 #endif
 float arriba = smoothstep( 0.1, 0.8, rocaNorte.y );
-float secaDesde = - 100.0, mojada = 0.0;
+float secaDesde = - 100.0, mojada = 0.0, mejillones = 0.0;
 #ifdef CON_MAR
   secaDesde = uMar + 1.5;
   float alcance = uMar + 0.75 + 0.9 * mancha + 0.35 * ( veta - 0.5 );
@@ -173,6 +173,25 @@ piedra = mix( piedra, uArena * ( 0.8 + 0.3 * grano ), 0.55 * pie * ( 1.0 - mojad
   float verdin = smoothstep( uMar - 0.3, uMar + 0.1, vRocaP.y ) * ( 1.0 - smoothstep( uMar + 0.35, uMar + 0.85, vRocaP.y + 0.3 * veta ) );
   piedra = mix( piedra, piedra * vec3( 0.42, 0.42, 0.41 ), mojada );
   piedra = mix( piedra, vec3( 0.045, 0.055, 0.026 ), 0.6 * verdin * smoothstep( 0.3, 0.6, grano + 0.3 * veta ) );
+#ifdef PARDO
+  // mejillones: una franja negra y apretada en la línea del agua, más rala arriba, donde se mezcla con algas verdes y se ve la piedra
+  float hastaDonde = uMar + 0.34 + 0.62 * mancha + 0.5 * ( veta - 0.5 );
+  mejillones = 1.0 - smoothstep( hastaDonde - 0.3, hastaDonde + 0.12, vRocaP.y + 0.5 * ( grano - 0.5 ) );
+  float algas = smoothstep( hastaDonde - 0.35, hastaDonde + 0.05, vRocaP.y ) * ( 1.0 - smoothstep( hastaDonde + 0.1, hastaDonde + 0.42, vRocaP.y ) );
+  algas *= smoothstep( 0.55, 0.7, rocaFbm( vRocaP * vec3( 1.9, 1.1, 1.9 ) + 31.0 ) + 0.06 * rocaNorte.y );
+  piedra = mix( piedra, vec3( 0.075, 0.1, 0.02 ) * ( 0.5 + 0.9 * grano ), 0.62 * algas );
+  if ( mejillones > 0.0 ) {
+    float valvas = 0.5;
+    #ifndef ROCA_SIMPLE
+      // de cerca se ve cada valva; de lejos, una costra pareja
+      float cerca = 1.0 - smoothstep( 5.0, 16.0, length( vViewPosition ) );
+      valvas = mix( 0.5, rocaRuido( vRocaP * 34.0 ) * 0.62 + rocaRuido( vRocaP * vec3( 71.0, 53.0, 71.0 ) + 11.0 ) * 0.38, cerca );
+    #endif
+    vec3 costra = mix( vec3( 0.006, 0.006, 0.008 ), vec3( 0.032, 0.033, 0.043 ), smoothstep( 0.3, 0.7, valvas ) );
+    costra = mix( costra, uArena * 0.34, 0.5 * smoothstep( 0.62, 0.8, rocaFbm( vRocaP * 2.1 + 60.0 ) + 0.16 * rocaNorte.y ) );
+    piedra = mix( piedra, costra, 0.95 * mejillones );
+  }
+#endif
 #endif
 #ifdef EN_LOSA
   piedra = mix( piedra, uArena * mix( 0.95, 0.6, mojada ) * ( 0.86 + 0.24 * grano ), 0.9 * alRas );
@@ -214,6 +233,16 @@ const NORMAL = /* glsl */ `
   rocaNorte = normalize(
     vec3( tx.xy * k + n.zy, n.x ).zyx * rocaPesos.x + vec3( ty.xy * k + n.xz, n.y ).xzy * rocaPesos.y + vec3( tz.xy * k + n.xy, n.z ) * rocaPesos.z
   );
+}
+#endif
+#if defined( CON_MAR ) && defined( PARDO ) && ! defined( ROCA_SIMPLE )
+if ( mejillones > 0.0 ) {
+  // cada valva mira para un lado
+  float cerca = mejillones * ( 1.0 - smoothstep( 4.0, 14.0, length( vViewPosition ) ) );
+  if ( cerca > 0.0 ) {
+    vec3 q = vRocaP * 34.0;
+    rocaNorte = normalize( rocaNorte + 0.8 * cerca * ( vec3( rocaRuido( q + 3.0 ), rocaRuido( q + 41.0 ), rocaRuido( q + 87.0 ) ) - 0.5 ) );
+  }
 }
 #endif
 #ifdef EN_LOSA
@@ -301,7 +330,7 @@ export function createRocaMaterial(
         #else
           float roughnessFactor = clamp( desdeTresLados( uGranitoOrm, 1.0 ).g, 0.55, 1.0 );
         #endif
-        roughnessFactor = mix( roughnessFactor, 0.42, mojada );`,
+        roughnessFactor = mix( mix( roughnessFactor, 0.42, mojada ), 0.64, mejillones );`,
       )
       .replace("#include <normal_fragment_maps>", NORMAL)
       .replace("#include <aomap_fragment>", OCLUSION);
