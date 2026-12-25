@@ -2,21 +2,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { leerRocas } from "@/components/configurator/landscape/rocasModelo";
-import type { Point } from "@/config/geometry";
 import { BIOMAS } from "./biomas";
-import { marAdentro } from "./costa";
-import { LANDSCAPE, clearingDistance, terrainHeight } from "./landscape";
+import { desdeCosta, marAdentro } from "./costa";
+import { clearingDistance, terrainHeight } from "./landscape";
 import { caminante, caminar, indiceDeTroncos, type MundoPaseo } from "./paseo";
-import {
-  PIEDRAS,
-  cimaDe,
-  escalonesDe,
-  repartirRocas,
-  rompienteDe,
-  solidosDeRocas,
-  techoDeMacizos,
-  type Roca,
-} from "./rocas";
+import { PIEDRAS, cimaDe, escalonesDe, repartirRocas, solidosDeRocas, type Roca } from "./rocas";
 import { indiceDeSolidos } from "./solidos";
 import { LOT_HALF } from "./vegetation";
 
@@ -59,7 +49,7 @@ describe("modelos de roca", () => {
 });
 
 describe("reparto de rocas", () => {
-  it("solo la punta de rocas tiene, y es siempre el mismo", () => {
+  it("solo la costa de granito tiene, y es siempre el mismo", () => {
     expect(rocas.length).toBeGreaterThan(150);
     expect(repartirRocas(bioma, "alto")).toEqual(rocas);
     expect(repartirRocas(BIOMAS.costa, "ultra")).toEqual([]);
@@ -84,13 +74,13 @@ describe("reparto de rocas", () => {
 });
 
 describe("rocas al caminar", () => {
-  const solidos = solidosDeRocas(rocas, 0, 118),
+  const solidos = solidosDeRocas(rocas, 0, 230),
     mundo: MundoPaseo = {
       solidos: indiceDeSolidos(solidos),
       hojas: [],
       troncos: indiceDeTroncos([]),
       suelo: (x, z) => bioma.height(x, z),
-      limite: 118,
+      limite: 230,
       agua: null,
     },
     /** Altura de la piedra dibujada en un punto. */
@@ -135,26 +125,33 @@ describe("rocas al caminar", () => {
 
   it("se camina por la punta sin meterse adentro de ninguna piedra, y se sube a las tendidas", () => {
     let subio = 0,
-      peor = 0;
-    // Varios recorridos desde el pie de la punta hacia el mar, y uno que la cruza de lado a lado.
-    const recorridos: [Point, Point][] = [
-      [
-        { x: -40, z: -58 },
-        { x: -20, z: -108 },
-      ],
-      [
-        { x: -30, z: -66 },
-        { x: -24, z: -104 },
-      ],
-      [
-        { x: -62, z: -70 },
-        { x: -2, z: -92 },
-      ],
-      [
-        { x: -47, z: -12 },
-        { x: -47, z: -40 },
-      ],
-    ];
+      peor = 0,
+      andado = 0;
+    // Recorridos por las lajas de la punta, entre las bochas (en las coordenadas de la costa), y derecho a las bochas bajas.
+    const cruces = (
+        [
+          [92, 104, 150, 118],
+          [104, 92, 168, 124],
+          [120, 118, 122, 88],
+          [84, 84, 118, 112],
+          [150, 108, 186, 126],
+        ] as const
+      ).map(([s0, t0, s1, t1]) => [desdeCosta(s0, t0), desdeCosta(s1, t1)] as const),
+      bajas = rocas
+        .filter((p) => {
+          const alto = cimaDe(p) - bioma.height(p.x, p.z);
+          return p.r > 0.9 && alto > 0.35 && alto < 0.95 && marAdentro(mar, p.x, p.z) < -8;
+        })
+        .slice(0, 8)
+        .map(
+          (p) =>
+            [
+              { x: p.x + p.r + 2, z: p.z + 1 },
+              { x: p.x, z: p.z },
+            ] as const,
+        ),
+      recorridos = [...cruces, ...bajas];
+    expect(bajas.length).toBeGreaterThan(4);
     for (const [desde, hasta] of recorridos) {
       const yo = caminante(desde, bioma.height(desde.x, desde.z));
       let quieto = 0;
@@ -166,13 +163,15 @@ describe("rocas al caminar", () => {
         const antes = { x: yo.x, z: yo.z };
         caminar(yo, { x: (dx / d) * 1.45, z: (dz / d) * 1.45 }, 0.05, mundo);
         quieto = Math.hypot(yo.x - antes.x, yo.z - antes.z) < 0.01 && !yo.trepa ? quieto + 0.05 : 0;
+        andado += Math.hypot(yo.x - antes.x, yo.z - antes.z);
         if (yo.aire || yo.trepa) continue;
         const piedra = dibujada(yo.x, yo.z);
         peor = Math.max(peor, piedra - yo.y);
         subio = Math.max(subio, yo.y - bioma.height(yo.x, yo.z));
       }
     }
-    expect(subio).toBeGreaterThan(0.9);
+    expect(andado).toBeGreaterThan(90);
+    expect(subio).toBeGreaterThan(0.55);
     // los pies no quedan más de un escalón por debajo de la piedra que se ve
     expect(peor).toBeLessThan(0.45);
   });
@@ -182,37 +181,5 @@ describe("rocas al caminar", () => {
       [b] = solidosDeRocas(rocas.slice(0, 1), 90, 200);
     expect(b?.ring[0]?.x).toBeCloseTo(a?.ring[0]?.z ?? NaN, 9);
     expect(b?.ring[0]?.z).toBeCloseTo(-(a?.ring[0]?.x ?? NaN), 9);
-  });
-});
-
-describe("mar contra las rocas", () => {
-  it("la espuma rodea las piedras que asoman y se apaga antes del borde de la grilla", () => {
-    const r = rompienteDe(rocas, bioma);
-    expect(r).not.toBeNull();
-    if (!r) return;
-    const lee = (x: number, z: number, canal: 0 | 1) => {
-      const i = Math.floor(((x - r.x) / r.lado) * r.n),
-        j = Math.floor(((z - r.z) / r.lado) * r.n);
-      return r.data[(j * r.n + i) * 2 + canal] as number;
-    };
-    for (const p of rocas.filter((q) => marAdentro(mar, q.x, q.z) > 1))
-      expect(lee(p.x, p.z, 0)).toBeGreaterThan(200);
-    for (let k = 0; k < r.n; k++)
-      for (const c of [0, 1] as const) {
-        expect(r.data[k * 2 + c]).toBe(0);
-        expect(r.data[(k * r.n + r.n - 1) * 2 + c]).toBe(0);
-      }
-    expect(rompienteDe(repartirRocas(BIOMAS.costa, "alto"), BIOMAS.costa)).toBeNull();
-  });
-});
-
-describe("cámara y macizos", () => {
-  it("arriba de un macizo la cámara tiene que quedar por encima; en el lote no pide nada", () => {
-    const m = bioma.rocas?.macizos[5];
-    expect(m).toBeDefined();
-    if (!m) return;
-    expect(techoDeMacizos(bioma, m.x, m.z)).toBeGreaterThan(terrainHeight(m.x, m.z, bioma) + 1);
-    expect(techoDeMacizos(bioma, 0, 0)).toBe(-Infinity);
-    expect(LANDSCAPE.flat).toBeGreaterThan(LOT_HALF);
   });
 });

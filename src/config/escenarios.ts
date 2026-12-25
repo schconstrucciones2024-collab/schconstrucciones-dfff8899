@@ -1,10 +1,12 @@
+import type { TomaDelMar } from "@/lib/cameraViews";
 import type { BiomaId } from "@/lib/landscape";
+import type { Arranque } from "@/lib/vegetation";
 import { lerpHex } from "@/lib/skyModel";
 
 /**
  * Entornos del visor "Diseñá tu casa": lo que rodea al lote. Los cinco son paisajes 3D que se pueden recorrer, con el cielo,
  * el sol y la noche del visor (src/lib/skyModel.ts). El relieve y el reparto de la vegetación están en `src/lib/landscape.ts`
- * (el claro), `src/lib/biomas.ts` (pradera, costa y monte) y `src/lib/punta.ts` (la punta de rocas); acá, sus nombres, suelos,
+ * (el claro), `src/lib/biomas.ts` (pradera, costa y monte) y `src/lib/punta.ts` (Punta del Diablo); acá, sus nombres, suelos,
  * colores y límites de cámara.
  *
  * Son ilustrativos: no representan un terreno, una playa ni una obra reales, y el visor lo aclara.
@@ -25,10 +27,12 @@ export type Escenario = {
   hint: string;
   /** Explicación para el panel del entorno. */
   texto: string;
+  /** Qué vegetación inicial lleva el lote, si no es la de siempre (ver `defaultTrees`). */
+  arranque?: Arranque;
   /** Suelo del lugar: "lote" repite el que eligió la persona; si no, el suyo rodea al del lote. "mixto": arena y pasto, por manchas. */
   suelo: "lote" | "pasto" | "arena" | "mixto";
-  /** Lo que tapa el suelo por zonas: la hojarasca bajo los árboles ("lote": según el suelo del lote) o la roca pelada. */
-  hojarasca: "lote" | "suelo-bosque" | "suelo-arena" | "granito";
+  /** Lo que tapa el suelo por zonas: la hojarasca bajo los árboles ("lote": según el suelo del lote) o el balasto de las calles. */
+  hojarasca: "lote" | "suelo-bosque" | "suelo-arena" | "suelo-balasto";
   tinteHojarasca: readonly [number, number, number];
   /** Cuánto oscurecen el suelo las copas de los árboles (0–1): más, cuanto más cerrado el monte. */
   sombraCopas: number;
@@ -40,19 +44,32 @@ export type Escenario = {
   /** Pasto alto: de campo, con espigas, o de médano ("lote": según el suelo del lote). */
   pastos: "lote" | "campo" | "medano";
   tintePastos: readonly [number, number, number];
+  /** Tinte de las cortaderas, si las hay (sin esto, el de la textura). */
+  tintePenachos?: readonly [number, number, number];
   /** Color del monte lejano, visto desde arriba. */
   monteLejano: SegunLote;
   /** Densidad de la bruma de día (FogExp2): la casa se ve nítida y lo lejano se funde con el cielo. */
   bruma: number;
-  /** Hasta dónde se aleja la cámara de la casa y hasta dónde se puede caminar desde el centro del lote (m). */
-  camara: { lejos: number; paseo: number };
+  /**
+   * Hasta dónde se aleja la cámara de la casa y hasta dónde se puede caminar (m): un círculo alrededor del lote o, si lo que hay para
+   * recorrer queda para un lado, alrededor de `centro` (en el paisaje sin girar).
+   */
+  camara: { lejos: number; paseo: number; centro?: readonly [number, number] };
   /** Altura de los árboles sobre el horizonte vistos desde la casa (tangente del ángulo): lo que reflejan los vidrios. */
   copas: number;
   /**
-   * El mar: su color en lo playo y en lo hondo, la fuerza de las olas (1 = una playa tranquila) y hacia dónde conviene mirar para ver
-   * la costa detrás de la casa (unitario, en el paisaje sin girar).
+   * El mar: su color en lo playo, en lo hondo y donde el agua revuelve la arena; la fuerza de las olas (1 = una playa tranquila) y hacia
+   * dónde conviene mirar para ver la costa detrás de la casa (unitario, en el paisaje sin girar).
    */
-  mar: { somera: string; honda: string; olas: number; mirada: readonly [number, number] } | null;
+  mar: {
+    somera: string;
+    honda: string;
+    turbia?: string;
+    olas: number;
+    mirada: readonly [number, number];
+    /** Cómo se encuadra esa vista (sin esto, con la casa a un costado). */
+    toma?: TomaDelMar;
+  } | null;
 };
 
 export const ESCENARIOS: Escenario[] = [
@@ -118,23 +135,32 @@ export const ESCENARIOS: Escenario[] = [
   {
     id: "punta",
     name: "Punta del Diablo",
-    hint: "Rocas de granito, playa oceánica y médanos con pasto",
+    hint: "Una ensenada con granito, médanos y un pueblo de pescadores",
     texto:
-      "Una punta de rocas donde rompe el mar, una playa curva, médanos con pasto y monte bajo peinado por el viento. Está inspirado en el paisaje de Punta del Diablo, en Rocha: no es una réplica ni un terreno real.",
+      "Una ensenada entre dos puntas de granito, con médanos, calles de balasto, casas bajas y barcas de pesca. Se puede ir a pie de la playa al pueblo. Está inspirado en Punta del Diablo, en Rocha: no es una réplica ni un terreno real, y las casas del pueblo son ambientación.",
+    arranque: "costa",
     suelo: "mixto",
-    hojarasca: "granito",
-    tinteHojarasca: [1.95, 1.78, 1.68],
+    hojarasca: "suelo-balasto",
+    tinteHojarasca: [1.96, 1.9, 2.3],
     sombraCopas: 0.45,
     tinteLugar: { rgb: [0.8, 0.72, 0.6], verde: 0 },
     tintePasto: { rgb: [1.86, 1.42, 0.98], verde: 0.7, gris: 0.3 },
     pastizal: { pasto: [1.1, 1.02, 0.86], arena: [1.1, 1.02, 0.86] },
     pastos: "medano",
-    tintePastos: [0.92, 0.97, 0.84],
+    tintePastos: [0.9, 0.88, 0.8],
+    tintePenachos: [0.7, 0.66, 0.58],
     monteLejano: { pasto: "#3b4530", arena: "#3b4530" },
-    bruma: 0.0018,
-    camara: { lejos: 92, paseo: 118 },
+    bruma: 0.0014,
+    camara: { lejos: 120, paseo: 158, centro: [50, -30] },
     copas: 0.05,
-    mar: { somera: "#79a89c", honda: "#17465c", olas: 1.35, mirada: [0.0698, -0.9976] },
+    mar: {
+      somera: "#5f8a7a",
+      honda: "#183f45",
+      turbia: "#8d8a69",
+      olas: 0.8,
+      mirada: [0.5736, -0.8192],
+      toma: "alto",
+    },
   },
   {
     id: "monte",

@@ -76,12 +76,13 @@ definió.
 ## Diseñador 3D (`src/components/configurator/`)
 
 - **Entornos**: claro, pradera, costa, Punta del Diablo y monte, más el terreno liso. Son paisajes 3D para recorrer, con hora del día
-  y noche. El de Punta del Diablo toma el carácter de esa costa: no es una réplica ni ubica la casa en un lugar real. Los datos de cada
-  uno están en `src/config/escenarios.ts`; los recursos y sus licencias, en `tools/paisaje/LEEME.md`.
+  y noche. El de Punta del Diablo recrea el carácter de esa costa (la ensenada, el granito, los médanos y el pueblo de pescadores) y se
+  camina de la playa a las calles: no es una réplica ni ubica la casa en un lugar real. Los datos de cada uno están en
+  `src/config/escenarios.ts`; los recursos, sus licencias y qué se tomó del lugar, en `tools/paisaje/LEEME.md`.
 - **Caminar**: se entra desde **Cámara**. Con teclado, W A S D o las flechas para andar, Mayúsculas para ir más rápido, E para abrir y
   cerrar, y Escape para salir. Con mouse o dedo, arrastrar mira alrededor, tocar el piso camina hasta ahí y tocar una puerta o una ventana
   la abre. En el celular hay además una palanca.
-- **Choques**: paredes, aberturas, barandas, escaleras, muebles, pilotes, árboles y rocas frenan a quien camina. Los sólidos salen de la
+- **Choques**: paredes, aberturas, barandas, escaleras, muebles, pilotes, árboles, rocas y las casas del pueblo frenan a quien camina. Los sólidos salen de la
   misma geometría que se dibuja (`mundoDePaseo.ts`), así que cualquier casa nueva choca bien sin cargar nada a mano. Un test camina hasta
   cada ambiente de cada planta del catálogo.
 - **Aberturas**: cómo abre cada una (batiente, corrediza, banderola, plegable) está en `src/lib/aberturas.ts`.

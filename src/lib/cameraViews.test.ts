@@ -1,9 +1,12 @@
 import { describe, it, expect } from "vitest";
+import * as THREE from "three";
 import {
   FOV,
   MIN_CAMERA_Y,
   PRESETS,
   WALL_MARGIN,
+  alCambiarDeForma,
+  arranquePose,
   constrainCamera,
   fitDistance,
   frameAll,
@@ -47,11 +50,11 @@ describe("vistas predefinidas", () => {
     }
   }
   it("con el mar de fondo, la cámara queda del lado de tierra, afuera de la casa y mirando hacia la costa", () => {
-    for (const rotation of [0, 0.7, Math.PI / 2])
+    for (const toma of ["costado", "alto"] as const) for (const rotation of [0, 0.7, Math.PI / 2])
       for (const aspect of [0.5, 1.8])
         for (const [x, z] of [[0, -1], [1, 0], [-0.6, 0.8]] as const) {
           const h = { ...house, rotation, position: { x: 3, z: -2 } },
-            p = marPose({ x, z }, h, aspect),
+            p = marPose({ x, z }, h, aspect, toma),
             mira = [p.target[0] - p.position[0], p.target[2] - p.position[2]] as const,
             largo = Math.hypot(...mira);
           expect((mira[0] * x + mira[1] * z) / largo).toBeCloseTo(1, 6);
@@ -60,6 +63,45 @@ describe("vistas predefinidas", () => {
           expect(p.target[1]).toBeLessThan(p.position[1]);
           expect((p.position[1] - p.target[1]) / largo).toBeLessThan(Math.tan(((FOV / 2) * Math.PI) / 180) * 0.6);
         }
+  });
+  it("la toma alta mira la bahía por encima del techo, con la casa en el medio; parado, el celular usa la suya", () => {
+    const mar = { x: 0, z: -1 }, techo = house.height,
+      costado = marPose(mar, house, 1.6), alto = marPose(mar, house, 1.6, "alto");
+    expect(alto.position[1]).toBeGreaterThan(techo + 1.5);
+    expect(costado.position[1]).toBeLessThan(alto.position[1]);
+    // corrida de la casa respecto del centro del cuadro
+    expect(Math.abs(alto.position[0])).toBeLessThan(1.5);
+    expect(Math.abs(costado.position[0])).toBeGreaterThan(3);
+    // la línea que pasa por la cumbrera llega al suelo antes del borde de la playa (unos 70 m): el mar queda a la vista
+    const lejos = alto.position[2], llega = (lejos * techo) / (alto.position[1] - techo);
+    expect(llega).toBeLessThan(70);
+    expect(marPose(mar, house, 0.5, "alto")).toEqual(marPose(mar, house, 0.5));
+  });
+  it("la vista de arranque muestra la casa entera a lo ancho, también en un celular a pantalla completa", () => {
+    for (const [w, d] of [[8, 6], [6, 11], [14, 9]] as const)
+      for (const aspect of [0.46, 0.75, 1.05, 1.8])
+        for (const modo of ["paisaje", "liso", "corte"] as const) {
+          const extent = Math.max(w, d), { position: p, target: t } = arranquePose(extent, 3.7, aspect, modo),
+            ojo = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 500);
+          ojo.position.set(...p);
+          ojo.lookAt(...t);
+          ojo.updateMatrixWorld();
+          for (const x of [-w / 2, w / 2])
+            for (const z of [-d / 2, d / 2])
+              for (const y of [0, 3.7]) {
+                const v = new THREE.Vector3(x, y, z).project(ojo);
+                expect(Math.abs(v.x), `${w}×${d} ${aspect} ${modo}`).toBeLessThan(1);
+                expect(Math.abs(v.y), `${w}×${d} ${aspect} ${modo}`).toBeLessThan(1);
+              }
+        }
+  });
+  it("al cambiar la forma del visor a lo ancho entra lo mismo, y al volver la cámara queda donde estaba", () => {
+    expect(alCambiarDeForma(1.05, 1.8)).toBe(1);
+    expect(alCambiarDeForma(1.05, 0.46)).toBeCloseTo(1 / 0.46, 9);
+    expect(alCambiarDeForma(1.05, 0.46) * alCambiarDeForma(0.46, 1.05)).toBeCloseTo(1, 12);
+    // lo que se ve a lo ancho a la distancia del objetivo no cambia
+    const ancho = (d: number, aspect: number) => 2 * d * Math.tan((FOV * Math.PI) / 360) * Math.min(1, aspect);
+    expect(ancho(20 * alCambiarDeForma(1.05, 0.46), 0.46)).toBeCloseTo(ancho(20, 1.05), 9);
   });
   it("frontal mira desde +z y lateral desde +x", () => {
     const f = presetPose("frontal", house, 1.6), l = presetPose("lateral", house, 1.6);

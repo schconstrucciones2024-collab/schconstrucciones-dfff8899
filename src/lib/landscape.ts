@@ -1,3 +1,5 @@
+import type { Pueblo } from "./pueblo";
+import { deUna, type Tarea } from "./tandas";
 import { LOT_HALF, type TreeKind } from "./vegetation";
 
 /**
@@ -151,22 +153,51 @@ export const smoothstep = (e0: number, e1: number, v: number) => {
 
 /* --------------------------------------------------------------------------------------------- biomas */
 
-/** Lo que crece en el paisaje: las especies que se pueden plantar y el árbol de monte nativo, que solo aparece alrededor. */
-export type ForestKind = TreeKind | "nativo";
+/** Las que se plantaron en los médanos de la costa (ver `landscape/arbolesDeCosta.ts`). */
+export type EspecieDeCosta = "acacia" | "pinoCosta" | "eucaliptoCosta";
+/** Lo que crece en el paisaje: las especies que se pueden plantar y las que solo aparecen alrededor. */
+export type ForestKind = TreeKind | "nativo" | EspecieDeCosta;
 export type BiomaId = "claro" | "pradera" | "costa" | "punta" | "monte";
 
-/** Pasto alto en un lugar: probabilidad de que haya una mata (0–1) y qué parte de las matas está seca (0–1). */
-export type GrassAt = { density: number; dry: number };
+/**
+ * Pasto alto en un lugar: probabilidad de que haya una mata (0–1) y qué parte de las matas está seca (0–1). `costa`: en vez del pasto
+ * de campo crecen los de la costa, y qué parte (0–1) es pasto dibujante y qué parte, césped; el resto es espartillo.
+ */
+export type GrassAt = {
+  density: number;
+  dry: number;
+  costa?: { dibujante: number; cesped: number };
+};
 
-/** El mar de un paisaje: su nivel respecto del lote (m) y a qué distancia `s` queda la orilla en cada punto `t` de la costa (ver `enCosta`). */
-export type CostaDelBioma = { nivel: number; orilla: (t: number) => number };
+/**
+ * El mar de un paisaje: su nivel respecto del lote (m) y cuántos metros mar adentro (positivo) o tierra adentro (negativo) queda cada
+ * punto. Si la costa es casi derecha, `orilla` dice además a qué distancia `s` está en cada punto `t` (ver `enCosta`).
+ */
+export type CostaDelBioma = {
+  nivel: number;
+  afuera: (x: number, z: number) => number;
+  orilla?: (t: number) => number;
+  /** Con olas que se curvan y rompen según el fondo (ver `olas.ts`): la zona de piedra donde bate el mar, en `s` y `t`. */
+  oleaje?: { s: readonly [number, number]; t: readonly [number, number] };
+};
 
 /** Todo lo que cambia de un paisaje a otro. Las distancias "de claro" son las de `clearingDistance`. */
 export type Bioma = {
   id: BiomaId;
   seed: number;
-  /** Altura del terreno (m): exactamente 0 en todo el lote. */
+  /** Altura de lo que se pisa (m): exactamente 0 en todo el lote, salvo que el paisaje tenga `relieveEnLote`. */
   height: (x: number, z: number) => number;
+  /** Altura de la arena o la tierra sola, si además hay piedra (que dibuja `Granito.tsx`): −∞ donde no asoma ninguna. */
+  tierra?: (x: number, z: number) => number;
+  piedra?: (x: number, z: number) => number;
+  /** El lote también tiene relieve: el terreno se aplana solo debajo de la casa (ver `apoyo.ts`). */
+  relieveEnLote?: boolean;
+  /** Las casas, los postes y las barcas del lugar, si los hay. */
+  pueblo?: () => Pueblo;
+  /** Hasta dónde se dibuja la sombra de lo que rodea a la casa (centro y medio lado del cuadrado, m). Sin esto, no proyecta. */
+  sombraLejana?: { x: number; z: number; radio: number };
+  /** Qué tan al medio de una calle queda cada lugar (ver `calleEn`). */
+  calle?: (x: number, z: number) => number;
   /** Distancia "de claro" a la que empieza el bosque en la dirección de (x, z). */
   edge: (x: number, z: number) => number;
   /** Densidad de árboles (0–1) y especie en cada lugar. */
@@ -179,6 +210,8 @@ export type Bioma = {
   darts: number;
   /** Grupos de butiás sueltos en el pastizal. */
   palmGroups: number;
+  /** Butiás plantados en un lugar fijo: los de los jardines del pueblo. */
+  palmas?: () => readonly { x: number; z: number; porte: number }[];
   /** Probabilidad de arbustos (0–1). */
   shrubs: (x: number, z: number) => number;
   /** Matas de pasto alto: desde qué distancia "de claro" y con qué densidad. */
@@ -204,20 +237,17 @@ export type Bioma = {
   matas?: { cuantas: readonly [number, number]; radio: number };
   /** Probabilidad de cortaderas (0–1): matas altas con penachos claros. */
   cortaderas?: (x: number, z: number) => number;
+  /** Probabilidad de acacias (0–1): matorrales bajos y cerrados. */
+  acacias?: (x: number, z: number) => number;
   /** Hasta dónde llegan los pastos (m); si no se dice, `UNDERGROWTH_RADIUS`. */
   pastoHasta?: number;
+  /** Alrededor de qué punto, si no es el lote: donde se camina para un lado más que para el otro. */
+  pastoCentro?: { x: number; z: number };
   /** Cuánta hojarasca deja un árbol a su sombra (si no se dice, 1,15). */
   hojarascaCopas?: number;
-  /** Rocas: los macizos, puestos a mano, y la densidad de piedras sueltas (0–1). Ver `rocas.ts`. */
-  rocas?: {
-    macizos: readonly Macizo[];
-    densidad: (x: number, z: number) => number;
-    /** Piedras sueltas respecto de `ROCAS_SUELTAS`. */
-    cuantas: number;
-  };
+  /** Bochas sueltas (ver `rocas.ts`): densidad (0–1), cuántas respecto de `ROCAS_SUELTAS` y hasta dónde se reparten (m). */
+  rocas?: { densidad: (x: number, z: number) => number; cuantas: number; hasta: number };
 };
-/** Un macizo de roca: dónde está (m), su radio, cuál de los dos modelos es y su giro (rad). */
-export type Macizo = { x: number; z: number; r: number; pieza: "punta" | "restinga"; rot: number };
 
 /* --------------------------------------------------------------------------------------------- terreno */
 
@@ -308,6 +338,9 @@ export const SPECIES_VARIANTS: Record<ForestKind, number> = {
   palmera: 3,
   arbusto: 3,
   nativo: 5,
+  acacia: 6,
+  pinoCosta: 6,
+  eucaliptoCosta: 4,
 };
 
 /** Separación mínima entre troncos (m), según las dos especies. */
@@ -317,6 +350,9 @@ const SPACING: Record<ForestKind, number> = {
   palmera: 3,
   arbusto: 1.6,
   nativo: 4.6,
+  acacia: 3.1,
+  pinoCosta: 4.4,
+  eucaliptoCosta: 5,
 };
 
 /** Grilla para buscar vecinos rápido al repartir sin que se toquen. */
@@ -434,9 +470,10 @@ function peinar(t: ForestTree, bioma: Bioma) {
   const v = bioma.viento?.(t.x, t.z);
   if (!v) return;
   t.scale *= v.porte;
-  t.lean += v.inclina;
+  // una mata que llega al suelo no se vuelca: queda en cuña, más baja del lado del mar
+  t.lean = t.kind === "acacia" ? v.inclina * 0.5 : t.lean + v.inclina;
   // `leanDir` se mide en el marco del árbol, que está girado `rot`
-  t.leanDir = t.rot - Math.atan2(v.hacia.x, v.hacia.z);
+  t.leanDir = t.rot - Math.atan2(v.hacia.x, v.hacia.z) + (t.kind === "acacia" ? Math.PI : 0);
 }
 
 const forests = new Map<BiomaId, (ForestTree & { priority: number })[]>();
@@ -485,6 +522,7 @@ function fullForest(bioma: Bioma): (ForestTree & { priority: number })[] {
       make("palmera", x, z, 0.8 + rand() * 0.45, -1);
     }
   }
+  for (const p of bioma.palmas?.() ?? []) make("palmera", p.x, p.z, p.porte, -1);
   // Bosque: dardos al azar sobre el anillo, aceptados según la densidad y si no pisan a otro.
   for (let i = 0; i < bioma.darts; i++) {
     const a = rand() * Math.PI * 2,
@@ -504,6 +542,18 @@ function fullForest(bioma: Bioma): (ForestTree & { priority: number })[] {
     if (!hash.free(x, z, SPACING[kind] * scale)) continue;
     make(kind, x, z, scale, rand() * (0.3 + 0.7 * smoothstep(inner + 6, outer, r)));
   }
+  // Acacias: matorrales de matas que se tocan, cada una de su porte.
+  if (bioma.acacias)
+    for (let i = 0; i < bioma.darts; i++) {
+      const a = rand() * Math.PI * 2,
+        r = Math.sqrt(inner ** 2 + rand() * (outer ** 2 - inner ** 2)),
+        x = Math.cos(a) * r,
+        z = Math.sin(a) * r;
+      if (rand() > bioma.acacias(x, z)) continue;
+      const scale = 0.5 + rand() * rand() * 1.1;
+      if (!hash.free(x, z, SPACING.acacia * scale)) continue;
+      make("acacia", x, z, scale, rand() * (0.3 + 0.7 * smoothstep(inner + 6, outer, r)));
+    }
   forests.set(bioma.id, out);
   return out;
 }
@@ -552,7 +602,7 @@ export function scatterShrubs(count: number, trees: ForestTree[], bioma: Bioma =
 
 /* --------------------------------------------------------------------------------------------- suelo */
 
-/** Mapas del suelo: sombra de las copas (R), hojarasca del bosque (G) y pastizal alto (B), en una grilla de `size`². */
+/** Mapas del suelo: sombra de las copas (R), hojarasca del bosque (G), pastizal alto (B) y calles (A), en una grilla de `size`². */
 export type GroundMasks = { size: number; extent: number; data: Uint8Array };
 
 /** Radio de copa aproximado de cada especie (m, para escala 1). */
@@ -562,18 +612,24 @@ export const CROWN_RADIUS: Record<ForestKind, number> = {
   palmera: 2.6,
   arbusto: 1.1,
   nativo: 3.7,
+  acacia: 2.5,
+  pinoCosta: 3.6,
+  eucaliptoCosta: 3.9,
 };
 
 /** Lo que además de las plantas da sombra al suelo: el pie de una roca. */
 export type SombraDePie = { x: number; z: number; radio: number; fuerza: number };
 
-export function bakeGroundMasks(
+export const bakeGroundMasks = (...args: Parameters<typeof hornearMapas>): GroundMasks =>
+  deUna(hornearMapas(...args));
+/** Los mapas del suelo, en tandas. */
+export function* hornearMapas(
   trees: ForestTree[],
   shrubs: Shrub[],
   size = 256,
   bioma: Bioma = CLARO,
   pies: readonly SombraDePie[] = [],
-): GroundMasks {
+): Tarea<GroundMasks> {
   const extent = LANDSCAPE.maskExtent,
     cell = (extent * 2) / size;
   const shade = new Float32Array(size * size);
@@ -599,7 +655,8 @@ export function bakeGroundMasks(
   for (const s of shrubs) splat(s.x, s.z, CROWN_RADIUS.arbusto * s.scale * 1.4, 0.4);
   for (const p of pies) splat(p.x, p.z, p.radio, p.fuerza);
   const data = new Uint8Array(size * size * 4);
-  for (let j = 0; j < size; j++)
+  for (let j = 0; j < size; j++) {
+    if (j % 8 === 7) yield;
     for (let i = 0; i < size; i++) {
       const x = -extent + (i + 0.5) * cell,
         z = -extent + (j + 0.5) * cell,
@@ -610,8 +667,9 @@ export function bakeGroundMasks(
       data[idx * 4] = Math.round(clamp(s, 0, 1) * 255);
       data[idx * 4 + 1] = Math.round(clamp(litter, 0, 1) * 255);
       data[idx * 4 + 2] = Math.round(clamp(meadow, 0, 1) * 255);
-      data[idx * 4 + 3] = 255;
+      data[idx * 4 + 3] = bioma.calle ? Math.round(clamp(bioma.calle(x, z), 0, 1) * 255) : 0;
     }
+  }
   return { size, extent, data };
 }
 
@@ -635,7 +693,21 @@ export function sampleMask(m: GroundMasks, x: number, z: number, channel: 0 | 1 
 
 /* --------------------------------------------------------------------------------------------- sotobosque */
 
-export type PlantKind = "pasto" | "pasto-seco" | "helecho" | "cortadera";
+export type PlantKind =
+  | "pasto"
+  | "pasto-seco"
+  | "helecho"
+  | "cortadera"
+  | "dibujante"
+  | "espartillo"
+  | "espartilloSeco"
+  | "cesped";
+/** Cómo crecen los pastos de la costa: cuántas matas lleva cada manchón, en qué radio (m) y cuánto se achican hacia el borde. */
+const MANCHONES = {
+  dibujante: { cuantas: [3, 9], radio: 1.6, achica: 0.3 },
+  espartillo: { cuantas: [1, 5], radio: 1.4, achica: 0.55 },
+  cesped: { cuantas: [6, 16], radio: 1.5, achica: 0.2 },
+} as const;
 export type Plant = {
   kind: PlantKind;
   x: number;
@@ -724,14 +796,15 @@ export function scatterUndergrowth(
       dist: Math.hypot(x, z),
     });
   const R = bioma.pastoHasta ?? UNDERGROWTH_RADIUS,
+    centro = bioma.pastoCentro ?? { x: 0, z: 0 },
     start = bioma.grassStart;
   let placedTufts = 0,
     placedFerns = 0;
   for (let i = 0; i < (tufts + ferns) * 12 && (placedTufts < tufts || placedFerns < ferns); i++) {
     const a = rand() * Math.PI * 2,
       r = Math.sqrt(start ** 2 + rand() * (R ** 2 - start ** 2));
-    const x = Math.cos(a) * r,
-      z = Math.sin(a) * r;
+    const x = centro.x + Math.cos(a) * r,
+      z = centro.z + Math.sin(a) * r;
     if (clearingDistance(x, z) < start) continue;
     const shade = sampleMask(masks, x, z, 0),
       meadow = sampleMask(masks, x, z, 2);
@@ -743,8 +816,36 @@ export function scatterUndergrowth(
       continue;
     }
     if (placedTufts >= tufts) continue;
-    const { density, dry } = bioma.grass(x, z, shade, meadow);
+    const { density, dry, costa } = bioma.grass(x, z, shade, meadow);
     if (rand() > density * (0.25 + 0.75 * clump) * far) continue;
+    if (costa) {
+      const cual = rand(),
+        tipo =
+          cual < costa.dibujante
+            ? "dibujante"
+            : cual < costa.dibujante + costa.cesped
+              ? "cesped"
+              : "espartillo",
+        { cuantas, radio, achica } = MANCHONES[tipo],
+        n = Math.round(cuantas[0] + (cuantas[1] - cuantas[0]) * rand()),
+        grande = 0.72 + rand() * 0.56;
+      for (let k = 0; k < n && placedTufts < tufts; k++) {
+        const g = rand() * Math.PI * 2,
+          lejos = k === 0 ? 0 : Math.sqrt(rand()),
+          px = x + Math.cos(g) * lejos * radio,
+          pz = z + Math.sin(g) * lejos * radio;
+        if (clearingDistance(px, pz) < start || bioma.grass(px, pz, shade, meadow).density <= 0.02)
+          continue;
+        push(
+          tipo === "espartillo" && rand() < dry ? "espartilloSeco" : tipo,
+          px,
+          pz,
+          grande * (1 - achica * lejos) * (0.78 + rand() * 0.44),
+        );
+        placedTufts++;
+      }
+      continue;
+    }
     if (bioma.matas) {
       // Un manchón: la mata más grande al medio y otras cada vez más chicas alrededor.
       const { cuantas, radio } = bioma.matas,

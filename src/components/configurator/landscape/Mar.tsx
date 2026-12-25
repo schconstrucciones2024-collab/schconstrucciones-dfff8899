@@ -1,20 +1,19 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useThree } from "@react-three/fiber";
 import type { Escenario } from "@/config/escenarios";
 import { RUMBO_MAR, desdeCosta } from "@/lib/costa";
-import type { Bioma, CostaDelBioma } from "@/lib/landscape";
-import { rompienteDe, type Rompiente } from "@/lib/rocas";
-import { useEntorno } from "@/store/useEntorno";
-import { CIELO_GLSL, cieloUniforms } from "../cieloUniforms";
-import { giroRad, useEscenarioVisto, useLandscapeData, useLandscapeLevel } from "./Landscape";
+import type { Bioma } from "@/lib/landscape";
+import { cieloUniforms } from "../cieloUniforms";
+import { giroRad, useEscenarioVisto } from "./escenarioVisto";
+import { MarAbierto } from "./MarAbierto";
+import { MAR_CIELO_GLSL, MAR_REFLEJO_GLSL, conLuzDeMar } from "./marComun";
+import { useOleaje } from "./useOleaje";
 
 /**
- * El mar de los entornos de costa: una lámina que sigue la orilla del terreno, con olas en las normales, el color según la
- * profundidad, el cielo de la hora reflejado y la espuma de las rompientes, de la resaca y, donde hay rocas, la que bulle a su pie. Es un `MeshStandardMaterial` (el mismo sol, la
- * misma niebla y la misma postproducción que el resto) con unas líneas propias en el shader.
- *
- * Se mueve solo si el cielo está animado y el sistema no pide menos movimiento; quieto se ve igual que en una foto.
+ * El mar de la costa de médanos: una lámina que sigue la orilla del terreno, con olas en las normales, el color según la
+ * profundidad, el cielo de la hora reflejado y la espuma de las rompientes y de la resaca. Los entornos con rocas y ensenadas usan
+ * otro, en el que las olas se curvan con la costa (`MarAbierto.tsx`).
  */
 
 /** Metros mar adentro de cada fila de la malla: más juntas en la orilla, donde están la espuma y la arena mojada. */
@@ -26,7 +25,7 @@ const LARGO = 1500;
 
 /** Malla del mar en las coordenadas del paisaje. `mar`: metros desde la orilla, posición a lo largo de ella y profundidad. */
 export function marGeometry(
-  { nivel, orilla }: CostaDelBioma,
+  { nivel, orilla }: { nivel: number; orilla: (t: number) => number },
   altura: Bioma["height"],
 ): THREE.BufferGeometry {
   const cols: number[] = [];
@@ -77,14 +76,6 @@ uniform float uTiempo;
 uniform vec3 uSomera;
 uniform vec3 uHonda;
 uniform float uOlas;
-#ifdef CON_ROCAS
-uniform sampler2D uRompiente;
-uniform vec3 uRompienteEn;
-#endif
-uniform vec3 zenith;
-uniform vec3 horizon;
-uniform vec3 sunDir;
-uniform float day;
 float marHash( vec2 p ) {
   vec3 q = fract( vec3( p.xyx ) * 0.1031 );
   q += dot( q, q.yzx + 33.33 );
@@ -105,13 +96,7 @@ vec2 marOla( vec2 p, vec2 dir, float largo, float alto, float vel, float corrida
   float k = 6.2832 / largo;
   return dir * cos( k * ( x - vel * uTiempo ) + corrida ) * alto * k * ve;
 }
-${CIELO_GLSL}
-// El cielo del visor en una dirección (el mismo degradé y el resplandor del sol que el domo).
-vec3 marCielo( vec3 d ) {
-  vec3 c = cieloBase( d );
-  float s = max( dot( d, normalize( sunDir ) ), 0.0 );
-  return c + mix( vec3( 1.0, 0.82, 0.55 ), vec3( 1.0, 0.97, 0.9 ), day ) * ( pow( s, 9.0 ) * 0.22 + pow( s, 3.0 ) * 0.1 ) * smoothstep( -0.12, 0.12, sunDir.y );
-}`;
+${MAR_CIELO_GLSL}`;
 
 const COLOR = /* glsl */ `
 float mar_off = vMar.x, mar_t = vMar.y;
@@ -134,21 +119,7 @@ float rompe = 0.0;
 float orla = marFbm( vec2( mar_t * 1.1, mar_off * 1.3 - uTiempo * 0.25 ) );
 float resaca = ( 1.0 - smoothstep( 0.0, 1.7, desde ) ) * smoothstep( 0.2, 0.55, orla + 0.35 * ( 1.0 - smoothstep( 0.0, 0.5, desde ) ) );
 float encaje = ( 1.0 - smoothstep( 1.5, 9.0, desde ) ) * smoothstep( 0.6, 0.72, orla ) * 0.55;
-float contraRocas = 0.0;
-#ifdef CON_ROCAS
-{
-  // alrededor de cada roca: la espuma que bulle contra la piedra, que crece con cada golpe de mar, y las hilachas que quedan flotando
-  vec2 r = texture2D( uRompiente, ( vMarLocal.xz - uRompienteEn.xy ) / uRompienteEn.z ).rg;
-  float golpe = 0.5 + 0.5 * sin( uTiempo * 0.75 + 6.0 * marRuido( vMarLocal.xz * 0.05 ) );
-  float grano = marFbm( vMarLocal.xz * 0.9 + vec2( 0.0, uTiempo * 0.35 ) );
-  float hilachas = marFbm( vMarLocal.xz * vec2( 0.34, 0.42 ) + vec2( uTiempo * 0.06, 3.0 ) );
-  contraRocas = max(
-    smoothstep( 0.42, 0.78, r.x * ( 0.75 + 0.55 * golpe ) + 0.55 * ( grano - 0.5 ) ),
-    0.7 * smoothstep( 0.5, 0.66, hilachas * ( 0.55 + 0.7 * r.y ) ) * smoothstep( 0.05, 0.4, r.y ) * smoothstep( 0.3, 0.6, grano + 0.12 )
-  );
-}
-#endif
-float espuma = clamp( max( max( rompe, contraRocas ), max( resaca, encaje ) ), 0.0, 1.0 );
+float espuma = clamp( max( rompe, max( resaca, encaje ) ), 0.0, 1.0 );
 diffuseColor.rgb = mix( aguaCol, vec3( 0.86, 0.89, 0.9 ), espuma );
 diffuseColor.a = smoothstep( 0.0, 0.35, desde ) * mix( 0.3 + 0.7 * ( 1.0 - exp( - max( vMar.z, 0.0 ) * 1.7 ) ), 0.96, espuma );
 if ( diffuseColor.a < 0.004 ) discard;`;
@@ -171,35 +142,13 @@ const NORMAL = /* glsl */ `
   normal = normalize( ( viewMatrix * vec4( olaMundo, 0.0 ) ).xyz );
 }`;
 
-/** Reflejo del cielo, en lugar del entorno genérico: el horizonte del mar queda más oscuro que el del cielo, como se ve en la playa. */
-const REFLEJO = /* glsl */ `
+const REFLEJO = `
 #include <emissivemap_fragment>
 {
-  vec3 haciaMundo = normalize( vMarMundo - cameraPosition );
-  vec3 normalMundo = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
-  vec3 rebote = reflect( haciaMundo, normalMundo );
-  // a lo lejos cada píxel promedia muchas olas: refleja una franja más alta del cielo
-  rebote.y = max( abs( rebote.y ), 0.1 + 0.16 * smoothstep( 30.0, 500.0, length( vViewPosition ) ) );
-  float rasante = 1.0 - max( dot( - haciaMundo, normalMundo ), 0.0 );
-  float fresnel = min( 0.02 + 0.98 * pow( rasante, 5.0 ), 0.62 ) * ( 1.0 - espuma );
-  totalEmissiveRadiance += marCielo( normalize( rebote ) ) * fresnel;
-  diffuseColor.rgb *= 1.0 - fresnel;
+${MAR_REFLEJO_GLSL}
 }`;
 
-function texturaDeRompiente({ n, data }: Rompiente): THREE.DataTexture {
-  const t = new THREE.DataTexture(data, n, n, THREE.RGFormat, THREE.UnsignedByteType);
-  t.magFilter = t.minFilter = THREE.LinearFilter;
-  // el borde de la grilla queda lejos de las rocas: vale cero, y de ahí para afuera también
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  t.unpackAlignment = 1;
-  t.needsUpdate = true;
-  return t;
-}
-
-function createMar(
-  colores: NonNullable<Escenario["mar"]>,
-  rompiente: Rompiente | null,
-): THREE.MeshStandardMaterial {
+function createMar(colores: NonNullable<Escenario["mar"]>): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     color: "#ffffff",
     roughness: 0.2,
@@ -212,19 +161,12 @@ function createMar(
     uSomera: { value: new THREE.Color(colores.somera) },
     uHonda: { value: new THREE.Color(colores.honda) },
     uOlas: { value: colores.olas },
-    ...(rompiente
-      ? {
-          uRompiente: { value: texturaDeRompiente(rompiente) },
-          uRompienteEn: { value: new THREE.Vector3(rompiente.x, rompiente.z, rompiente.lado) },
-        }
-      : {}),
     uMarGiro: { value: new THREE.Matrix4() },
     zenith: cieloUniforms.zenith,
     horizon: cieloUniforms.horizon,
     sunDir: cieloUniforms.sunDir,
     day: cieloUniforms.day,
   };
-  if (rompiente) material.defines = { ...material.defines, CON_ROCAS: "" };
   material.userData.uniforms = uniforms;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -233,7 +175,7 @@ function createMar(
         "#include <begin_vertex>",
         "#include <begin_vertex>\nvMar = mar;\nvMarLocal = transformed;\nvMarMundo = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;",
       );
-    shader.fragmentShader =
+    shader.fragmentShader = conLuzDeMar(
       `uniform mat4 uMarGiro;\n#define marGiroInv uMarGiro\n${CABECERA}\n${shader.fragmentShader}`
         .replace("#include <map_fragment>", COLOR)
         .replace(
@@ -241,37 +183,27 @@ function createMar(
           "float roughnessFactor = mix( mix( roughness, 0.42, smoothstep( 40.0, 500.0, length( vViewPosition ) ) ), 0.9, espuma );",
         )
         .replace("#include <normal_fragment_maps>", NORMAL)
-        .replace("#include <emissivemap_fragment>", REFLEJO)
-        // el reflejo del cielo ya está sumado: del entorno solo queda la luz difusa
-        .replace(
-          "#include <lights_fragment_maps>",
-          "#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n  radiance = vec3( 0.0 );\n#endif",
-        )
-        // la bruma se come menos el mar que la tierra: el horizonte se tiene que leer
-        .replace(
-          "#include <fog_fragment>",
-          THREE.ShaderChunk.fog_fragment.replace(
-            "gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );",
-            "gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor * 0.5 );",
-          ),
-        );
+        .replace("#include <emissivemap_fragment>", REFLEJO),
+    );
   };
-  material.customProgramCacheKey = () => (rompiente ? "mar con rocas" : "mar");
+  material.customProgramCacheKey = () => "mar";
   return material;
 }
 
-/** Cuadros por segundo del oleaje: alcanza para que se vea fluido sin dibujar de más. */
-const CUADROS = 24;
 const SIN_OCLUSION = { noAO: true };
 
 export function Mar({ animado }: { animado: boolean }) {
-  const { escenario, bioma, giro } = useEscenarioVisto();
-  return escenario.mar && bioma.mar ? (
+  const { escenario, bioma, giro } = useEscenarioVisto(),
+    { mar } = bioma;
+  if (!escenario.mar || !mar) return null;
+  if (mar.oleaje) return <MarAbierto key={bioma.id} animado={animado} colores={escenario.mar} />;
+  return mar.orilla ? (
     <Lamina
       key={bioma.id}
       animado={animado}
       colores={escenario.mar}
-      costa={bioma.mar}
+      nivel={mar.nivel}
+      orilla={mar.orilla}
       bioma={bioma}
       giro={giro}
     />
@@ -281,34 +213,26 @@ export function Mar({ animado }: { animado: boolean }) {
 function Lamina({
   animado,
   colores,
-  costa,
+  nivel,
+  orilla,
   bioma,
   giro,
 }: {
   animado: boolean;
   colores: NonNullable<Escenario["mar"]>;
-  costa: CostaDelBioma;
+  nivel: number;
+  orilla: (t: number) => number;
   bioma: Bioma;
   giro: ReturnType<typeof useEscenarioVisto>["giro"];
 }) {
-  const data = useLandscapeData(bioma, useLandscapeLevel());
-  const animateSky = useEntorno((s) => s.animateSky);
   const invalidate = useThree((s) => s.invalidate);
-  const geometry = useMemo(() => marGeometry(costa, bioma.height), [costa, bioma]);
-  const material = useMemo(
-    () => createMar(colores, data ? rompienteDe(data.rocas, bioma) : null),
-    [colores, data, bioma],
+  const geometry = useMemo(
+    () => marGeometry({ nivel, orilla }, bioma.height),
+    [nivel, orilla, bioma],
   );
+  const material = useMemo(() => createMar(colores), [colores]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(
-    () => () => {
-      (
-        material.userData.uniforms as { uRompiente?: { value: THREE.Texture } }
-      ).uRompiente?.value.dispose();
-      material.dispose();
-    },
-    [material],
-  );
+  useEffect(() => () => material.dispose(), [material]);
   const uniforms = material.userData.uniforms as {
     uTiempo: { value: number };
     uMarGiro: { value: THREE.Matrix4 };
@@ -318,18 +242,7 @@ function Lamina({
     uniforms.uMarGiro.value.makeRotationY(-giroRad(giro));
     invalidate();
   }, [uniforms, giro, invalidate]);
-  const quieto = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
-  const mueve = animado && animateSky && !quieto;
-  useEffect(() => {
-    if (!mueve) return;
-    const id = window.setInterval(() => {
-      if (!document.hidden) invalidate();
-    }, 1000 / CUADROS);
-    return () => window.clearInterval(id);
-  }, [mueve, invalidate]);
-  useFrame((_, delta) => {
-    if (mueve) uniforms.uTiempo.value += Math.min(delta, 0.1);
-  });
+  useOleaje(animado, uniforms.uTiempo);
   return (
     <mesh
       geometry={geometry}

@@ -12,6 +12,8 @@ export const cieloUniforms = {
   stars: { value: 0 },
   day: { value: 1 },
 };
+/** Hacia dónde está la luz que da sombra en este momento: el sol o, de noche, la luna. */
+export const luzDelCielo = new THREE.Vector3(0, 1, 0);
 
 /**
  * Degradé del cielo en la dirección `d` (GLSL; usa los uniforms `zenith`, `horizon` y `sunDir`), con el resplandor del sol

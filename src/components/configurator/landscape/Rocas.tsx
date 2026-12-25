@@ -18,6 +18,7 @@ import {
 import { loadPBRSet, type PBRSet } from "./materials";
 import { cargarRocas, type ModeloRoca } from "./rocasModelo";
 import { createRocaMaterial } from "./rocaMaterial";
+import { MACIZO } from "./sombraLejana";
 
 /**
  * Las rocas de la costa: pocas piedras escaneadas, repetidas en muchos tamaños y giros, con menos detalle de lejos. Se descargan solo
@@ -58,6 +59,7 @@ export function Rocas() {
             mar: bioma.mar?.nivel ?? null,
             arena: new THREE.Color(0.5, 0.41, 0.29),
             simple,
+            pardo: !!bioma.piedra,
           })
         : null,
     [listo, small, bioma, simple],
@@ -103,6 +105,7 @@ export function Rocas() {
           tint={0.12}
           sink={0}
           receiveShadow
+          lejana={bioma.sombraLejana && MACIZO}
           onBeforeRender={despejar}
         />
       ))}

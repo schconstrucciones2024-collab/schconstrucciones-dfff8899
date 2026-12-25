@@ -47,8 +47,14 @@ describe("entornos del visor", () => {
 
   it("se puede caminar fuera del lote, pero no más allá de donde crece el pasto", () => {
     for (const e of ESCENARIOS) {
-      expect(e.camara.paseo, e.id).toBeGreaterThan(LANDSCAPE.flat);
-      expect(e.camara.paseo, e.id).toBeLessThan(BIOMAS[e.id].pastoHasta ?? UNDERGROWTH_RADIUS);
+      const { pastoHasta = UNDERGROWTH_RADIUS, pastoCentro = { x: 0, z: 0 } } = BIOMAS[e.id],
+        [x, z] = e.camara.centro ?? [0, 0];
+      // el círculo que se camina rodea al lote y entra en el del pasto, aunque no estén centrados en la casa
+      expect(e.camara.paseo - Math.hypot(x, z), e.id).toBeGreaterThan(LANDSCAPE.flat);
+      expect(
+        e.camara.paseo + Math.hypot(x - pastoCentro.x, z - pastoCentro.z),
+        e.id,
+      ).toBeLessThanOrEqual(pastoHasta + 1);
     }
   });
 });

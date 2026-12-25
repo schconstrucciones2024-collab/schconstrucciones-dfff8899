@@ -5,14 +5,15 @@ Uso:
   python3 -I construir.py <carpeta con los mapas de 2k> <public/paisaje> [solo estas texturas PBR…]
 
 En la carpeta de entrada van los mapas de 2k tal como se descargan de https://polyhaven.com (ver LEEME.md):
-  - texturas: pine_bark, bark_bluegum, palm_tree_bark, forrest_ground_03, forrest_sand_01 y rock_04
+  - texturas: pine_bark, bark_bluegum, palm_tree_bark, forrest_ground_03, forrest_sand_01, rock_04 y red_dirt_mud_01
     (`<id>_diff_2k.jpg`, `<id>_nor_gl_2k.jpg`, `<id>_arm_2k.jpg`);
   - de los modelos, solo las hojas recortadas (`_diff_2k.jpg` y `_alpha_2k.jpg`): las ramitas de pino de pine_tree_01
     (twig), las hojas de shrub_04, shrub_03 e island_tree_02 (leaves), las matas de pasto de grass_medium_01 y los
     helechos de fern_02.
 
 Salida, en <public/paisaje>:
-  - <corteza-pino | corteza-eucalipto | corteza-palmera | suelo-bosque | suelo-arena | granito>/{albedo,normal,orm}[-512].webp
+  - <corteza-pino | corteza-eucalipto | corteza-palmera | suelo-bosque | suelo-arena | suelo-balasto | granito>/
+    {albedo,normal,orm}[-512].webp
   - follaje-pino.webp, follaje-eucalipto.webp, follaje-arbusto.webp, pastos.webp: atlas de 2 × 2 variantes (RGBA)
     armadas con las hojas recortadas de las fotos; hoja-palmera.webp: la hoja pinnada del butiá (dibujada).
 """
@@ -31,6 +32,7 @@ PBR = {
     "corteza-palmera": "palm_tree_bark",
     "suelo-bosque": "forrest_ground_03",
     "suelo-arena": "forrest_sand_01",
+    "suelo-balasto": "red_dirt_mud_01",
     "granito": "rock_04",
 }
 CELL = 512

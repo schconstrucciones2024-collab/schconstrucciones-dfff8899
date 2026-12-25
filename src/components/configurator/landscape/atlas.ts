@@ -1,6 +1,6 @@
 /**
  * Texturas del paisaje (public/paisaje/, armadas con tools/paisaje/construir.py a partir de fotos y modelos de Poly Haven,
- * CC0; los pastos finos los dibuja tools/paisaje/pastos_finos.py) y la forma de usar cada atlas de follaje: 2 × 2 variantes de 512 px, cada una con su punto de enganche.
+ * CC0; los pastos finos los dibuja tools/paisaje/pastos_finos.py y las plantas de la costa, matas_costa.py) y la forma de usar cada atlas de follaje: 2 × 2 variantes de 512 px, cada una con su punto de enganche.
  *
  * Los enganches repiten los de `construir.py` (PINE_ANCHORS, EUCALYPTUS_ANCHOR, SHRUB_ANCHOR y GRASS_ANCHOR), en
  * coordenadas de la variante: u de izquierda a derecha y v de abajo hacia arriba, de 0 a 1.
@@ -18,6 +18,12 @@ export const EUCALYPTUS_PIVOT: Pivot = px(256, 24);
 export const SHRUB_PIVOT: Pivot = px(256, 280);
 /** Árbol de monte nativo: ramilletes tupidos de hoja chica, alrededor del centro. */
 export const NATIVE_PIVOT: Pivot = px(256, 264);
+/** Hojas de la costa (`follaje-acacia`): 0 y 1 brazadas de acacia que suben, 2 mata de frente, 3 rama de eucalipto que cuelga. */
+export const ACACIA_PIVOTS = {
+  sube: px(256, 499),
+  frente: px(256, 262),
+  cuelga: px(256, 15),
+} as const satisfies Record<string, Pivot>;
 /** Pastos y helechos: al pie, abajo al centro. 0 y 1 pasto verde, 2 helecho, 3 pasto seco. */
 export const GRASS_PIVOT: Pivot = px(256, 508);
 /** En las matas de pasto (variantes 0, 1 y 3) la planta ocupa más o menos la mitad de abajo de la variante. */
@@ -27,6 +33,11 @@ export const GRASS_FILL = 0.52;
 export const TUFT_PIVOT: Pivot = px(256, 504);
 /** Hasta qué altura de la variante llegan las puntas. */
 export const TUFT_FILL = 0.93;
+
+/**
+ * `pastos-costa` se engancha igual: 0 pasto dibujante, 1 espartillo, 2 césped ralo (llega a la mitad de la variante) y 3 espartillo seco.
+ */
+export const CESPED_FILL = 0.46;
 
 /** La cortadera ocupa toda su textura, al pie abajo al centro. */
 export const CORTADERA_PIVOT: Pivot = px(256, 504);
@@ -45,10 +56,12 @@ export type FoliageTexture =
   | "follaje-nativo"
   | "pastos"
   | "pastos-finos"
+  | "follaje-acacia"
+  | "pastos-costa"
   | "cortadera"
   | "hoja-palmera";
 export type BarkTexture = "corteza-pino" | "corteza-eucalipto" | "corteza-palmera";
-export type SoilTexture = "suelo-bosque" | "suelo-arena" | "granito";
+export type SoilTexture = "suelo-bosque" | "suelo-arena" | "suelo-balasto" | "granito";
 
 export const foliageUrl = (name: FoliageTexture, small: boolean) =>
   `/paisaje/${name}${small ? "-512" : ""}.webp`;
@@ -65,5 +78,6 @@ export const TEXTURE_TILE_M: Record<BarkTexture | SoilTexture, number> = {
   "corteza-palmera": 1.3,
   "suelo-bosque": 2,
   "suelo-arena": 2,
+  "suelo-balasto": 1.5,
   granito: 1.5,
 };

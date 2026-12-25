@@ -46,7 +46,8 @@ Todas salen del mismo diseño de ejemplo, en calidad **Alta**, con paisaje y sue
 liso, que solo va en el selector. Las rutas las arma `fotoDeEntorno` en `src/config/escenarios.ts`.
 
 Salen del mismo diseño de ejemplo de arriba, con el deck y el parrillero y sin las dos ventanas del costado, en calidad **Alta**, con un
-ángulo de 42°. El entorno de Punta del Diablo es una interpretación: no copia una foto ni un lugar puntual.
+ángulo de 42° y, en el panel **Visualización**, con las sombras suaves en las esquinas, el brillo de luces y «Color y viñeta de cine»
+apagados. El entorno de Punta del Diablo es una interpretación: no copia una foto ni un lugar puntual.
 
 | Entorno | Hora | Cámara (x, y, z) | Mira a |
 | --- | --- | --- | --- |
@@ -54,4 +55,4 @@ Salen del mismo diseño de ejemplo de arriba, con el deck y el parrillero y sin 
 | Terreno liso | 9:30 | la misma, con el paisaje apagado | |
 | Pradera y monte | 10:30 | la misma | |
 | Costa | 10:30 | −7,2 · 4,7 · 22,5 | −4,6 · 1,9 · −6 |
-| Punta del Diablo | 10:30 | la del botón **Cámara**, «Con el mar de fondo» | |
+| Punta del Diablo | 10:30 | −13 · 6,8 · 17,7 (la del botón **Cámara**, «Con el mar de fondo») | −0,4 · 2,2 · −0,3 |

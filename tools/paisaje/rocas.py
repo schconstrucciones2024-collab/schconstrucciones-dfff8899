@@ -1,15 +1,14 @@
 """
-Rocas de la costa del visor 3D: piedras escaneadas de Poly Haven (CC0), redondeadas como el granito gastado por el mar.
+Bochas sueltas de la costa de granito del visor 3D: piedras escaneadas de Poly Haven (CC0), gastadas como las que redondea el mar.
 
 Uso (con el Python de Blender: `pip install bpy`, o `blender -b -P rocas.py -- <entrada> <salida>`):
   python3 rocas.py <carpeta con los modelos> <carpeta de salida>
 
 En la carpeta de entrada va una carpeta por modelo, tal como se baja de https://polyhaven.com en glTF 1k:
-  namaqualand_boulder_03, _04, _05 y _06, y rock_07.
+  namaqualand_boulder_03 y _05, y rock_07.
 
-Cada piedra se pasa a una malla pareja, se le gastan los filos y se simplifica en dos niveles de detalle. Las dos últimas son macizos:
-varias de esas piedras apoyadas y fundidas entre sí. Se guardan la forma, las normales de la malla fina y cuánta luz llega a cada punto;
-el color y el grano los pone el visor con una textura de granito.
+Cada piedra se pasa a una malla pareja, se le gastan los filos y se simplifica en dos niveles de detalle. Se guardan la forma, las
+normales de la malla fina y cuánta luz llega a cada punto; el color y el grano los pone el visor con una textura de granito.
 
 Salida:
   rocas.bin   por piedra y nivel: posiciones (int16 × 3), normales (int8 × 3 + luz uint8), grietas (uint8, a múltiplo de 4) e índices (uint16)
@@ -32,34 +31,14 @@ from mathutils.bvhtree import BVHTree
 
 ORIGEN = {
     "laja": "namaqualand_boulder_03",
-    "bloque": "namaqualand_boulder_04",
     "canto": "namaqualand_boulder_05",
-    "partida": "namaqualand_boulder_06",
     "lomo": "rock_07",
 }
 # Vueltas de suavizado (más = más gastada) y triángulos de cada nivel.
-GASTE = {"laja": 13, "bloque": 16, "canto": 9, "partida": 8, "lomo": 7}
+GASTE = {"laja": 13, "canto": 9, "lomo": 7}
 # Cuánto se hunde cada una en el suelo: ninguna queda en puntas de pie.
-HUNDIDA = {"laja": 0.1, "bloque": 0.12, "canto": 0.2, "partida": 0.24, "lomo": 0.1}
-TRIANGULOS = {"piedra": (1700, 380), "macizo": (4200, 900)}
-# Macizos: (piedra, x, y, giro, escala horizontal, alto, hundida), en unidades del radio del conjunto.
-MACIZOS = {
-    "punta": [
-        ("laja", -0.12, 0.05, 0.4, 0.62, 0.55, 0.16),
-        ("lomo", 0.48, -0.18, 1.9, 0.44, 0.5, 0.1),
-        ("bloque", -0.52, -0.22, 2.6, 0.34, 0.42, 0.12),
-        ("canto", 0.2, 0.5, 0.9, 0.38, 0.4, 0.08),
-        ("partida", -0.42, 0.5, 4.1, 0.3, 0.36, 0.08),
-        ("lomo", 0.1, -0.6, 3.4, 0.34, 0.34, 0.06),
-    ],
-    "restinga": [
-        ("lomo", -0.45, 0.02, 0.2, 0.58, 0.34, 0.08),
-        ("laja", 0.34, 0.16, 2.2, 0.52, 0.3, 0.1),
-        ("canto", 0.02, -0.42, 0.5, 0.44, 0.3, 0.07),
-        ("lomo", 0.68, -0.26, 1.2, 0.3, 0.26, 0.05),
-        ("partida", -0.18, 0.52, 5.2, 0.3, 0.28, 0.06),
-    ],
-}
+HUNDIDA = {"laja": 0.1, "canto": 0.2, "lomo": 0.1}
+TRIANGULOS = (1700, 380)
 FONDO = -0.14  # lo que queda bajo tierra: la malla se corta ahí
 
 
@@ -180,8 +159,8 @@ def fina_de(ob):
     return BVHTree.FromPolygons(V, F), nn
 
 
-# Curvas de nivel: cuántos escalones tiene cada tipo de piedra y con qué grilla se mide.
-ESCALONES = {"piedra": 6, "macizo": 14}
+# Curvas de nivel: cuántos escalones tiene cada piedra y con qué grilla se mide.
+ESCALONES = 6
 GRILLA = 160
 
 
@@ -221,34 +200,13 @@ def main():
         normalizar(ob)
         ob.data.transform(Matrix.Translation((0, 0, -HUNDIDA[id_])))
         piezas[id_] = ob
-    for id_, partes in MACIZOS.items():
-        copias = []
-        for p, x, y, giro, s, alto, hundida in partes:
-            c = piezas[p].copy()
-            c.data = piezas[p].data.copy()
-            h = max(v.co.z for v in c.data.vertices)
-            c.data.transform(Matrix.Translation((x, y, -hundida)) @ Matrix.Rotation(giro, 4, "Z") @ Matrix.Diagonal((s, s, alto / h, 1)))
-            bpy.context.scene.collection.objects.link(c)
-            copias.append(c)
-        activar(copias[0])
-        for c in copias:
-            c.select_set(True)
-        bpy.ops.object.join()
-        ob = copias[0]
-        ob.name = id_
-        gastar(ob, 0.017, 3)
-        P = [v.co for v in ob.data.vertices]
-        r = max(math.hypot(p.x, p.y) for p in P)
-        ob.data.transform(Matrix.Scale(1 / r, 4))
-        piezas[id_] = ob
 
     datos, fichas = bytearray(), []
     for id_, ob in piezas.items():
-        tipo = "macizo" if id_ in MACIZOS else "piedra"
         fina = fina_de(ob)
         alto = max(v.co.z for v in ob.data.vertices)
         niveles = []
-        for t in TRIANGULOS[tipo]:
+        for t in TRIANGULOS:
             P, N, L, G, F = exportar(ob, fina, t)
             inicio = len(datos)
             # posiciones en unidades de radio, con 1,5 = 32767
@@ -266,8 +224,8 @@ def main():
             if len(datos) % 4:
                 datos += bytes(4 - len(datos) % 4)
             niveles.append({"desde": inicio, "vertices": len(P), "triangulos": len(F)})
-        escalones = curvas(fina[0], alto, ESCALONES[tipo])
-        fichas.append({"id": id_, "macizo": tipo == "macizo", "alto": round(alto, 3), "niveles": niveles, "escalones": escalones})
+        escalones = curvas(fina[0], alto, ESCALONES)
+        fichas.append({"id": id_, "alto": round(alto, 3), "niveles": niveles, "escalones": escalones})
         print(id_, round(alto, 2), [(n["vertices"], n["triangulos"]) for n in niveles], [len(e) for e in escalones], flush=True)
     os.makedirs(salida, exist_ok=True)
     open(os.path.join(salida, "rocas.bin"), "wb").write(datos)

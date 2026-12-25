@@ -4,7 +4,16 @@ import { CHAPA } from "@/config/roofMeshes";
 import { BRASAS, CENIZA, lenaAlFuego } from "./brasas";
 import { alrededorUniforms, aluminioDeAbertura, crearVidrio } from "./vidrio";
 import { cieloUniforms } from "./cieloUniforms";
-import { createBarkMaterial, createFoliageMaterial } from "./landscape/materials";
+import { escenarioDe } from "@/config/escenarios";
+import { createMarAbierto } from "./landscape/marAbiertoMaterial";
+import {
+  createBarkMaterial,
+  createFoliageMaterial,
+  createTerrainMaterial,
+} from "./landscape/materials";
+import { createPuebloMaterial } from "./landscape/puebloMaterial";
+import { createRocaMaterial } from "./landscape/rocaMaterial";
+import { SIN_SOMBRA, lejana } from "./landscape/sombraLejana";
 import { crearMateriales } from "./parrilleroMateriales";
 import { ribShading } from "./ribShading";
 
@@ -160,5 +169,116 @@ describe("sombreados propios sobre three.js", () => {
     expect(aluminioDeAbertura(0).customProgramCacheKey()).not.toBe(
       aluminioDeAbertura(1).customProgramCacheKey(),
     );
+  });
+
+  /** Los materiales del paisaje que leen la sombra lejana, con texturas vacías. */
+  const delPaisaje = () => {
+    const t = new THREE.Texture(),
+      set = { map: t, normalMap: t, orm: t },
+      despeje = {
+        cerca: { value: 4.5 },
+        casa: { value: new THREE.Vector4(0, 0, -20, 6) },
+        plantados: { value: 1 },
+      },
+      color = new THREE.Color(0.5, 0.4, 0.3),
+      fotos = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1);
+    const roca = { mar: -6, arena: color, simple: false, pardo: true };
+    return {
+      terreno: createTerrainMaterial(set, set, set, t, {
+        soilTile: 2,
+        maskExtent: 100,
+        farStart: 40,
+        farColor: color,
+        meadowTint: color,
+        baseTint: { color, verde: 0 },
+        lugarTint: { color, verde: 0 },
+        manchas: 1,
+        soilTint: color,
+        sombra: 0.4,
+        casa: new THREE.Vector3(0, 0, 8),
+        mar: -6,
+        simple: false,
+        costero: true,
+      }),
+      lajas: createRocaMaterial(set, despeje, { ...roca, losa: true }),
+      bochas: createRocaMaterial(set, despeje, roca),
+      pueblo: createPuebloMaterial({ color: fotos, relieve: fotos }, despeje),
+      pastos: createFoliageMaterial(t, despeje, { alPie: true }),
+    };
+  };
+
+  it("el terreno, el granito, el pueblo y las plantas reciben la sombra lejana", () => {
+    for (const [nombre, m] of Object.entries(delPaisaje())) {
+      const s = shaderEstandar();
+      m.onBeforeCompile(s, null as unknown as THREE.WebGLRenderer);
+      expect(s.uniforms.uLejana, nombre).toBe(lejana.uLejana);
+      expect(s.vertexShader, nombre).toMatch(/vLejana = \( uLejanaM|vSolPlanta = uLejanaHay/);
+      expect(s.fragmentShader, nombre).toContain("float solLejano = mix( 1.0, ");
+      expect(s.fragmentShader, nombre).toMatch(
+        /getDirectionalLightInfo\( directionalLight, directLight \);\s+directLight\.color \*= solLejano;/,
+      );
+      m.dispose();
+    }
+  });
+
+  it("sin sombra lejana queda enchufada una textura de profundidad: con ninguna, el navegador no dibuja el suelo", () => {
+    expect(lejana.uLejana.value).toBe(SIN_SOMBRA);
+    expect(SIN_SOMBRA.isDepthTexture).toBe(true);
+    expect(SIN_SOMBRA.compareFunction).toBe(THREE.LessEqualCompare);
+    expect(SIN_SOMBRA.version).toBeGreaterThan(0); // si no, three no la sube a la placa
+    expect(lejana.uLejanaHay.value).toBe(0);
+  });
+
+  it("el granito, el pueblo y el terreno cambian el color, el relieve y la oclusión de three.js", () => {
+    const { lajas, bochas, pueblo, terreno, pastos } = delPaisaje();
+    for (const [nombre, m, lugar] of [
+      ["lajas", lajas, "vTrama = losa.xy;"],
+      ["bochas", bochas, "vRocaD = vec3( abierto, vRocaP.y - instanceMatrix[3].y );"],
+      ["pueblo", pueblo, "vTinte = tinte;"],
+    ] as const) {
+      const s = shaderEstandar();
+      m.onBeforeCompile(s, null as unknown as THREE.WebGLRenderer);
+      expect(s.vertexShader, nombre).toContain(lugar);
+      for (const parte of [
+        "map_fragment",
+        "roughnessmap_fragment",
+        "normal_fragment_maps",
+        "aomap_fragment",
+      ])
+        expect(s.fragmentShader, `${nombre}: ${parte}`).not.toContain(`#include <${parte}>`);
+    }
+    const s = shaderEstandar();
+    terreno.onBeforeCompile(s, null as unknown as THREE.WebGLRenderer);
+    expect(s.fragmentShader).not.toContain("#include <map_fragment>");
+    expect(s.fragmentShader).toContain("* bordeSombra( vDirectionalShadowCoord[ i ] ),");
+    expect(s.fragmentShader).toContain("texture2D( uSoilOrm, soilUv ).r, litter ) - 1.0 )");
+    // cada uno se compila por separado
+    const claves = [lajas, bochas, pueblo, terreno, pastos].map((m) => m.customProgramCacheKey());
+    expect(new Set(claves).size).toBe(claves.length);
+  });
+
+  it("el mar abierto sube y baja con las olas, refleja el cielo del visor y deja leer el horizonte", () => {
+    const colores = escenarioDe("punta").mar as NonNullable<ReturnType<typeof escenarioDe>["mar"]>,
+      t = new THREE.Texture(),
+      zona = { s: 0, t: 0, largoS: 1, largoT: 1, alto: 1, ancho: 1, data: new Uint8Array(1) };
+    for (const simple of [false, true]) {
+      const { material, uniforms } = createMarAbierto(colores, t, t, zona, simple),
+        s = shaderEstandar();
+      material.onBeforeCompile(s, null as unknown as THREE.WebGLRenderer);
+      expect(s.uniforms.uTiempo).toBe(uniforms.uTiempo);
+      expect(s.uniforms.zenith).toBe(cieloUniforms.zenith);
+      expect(s.vertexShader).toContain("transformed.y += alza * (");
+      for (const parte of [
+        "map_fragment",
+        "roughnessmap_fragment",
+        "normal_fragment_maps",
+        "fog_fragment",
+      ])
+        expect(s.fragmentShader, parte).not.toContain(`#include <${parte}>`);
+      expect(s.fragmentShader).toContain("totalEmissiveRadiance += marCielo(");
+      expect(s.fragmentShader).toContain("fogFactor * 0.5 );");
+      expect("SIMPLE" in (material.defines ?? {})).toBe(simple);
+      material.dispose();
+    }
   });
 });

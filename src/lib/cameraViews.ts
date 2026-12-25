@@ -97,6 +97,27 @@ export function presetPose(id: PresetId, house: HouseVolume, aspect: number, tre
   return { position: c.position, target: result.target };
 }
 
+/** Modos del visor que arrancan mirando la casa desde afuera. */
+export type ModoDeArranque = "paisaje" | "liso" | "corte" | "abajo";
+/**
+ * Vista con la que arranca cada modo, de tres cuartos y con el centro de la casa en el origen. `extent`: el mayor de sus lados; `h`: su
+ * alto. En un visor más alto que ancho (un celular a pantalla completa) se aleja lo justo para que la casa siga entrando a lo ancho.
+ */
+export function arranquePose(extent: number, h: number, aspect: number, modo: ModoDeArranque): CameraPose {
+  const lejos = Math.max(1, Math.min(2.4, 1.05 / Math.max(aspect, 0.2)));
+  if (modo === "abajo") return { position: [extent * 0.95, 0.45, extent * 1.15 * lejos], target: [0, 0.4, 0] };
+  // Con el paisaje, encuadre de render: un poco más bajo y abierto, con el bosque y el cielo detrás de la casa.
+  if (modo === "paisaje")
+    return { position: [extent * 1.08 * lejos, h * 0.62 + extent * 0.3, extent * 1.32 * lejos], target: [0, h * 0.45, 0] };
+  return {
+    position: [extent * 0.95 * lejos, h + extent * (modo === "corte" ? 0.7 : 0.4), extent * 1.15 * lejos],
+    target: [0, h * 0.42, 0],
+  };
+}
+/** Por cuánto se multiplica la distancia de la cámara cuando el visor cambia de forma, para que a lo ancho siga entrando lo mismo. */
+export const alCambiarDeForma = (antes: number, ahora: number): number =>
+  Math.min(1, Math.max(antes, 0.2)) / Math.min(1, Math.max(ahora, 0.2));
+
 /** Lugar del parrillero en el mundo: centro de su huella, hacia dónde mira la boca, hacia qué punta queda el hogar y altura de su base. */
 export type ParrilleroSpot = { center: Point; facing: Point; along: Point; lift: number };
 /** Recuadro que debe entrar en la vista del parrillero (ancho visto de tres cuartos y alto, con aire). */
@@ -130,11 +151,21 @@ export function parrilleroPose(
 }
 
 /**
- * La casa en su paisaje: la cámara se para del lado de tierra y mira hacia `mirada` (unitario), con la casa en un tercio del cuadro y
- * la costa en el resto. En una pantalla parada no entran las dos a lo ancho: se sube un poco y la costa queda por encima del techo.
+ * Cómo entra la costa en la vista: con la casa corrida a un tercio del cuadro y la costa en el resto, o desde más alto, con la casa
+ * en el medio y la costa por encima del techo (para una bahía, que se entiende mejor vista entera).
  */
-export function marPose(mirada: Point, house: HouseVolume, aspect: number): CameraPose {
-  const ring = footprintWorld(house),
+export type TomaDelMar = "costado" | "alto";
+/** Por cuánto se agranda la casa para que quede aire alrededor (a lo ancho y a lo alto), cuánto se corre y cuánto baja la mirada por metro. */
+const TOMAS = {
+  costado: { ancho: 1.75, alto: 2.3, corre: 0.4, baja: 0.115, ojo: (h: number) => Math.min(6.4, Math.max(3.8, h * 1.25)) },
+  alto: { ancho: 1.3, alto: 2.3, corre: 0.04, baja: 0.21, ojo: (h: number) => Math.min(16, Math.max(5.8, h * 1.6)) },
+  // En una pantalla parada no entran la casa y la costa a lo ancho: siempre se sube.
+  parada: { ancho: 1.25, alto: 3, corre: 0, baja: 0.2, ojo: (h: number) => h * 1.9 + 0.6 },
+};
+/** La casa en su paisaje: la cámara se para del lado de tierra y mira hacia `mirada` (unitario), donde está la costa. */
+export function marPose(mirada: Point, house: HouseVolume, aspect: number, toma: TomaDelMar = "costado"): CameraPose {
+  const t = aspect < 1 ? TOMAS.parada : TOMAS[toma],
+    ring = footprintWorld(house),
     // la planta vista desde ahí: a lo ancho (hacia la derecha) y a lo hondo
     a = ring.map((p) => -p.x * mirada.z + p.z * mirada.x),
     f = ring.map((p) => p.x * mirada.x + p.z * mirada.z),
@@ -143,19 +174,16 @@ export function marPose(mirada: Point, house: HouseVolume, aspect: number): Came
       x: -costado * mirada.z + hondo * mirada.x,
       z: costado * mirada.x + hondo * mirada.z,
     }),
-    parada = aspect < 1,
-    d = Math.max(
-      12,
-      fitDistance((a1 - a0 + (f1 - f0) * 0.45) * (parada ? 1.25 : 1.75), house.height * (parada ? 3 : 2.3), aspect),
-    ),
+    d = Math.max(12, fitDistance((a1 - a0 + (f1 - f0) * 0.45) * t.ancho, house.height * t.alto, aspect)),
     hasta = d + (f1 - f0) / 2,
     // media pantalla mide `tan(FOV/2) · aspecto` por metro de distancia: la casa va corrida hacia la derecha
-    corre = parada ? 0 : hasta * tan(FOV) * aspect * 0.4,
+    corre = hasta * tan(FOV) * aspect * t.corre,
     ojo = en((a0 + a1) / 2 - corre, f0 - d),
     blanco = en((a0 + a1) / 2 - corre, (f0 + f1) / 2),
-    alto = parada ? house.height * 1.9 + 0.6 : Math.min(6.4, Math.max(3.8, house.height * 1.25)),
+    alto = t.ojo(house.height),
     c = constrainCamera([ojo.x, alto, ojo.z], house, "exterior");
-  return { position: c.position, target: [blanco.x, alto - hasta * (parada ? 0.2 : 0.115), blanco.z] };
+  // cuanto más angosto es el visor, menos baja la mirada: si no, la mitad de abajo sería todo suelo
+  return { position: c.position, target: [blanco.x, alto - hasta * t.baja * Math.min(1, 0.35 + 0.65 * aspect), blanco.z] };
 }
 
 /** Encuadra la casa y toda la vegetación, mirando de tres cuartos. */
@@ -177,14 +205,14 @@ export type CameraMode = "exterior" | "interior" | "under";
 
 /**
  * Corrige la posición de la cámara:
- *  - nunca por debajo del suelo (o del piso activo en el interior);
+ *  - nunca por debajo del suelo (`floorY`: el piso activo en el interior; afuera, el terreno donde queda más bajo que el lote);
  *  - en exterior, nunca dentro del volumen de la casa: si queda adentro o a menos de WALL_MARGIN, la saca hacia afuera.
  * Devuelve la misma posición si no hay nada que corregir.
  */
 export function constrainCamera(position: Vec3, house: HouseVolume, mode: CameraMode, floorY = 0): { position: Vec3; changed: boolean } {
   let [x, y, z] = position;
   let changed = false;
-  const minY = mode === "interior" ? floorY + 0.25 : mode === "under" ? 0.05 : MIN_CAMERA_Y;
+  const minY = mode === "interior" ? floorY + 0.25 : mode === "under" ? 0.05 : floorY + MIN_CAMERA_Y;
   if (y < minY) { y = minY; changed = true; }
   if (mode === "exterior" && house.contour.length >= 3 && y < house.height + 0.3) {
     const ring = footprintWorld(house);

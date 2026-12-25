@@ -1,4 +1,4 @@
-import { enCosta, fueraDelLote, loma, marAdentro } from "./costa";
+import { costaDerecha, enCosta, fueraDelLote, loma, marAdentro } from "./costa";
 import {
   CLARO,
   LANDSCAPE,
@@ -9,7 +9,6 @@ import {
   smoothstep,
   type Bioma,
   type BiomaId,
-  type CostaDelBioma,
 } from "./landscape";
 import { PUNTA } from "./punta";
 
@@ -110,7 +109,7 @@ export function orilla(t: number): number {
     70 * smoothstep(320, 900, t)
   );
 }
-const MAR_COSTA: CostaDelBioma = { nivel: NIVEL_MAR, orilla };
+const MAR_COSTA = costaDerecha(NIVEL_MAR, orilla);
 const adentroDelMar = (x: number, z: number) => marAdentro(MAR_COSTA, x, z);
 /** Cuánto médano hay en un lugar (0–1): un cordón a lo largo de la playa y otro más bajo detrás. */
 function medano(x: number, z: number): number {
