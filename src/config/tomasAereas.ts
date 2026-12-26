@@ -1,6 +1,7 @@
 /**
- * Tomas aéreas que se ven debajo de la ilustración de la costa: un solo video con cinco tomas.
+ * Tomas aéreas que se ven debajo de la ilustración de la costa: un solo video con cuatro tomas.
  * Viene de la portada de emebepropiedades.com; el dueño de SCH confirmó que es suyo y que tiene permiso para usarlo.
+ * A pedido suyo va en otro orden que allá, para que no parezca el mismo video.
  */
 export const VIDEO_AEREO = {
   grande: "/videos/punta-del-diablo.mp4",
@@ -10,11 +11,10 @@ export const VIDEO_AEREO = {
 
 /** `desde`: segundo en que empieza cada toma. Hay un fotograma clave en cada corte, así el salto es inmediato. */
 export const TOMAS_AEREAS = [
-  { titulo: "Las rocas", desde: 0, miniatura: "/videos/toma-1.webp" },
-  { titulo: "La playa al atardecer", desde: 2.64, miniatura: "/videos/toma-2.webp" },
-  { titulo: "El pueblo y los médanos", desde: 5.25, miniatura: "/videos/toma-3.webp" },
-  { titulo: "El palmar", desde: 7.52, miniatura: "/videos/toma-4.webp" },
-  { titulo: "La punta y la ensenada", desde: 9.69, miniatura: "/videos/toma-5.webp" },
+  { titulo: "La punta y la ensenada", desde: 0, miniatura: "/videos/toma-punta.webp" },
+  { titulo: "La playa al atardecer", desde: 2.58, miniatura: "/videos/toma-atardecer.webp" },
+  { titulo: "Las rocas", desde: 5.18, miniatura: "/videos/toma-rocas.webp" },
+  { titulo: "El pueblo y los médanos", desde: 7.82, miniatura: "/videos/toma-pueblo.webp" },
 ];
 
 /** Qué toma se ve en un segundo dado. */

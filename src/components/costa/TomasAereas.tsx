@@ -7,9 +7,10 @@ const ahorraDatos = () =>
   (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
 /**
- * Tomas aéreas reales de la zona, debajo de la ilustración de la costa.
+ * Tomas aéreas reales de Punta del Diablo, debajo de la ilustración de la costa.
  * El video se descarga recién al acercarse. Con movimiento reducido o ahorro de datos
- * queda la imagen fija y arranca solo si la persona lo pide.
+ * queda la imagen fija y arranca solo si la persona lo pide. Esa imagen también es lo que se ve
+ * sin JavaScript: ahí el video no se monta.
  */
 export function TomasAereas() {
   const escenario = useRef<HTMLDivElement>(null);
@@ -50,12 +51,17 @@ export function TomasAereas() {
     v.play().catch((error: DOMException) => {
       if (error.name === "NotAllowedError") setAndando(false);
     });
-  }, [andando, visible]);
+  }, [cerca, andando, visible]);
 
   const elegir = (i: number) => {
     const v = video.current;
     if (!v) return;
-    v.currentTime = TOMAS_AEREAS[i].desde;
+    const saltar = () => {
+      v.currentTime = TOMAS_AEREAS[i].desde;
+    };
+    saltar();
+    // Si el video todavía no cargó, algunos navegadores pierden el salto: se repite al cargar.
+    if (v.readyState === 0) v.addEventListener("loadedmetadata", saltar, { once: true });
     setActual(i);
     setAndando(true);
   };
@@ -63,20 +69,30 @@ export function TomasAereas() {
   return (
     <figure data-tema="noche" className="tomas" aria-label="Tomas aéreas de Punta del Diablo">
       <div ref={escenario} className="tomas-escenario">
-        <video
-          ref={video}
-          poster={cerca ? VIDEO_AEREO.fija : undefined}
-          muted
-          loop
-          playsInline
-          disablePictureInPicture
-          preload={cerca && andando ? "auto" : "none"}
-          aria-label="Video sin sonido: rocas, playa, pueblo, palmar y ensenada vistos desde el aire"
-          onTimeUpdate={(e) => setActual(tomaEn(e.currentTarget.currentTime))}
-        >
-          <source src={VIDEO_AEREO.chico} type="video/mp4" media="(max-width: 48rem)" />
-          <source src={VIDEO_AEREO.grande} type="video/mp4" />
-        </video>
+        <img
+          src={VIDEO_AEREO.fija}
+          alt=""
+          width={1280}
+          height={720}
+          loading="lazy"
+          decoding="async"
+        />
+        {cerca && (
+          <video
+            ref={video}
+            poster={VIDEO_AEREO.fija}
+            muted
+            loop
+            playsInline
+            disablePictureInPicture
+            preload={andando ? "auto" : "none"}
+            aria-label="Video sin sonido: ensenada, playa, rocas y pueblo vistos desde el aire"
+            onTimeUpdate={(e) => setActual(tomaEn(e.currentTarget.currentTime))}
+          >
+            <source src={VIDEO_AEREO.chico} type="video/mp4" media="(max-width: 48rem)" />
+            <source src={VIDEO_AEREO.grande} type="video/mp4" />
+          </video>
+        )}
         <button
           type="button"
           className="boton boton--linea boton--chico tomas-pausa"
@@ -110,7 +126,7 @@ export function TomasAereas() {
       </ul>
 
       <figcaption className="lienzo rotulo flex justify-between gap-6 py-4 text-tenue">
-        <span>Punta del Diablo y alrededores, Rocha</span>
+        <span>Punta del Diablo, Rocha</span>
         <span>Tomas aéreas</span>
       </figcaption>
     </figure>

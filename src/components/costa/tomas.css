@@ -7,8 +7,9 @@
   max-height: 88svh;
   background: var(--carbon);
 }
-.tomas-escenario > video {
-  display: block;
+.tomas-escenario > :is(img, video) {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;

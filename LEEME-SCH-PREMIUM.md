@@ -110,6 +110,8 @@ La app del celular (`expo/`) tiene su copia: después de cambiar precios u obras
 ## Imágenes y recursos
 
 - Las fotos van en WebP y en dos tamaños (`nombre.webp` y `nombre-800.webp`); `src/lib/img.ts` arma el resto.
+- Las tomas aéreas de Punta del Diablo, en Nosotros, salen de la portada de emebepropiedades.com. El dueño de SCH confirmó que son suyas.
+  Los textos y los cortes están en `src/config/tomasAereas.ts`; cómo rehacer el video, en `tools/costa/LEEME.md`.
 - Las fotos y los textos de las obras son de SCH. Todo lo que no es de SCH tiene licencia libre y está anotado:
 
 | Recurso | Licencia | Detalle |
