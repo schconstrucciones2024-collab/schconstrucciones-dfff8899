@@ -24,7 +24,7 @@ function Situacion({ grupo, abierta, onAbrir }: { grupo: ServiceGroup; abierta: 
         <button type="button" id={`${id}-t`} aria-expanded={abierta} aria-controls={`${id}-p`} onClick={onAbrir} className="situacion-boton">
           <span className="lienzo flex items-center justify-between gap-6">
             <span className="titulo-2">{grupo.question}</span>
-            <Barras hacia={abierta ? "arriba" : "abajo"} className="!h-6 !w-7 text-primary" />
+            <Barras hacia={abierta ? "arriba" : "abajo"} className="!h-6 !w-7 text-acento" />
           </span>
         </button>
       </h3>
@@ -35,7 +35,7 @@ function Situacion({ grupo, abierta, onAbrir }: { grupo: ServiceGroup; abierta: 
               <Link to="/proyectos/$slug" params={{ slug: obra.slug }} className="group block overflow-hidden">
                 <img src={foto.src} srcSet={foto.srcSet} sizes={`${EN_CELULAR}, (min-width: 1024px) 38vw, 92vw`} alt={obra.alt} width={obra.size[0]} height={obra.size[1]} loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover transition-transform duration-700 ease-tabla group-hover:scale-[1.03] lg:aspect-[5/6]" style={{ objectPosition: `50% ${obra.focus[1]}%` }} />
               </Link>
-              <figcaption className="rotulo mt-3 text-muted-foreground">Obra real: <Link to="/proyectos/$slug" params={{ slug: obra.slug }} className="enlace text-foreground">{obra.name}, {obra.location?.split(",")[0]}</Link></figcaption>
+              <figcaption className="rotulo mt-3 text-tenue">Obra real: <Link to="/proyectos/$slug" params={{ slug: obra.slug }} className="enlace text-foreground">{obra.name}, {obra.location?.split(",")[0]}</Link></figcaption>
             </figure>
             <div className="lg:col-span-7">
               <ul className="grid gap-x-10 sm:grid-cols-2">
@@ -45,7 +45,7 @@ function Situacion({ grupo, abierta, onAbrir }: { grupo: ServiceGroup; abierta: 
                     <p className="mt-2 text-muted-foreground">{servicio.problem}</p>
                     <p className="mt-2 flex-1">{servicio.value}</p>
                     <p className="mt-3 flex flex-wrap gap-x-6">
-                      <a href={whatsappUrl(servicio.message)} target="_blank" rel="noopener noreferrer" aria-label={`Consultar por WhatsApp: ${servicio.title}`} className="enlace inline-flex min-h-11 items-center gap-2 font-semibold text-primary"><WhatsAppIcon size={18} /> Consultar</a>
+                      <a href={whatsappUrl(servicio.message)} target="_blank" rel="noopener noreferrer" aria-label={`Consultar por WhatsApp: ${servicio.title}`} className="enlace inline-flex min-h-11 items-center gap-2 font-semibold"><WhatsAppIcon size={18} /> Consultar</a>
                       {servicio.to && <Link to={servicio.to} className="enlace group inline-flex min-h-11 items-center gap-2 font-semibold">Ver detalle <Barras /></Link>}
                     </p>
                   </li>
@@ -85,14 +85,14 @@ export function Services() {
                   <img src={dibujo.src} srcSet={dibujo.srcSet} sizes={`${EN_CELULAR}, (min-width: 768px) 34vw, 100vw`} alt="" width={800} height={600} loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
                   <span className="flex items-center justify-between gap-4 px-[var(--margen)] py-7 md:px-8">
                     <span><b className="titulo-4 block">{link.label}</b><span className="mt-1 block text-muted-foreground">{link.detail}</span></span>
-                    <Barras className="!h-5 !w-6 text-primary" />
+                    <Barras className="!h-5 !w-6 text-acento" />
                   </span>
                 </Link>
               </li>
             );
           })}
         </ul>
-        <p className="lienzo rotulo border-t border-border py-5 text-muted-foreground">Las tres imágenes son ilustraciones hechas en 3D, no obras de SCH.</p>
+        <p className="lienzo rotulo border-t border-border py-5 text-tenue">Las tres imágenes son ilustraciones hechas en 3D, no obras de SCH.</p>
       </nav>
     </section>
   );

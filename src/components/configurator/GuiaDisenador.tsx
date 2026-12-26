@@ -72,7 +72,7 @@ export function GuiaDisenador() {
             ))}
           </ul>
         </div>
-        <p className="rotulo mt-10 text-muted-foreground">
+        <p className="rotulo mt-10 text-tenue">
           Los valores son estimativos. Para cualquier duda, escribinos y lo vemos juntos.
         </p>
       </div>

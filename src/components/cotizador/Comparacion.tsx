@@ -39,7 +39,7 @@ export function Comparacion({
               </b>
             </div>
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-              <p className="rotulo cifras text-muted-foreground">
+              <p className="rotulo cifras text-tenue">
                 {f.capas
                   .filter((capa) => capa.puesta)
                   .map(

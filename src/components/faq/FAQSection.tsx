@@ -21,7 +21,7 @@ function AnswerBlock({ block }: { block: FaqBlock }) {
     <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
       {block.items.map((item) => (
         <li key={item} className="flex gap-3">
-          {block.checked ? <Check aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" /> : <Minus aria-hidden="true" className="mt-1 size-5 shrink-0 text-muted-foreground" />}
+          {block.checked ? <Check aria-hidden="true" className="mt-1 size-5 shrink-0 text-acento" /> : <Minus aria-hidden="true" className="mt-1 size-5 shrink-0 text-muted-foreground" />}
           <span>{item}</span>
         </li>
       ))}
@@ -32,8 +32,8 @@ function AnswerBlock({ block }: { block: FaqBlock }) {
       {block.items.map((item, index) => <li key={item}><b className="cifras" aria-hidden="true">{index + 1}</b><span>{item}</span></li>)}
     </ol>
   );
-  if (block.type === "highlight") return <p className="titulo-4 text-primary">{block.text}</p>;
-  if (block.type === "note") return <p className="rotulo text-muted-foreground">{block.text}</p>;
+  if (block.type === "highlight") return <p className="titulo-4">{block.text}</p>;
+  if (block.type === "note") return <p className="rotulo text-tenue">{block.text}</p>;
   return <div>{block.title && <h4 className="titulo-4 mb-2">{block.title}</h4>}<p>{block.text}</p></div>;
 }
 
@@ -102,12 +102,12 @@ export function FAQSection() {
               <AccordionHeader>
                 <AccordionTrigger data-faq-id={faq.id} className="faq-pregunta">
                   <span className="titulo-3">{faq.question}</span>
-                  <Barras hacia={openId === faq.id ? "arriba" : "abajo"} className="!h-4 !w-[1.15rem] text-primary" />
+                  <Barras hacia={openId === faq.id ? "arriba" : "abajo"} className="!h-4 !w-[1.15rem] text-acento" />
                 </AccordionTrigger>
               </AccordionHeader>
               <AccordionContent className="faq-respuesta">
                 <div className="flex max-w-[52rem] flex-col gap-6 pb-10 pr-2 pt-1">
-                  {faq.label && <p className="rotulo font-semibold text-primary">{faq.label}</p>}
+                  {faq.label && <p className="rotulo font-semibold text-acento">{faq.label}</p>}
                   {faq.blocks.map((block, index) => <AnswerBlock key={index} block={block} />)}
                   {faq.image && <img src={faq.image.src} alt={faq.image.alt} width={faq.image.width} height={faq.image.height} loading="lazy" className="h-auto w-full object-cover" />}
                 </div>

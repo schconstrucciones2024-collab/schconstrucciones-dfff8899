@@ -11,8 +11,8 @@
 .tarifas-fila { display: grid; grid-template-columns: repeat(var(--cuantas), minmax(0, 1fr)); gap: 0.35rem; }
 .tarifa { position: relative; display: flex; flex-direction: column; gap: 0.2rem; justify-content: center; min-height: 5rem; padding: 0.85rem 1rem; background: var(--card); cursor: pointer; transition: background-color 0.3s ease, color 0.3s ease; }
 .tarifa > span { font-size: 0.9688rem; }
-@media (hover: hover) { .tarifa:hover { background: color-mix(in oklab, var(--card) 55%, var(--marmol)); } }
-.tarifa:has(input:checked) { background: var(--primary); color: var(--primary-foreground); }
+@media (hover: hover) { .tarifa:hover { background: var(--secondary); } }
+.tarifa:has(input:checked) { background: var(--elegido); color: var(--elegido-texto); }
 .tarifa:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; z-index: 1; }
 @media (min-width: 64rem) { .tarifas { grid-template-columns: 3fr 2fr; } }
 @media (max-width: 30rem) {
@@ -54,7 +54,7 @@
 .vistas-cinta b { font-size: 1.1875rem; font-weight: 600; }
 .vistas-cinta span { font-size: 0.9375rem; font-stretch: 88%; color: var(--muted-foreground); transition: color 0.3s ease; }
 @media (hover: hover) { .vistas-cinta > button:hover { background: var(--card); } }
-.vistas-cinta > button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.vistas-cinta > button[aria-pressed="true"] { background: var(--elegido); color: var(--elegido-texto); }
 .vistas-cinta > button[aria-pressed="true"] span { color: inherit; }
 .vistas-cinta > button:focus-visible { outline-offset: -4px; z-index: 1; }
 @media (max-width: 63.999rem) {

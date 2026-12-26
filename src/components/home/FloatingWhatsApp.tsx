@@ -37,7 +37,7 @@ export function FloatingWhatsApp() {
       aria-label="Escribir por WhatsApp"
       tabIndex={visible ? undefined : -1}
       aria-hidden={visible ? undefined : true}
-      className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[env(safe-area-inset-right)] z-40 inline-flex size-14 items-center justify-center bg-sol text-tinta outline-2 outline-tinta/80 transition-[transform,opacity,background-color,visibility] duration-300 ease-tabla hover:bg-marmol focus-visible:bg-marmol focus-visible:outline-offset-2 motion-reduce:transition-none lg:bottom-8 ${visible ? "" : "invisible translate-x-full opacity-0"}`}
+      className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[env(safe-area-inset-right)] z-40 inline-flex size-14 items-center justify-center bg-negro text-laton outline-1 outline-hueso/35 transition-[transform,opacity,background-color,visibility] duration-300 ease-tabla hover:bg-laton hover:text-negro focus-visible:bg-laton focus-visible:text-negro focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none lg:bottom-8 ${visible ? "" : "invisible translate-x-full opacity-0"}`}
     >
       <WhatsAppIcon size={28} />
     </a>

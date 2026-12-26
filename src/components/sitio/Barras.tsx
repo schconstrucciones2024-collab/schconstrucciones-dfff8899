@@ -70,7 +70,7 @@ export function Cargando({ texto, className = "" }: { texto: string; className?:
     <span role="status" className={`inline-flex flex-col items-center gap-4 ${className}`}>
       <span
         aria-hidden="true"
-        className="cargando flex w-16 flex-col items-center gap-1.5 text-primary"
+        className="cargando flex w-16 flex-col items-center gap-1.5 text-acento"
       >
         <i className="block h-1.5 w-16 bg-current" />
         <i className="block h-1.5 w-11 bg-current" />

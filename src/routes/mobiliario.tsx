@@ -76,7 +76,7 @@ function MobiliarioPage() {
         <div className="lienzo grid items-center gap-x-16 gap-y-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <Foto src="/images/disenador/vista-dentro.webp" srcSet="/images/disenador/vista-dentro-960.webp 960w, /images/disenador/vista-dentro.webp 1920w" alt="Interior ilustrativo de una cabaña con la mesada de cocina" ancho={1920} alto={1080} sizes="(min-width: 1024px) 55vw, 92vw" className="aspect-[16/10]" />
-            <p className="rotulo mt-3 text-muted-foreground">Vista del diseñador 3D, a modo ilustrativo.</p>
+            <p className="rotulo mt-3 text-tenue">Vista del diseñador 3D, a modo ilustrativo.</p>
           </div>
           <div className="lg:col-span-5">
             <Reveal as="h2" id="cabana-title" className="titulo-2">Incluido en cada cabaña completa</Reveal>
@@ -90,9 +90,9 @@ function MobiliarioPage() {
         <div className="lienzo grid gap-x-16 gap-y-10 lg:grid-cols-12">
           <Reveal as="h2" id="pedir-title" className="titulo-2 lg:col-span-5">Qué nos tenés que mandar</Reveal>
           <ol className="pedir bajada lg:col-span-7">
-            <li><b className="titulo-3 cifras text-primary">1</b> Las medidas del lugar donde va.</li>
-            <li><b className="titulo-3 cifras text-primary">2</b> Una foto o una idea del mueble que necesitás.</li>
-            <li><b className="titulo-3 cifras text-primary">3</b> Todo por WhatsApp. Te pasamos el presupuesto y te confirmamos el plazo, que depende de cada pieza.</li>
+            <li><b className="titulo-3 cifras text-acento">1</b> Las medidas del lugar donde va.</li>
+            <li><b className="titulo-3 cifras text-acento">2</b> Una foto o una idea del mueble que necesitás.</li>
+            <li><b className="titulo-3 cifras text-acento">3</b> Todo por WhatsApp. Te pasamos el presupuesto y te confirmamos el plazo, que depende de cada pieza.</li>
           </ol>
         </div>
       </section>

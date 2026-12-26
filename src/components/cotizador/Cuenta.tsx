@@ -27,7 +27,7 @@ export function Cuenta({
   const m2 = c.areas[category.id] ?? 0;
   const precio = total === null ? "A cotizar" : formatUSD(total);
   return (
-    <aside id="cuenta" data-tema="mar" className="cuenta" aria-labelledby="cuenta-title">
+    <aside id="cuenta" data-tema="noche" className="cuenta" aria-labelledby="cuenta-title">
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="cuenta-title" className="titulo-3">
           {capital(category.name)}
@@ -97,7 +97,7 @@ export function Cuenta({
 export function CuentaBarra({ category, ...c }: Props) {
   const { total } = capasDe(c, category);
   return (
-    <a href="#cuenta" data-tema="mar" className="cuenta-barra">
+    <a href="#cuenta" data-tema="noche" className="cuenta-barra">
       <span>
         <span className="rotulo block text-muted-foreground">
           {capital(category.name)}, {c.areas[category.id]} m²

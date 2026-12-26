@@ -23,10 +23,10 @@
 .campo > textarea { min-height: 9.5rem; padding-top: 2.6rem; resize: vertical; }
 .campo > select { appearance: none; cursor: pointer; padding-right: 3rem; background: linear-gradient(currentColor 0 0) right 1.25rem bottom 2.05rem / 1.1rem 3px no-repeat, linear-gradient(currentColor 0 0) right 1.45rem bottom 1.7rem / 0.7rem 3px no-repeat, linear-gradient(currentColor 0 0) right 1.65rem bottom 1.35rem / 0.3rem 3px no-repeat; }
 .campo > select > option { background: var(--popover); color: var(--popover-foreground); }
-.campo > select:invalid { color: var(--muted-foreground); }
-.campo > ::placeholder { color: var(--muted-foreground); opacity: 1; }
+.campo > select:invalid { color: var(--tenue); }
+.campo > ::placeholder { color: var(--tenue); opacity: 1; }
 @media (hover: hover) { .campo:hover > :is(input, select, textarea) { border-bottom-color: var(--foreground); } }
-.campo > :is(input, select, textarea):focus-visible { border-bottom-color: var(--primary); box-shadow: 0 2px 0 var(--primary); }
+.campo > :is(input, select, textarea):focus-visible { border-bottom-color: var(--ring); box-shadow: 0 2px 0 var(--ring); }
 .campo[data-error] > :is(input, select, textarea) { border-bottom-color: var(--destructive); }
 .campo-error { padding: 0.45rem 1.25rem 0.6rem; font-size: 0.9375rem; font-weight: 500; line-height: 1.35; color: var(--destructive); }
 .campo-error:empty { display: none; }

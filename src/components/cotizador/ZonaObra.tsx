@@ -39,12 +39,12 @@ export function ZonaObra({
             type="checkbox"
             checked={selection.separateTrip}
             onChange={(e) => onChange({ ...selection, separateTrip: e.target.checked })}
-            className="size-5 accent-primary"
+            className="size-5"
           />
           Prefiero cotizar el viaje aparte
         </label>
       )}
-      <p className="rotulo mt-4 max-w-[68ch] text-muted-foreground">
+      <p className="rotulo mt-4 max-w-[68ch] text-tenue">
         Las localidades son una referencia: lo que cuenta es la distancia hasta la obra. SCH
         confirma el costo logístico según la ubicación y lo que necesite.
       </p>

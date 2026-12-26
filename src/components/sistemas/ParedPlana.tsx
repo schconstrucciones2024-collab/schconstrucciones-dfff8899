@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { conAlfa } from "@/config/marca";
 import { WALL_MATERIAL_BASE, wallTextureUrl, type WallMaterialKind } from "@/config/wallSystems";
 import { capaEn, dibujaPared, ejes, type CaraPlana } from "@/lib/paredPlana";
 import { VIEW_POSES, clampElevation, shortestAngle } from "@/lib/wallCamera";
@@ -152,15 +153,15 @@ export default function ParedPlana(props: Omit<WallViewerProps, "onFail">) {
       const px = eje(derecha, pie) * escala + tx,
         py = -eje(arriba, pie) * escala + ty;
       for (const [r, aplasta, color, alfa] of [
-        [radio * 2.1, 1, "169 188 203", 0.26],
-        [radio * 1.15, 0.62, "9 20 28", 0.55],
+        [radio * 2.1, 1, "hormigon", 0.26],
+        [radio * 1.15, 0.62, "negro", 0.55],
       ] as const) {
         ctx.save();
         ctx.translate(px, py);
         ctx.scale(1, Math.max(0.04, Math.sin(v.el) * aplasta));
         const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * escala);
-        g.addColorStop(0, `rgb(${color} / ${alfa})`);
-        g.addColorStop(1, `rgb(${color} / 0)`);
+        g.addColorStop(0, conAlfa(color, alfa));
+        g.addColorStop(1, conAlfa(color, 0));
         ctx.fillStyle = g;
         ctx.fillRect(-r * escala, -r * escala, 2 * r * escala, 2 * r * escala);
         ctx.restore();
@@ -210,18 +211,18 @@ export default function ParedPlana(props: Omit<WallViewerProps, "onFail">) {
         ctx.fill();
         // sombra propia, capa elegida y canto
         if (cara.luz < 0.995) {
-          ctx.fillStyle = `rgb(7 20 32 / ${Math.min(0.75, 1 - cara.luz)})`;
+          ctx.fillStyle = conAlfa("negro", Math.min(0.75, 1 - cara.luz));
           ctx.fill();
         } else if (cara.luz > 1.01) {
-          ctx.fillStyle = `rgb(255 247 232 / ${Math.min(0.3, (cara.luz - 1) * 0.7)})`;
+          ctx.fillStyle = conAlfa("cal", Math.min(0.3, (cara.luz - 1) * 0.7));
           ctx.fill();
         }
         if (cara.capa === elegida || cara.capa === encima) {
-          ctx.fillStyle = `rgb(234 176 78 / ${cara.capa === elegida ? 0.38 : 0.16})`;
+          ctx.fillStyle = conAlfa("laton", cara.capa === elegida ? 0.38 : 0.16);
           ctx.fill();
         }
         ctx.lineWidth = cara.linea ? 0.8 : 0.6;
-        ctx.strokeStyle = cara.linea ? "rgb(8 20 30 / 42%)" : relleno;
+        ctx.strokeStyle = cara.linea ? conAlfa("negro", 0.42) : relleno;
         ctx.stroke();
       }
       ctx.globalAlpha = 1;

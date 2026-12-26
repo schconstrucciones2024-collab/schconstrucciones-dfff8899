@@ -81,7 +81,7 @@ export function Portfolio() {
               <div className="pared-ficha">
                 <button type="button" onClick={() => setElegida(abierta ? null : i)} aria-expanded={abierta} className="flex min-h-12 w-full items-center justify-between gap-4 text-left">
                   <span className="titulo-4">{p.name}</span>
-                  <span className="flex shrink-0 items-center gap-3"><span className="rotulo cifras text-muted-foreground">{marca(p)}</span><Barras hacia={abierta ? "arriba" : "abajo"} className="text-primary" /></span>
+                  <span className="flex shrink-0 items-center gap-3"><span className="rotulo cifras text-tenue">{marca(p)}</span><Barras hacia={abierta ? "arriba" : "abajo"} className="text-acento" /></span>
                 </button>
                 <div className="pared-detalle"><div className="overflow-hidden"><div className="pb-7 pt-1">
                   <Datos obra={p} />

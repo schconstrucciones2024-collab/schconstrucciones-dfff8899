@@ -99,7 +99,7 @@ export function Cotizador({ inicio = {} }: { inicio?: Busqueda }) {
           <Regla id={`${id}-m2`} m2={m2} max={AREA_MAX} marcas={MARCAS} valor={`${m2} metros cuadrados`} onChange={(v) => cambiaMetros(categoria.id, v)} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-x-8 gap-y-1">
             <label className="flex min-h-11 cursor-pointer items-center gap-3">
-              <input type="checkbox" checked={porOpcion} onChange={(e) => separa(e.target.checked)} className="size-5 accent-primary" />
+              <input type="checkbox" checked={porOpcion} onChange={(e) => separa(e.target.checked)} className="size-5" />
               Usar distintos metros en cada opción
             </label>
             <p className="rotulo text-muted-foreground">¿Más de {AREA_MAX} m²? <a href={AREA_CONSULT_URL} target="_blank" rel="noopener noreferrer" className="enlace text-foreground">Consultalo con SCH</a></p>
@@ -129,7 +129,7 @@ export function Cotizador({ inicio = {} }: { inicio?: Busqueda }) {
             <p>{categoria.description}</p>
             <BonusNote bonus={bono} hint={nextBonusHint(categoria, m2)} />
           </div>
-          <p className="rotulo mt-4 max-w-[70ch] text-muted-foreground">
+          <p className="rotulo mt-4 max-w-[70ch] text-tenue">
             {sistema === "woodframe" && "Las tres llevan siding por fuera, modificable según tu proyecto. "}
             Las imágenes son vistas ilustrativas del diseñador 3D, no obras de SCH.
           </p>
@@ -170,7 +170,7 @@ export function Cotizador({ inicio = {} }: { inicio?: Busqueda }) {
             <div>
               <h3 className="titulo-4">Incluido en todas las opciones</h3>
               <ul className="mt-4 divide-y divide-border border-y border-border">
-                {config.included.map((t) => <li key={t} className="flex gap-3.5 py-3"><Check size={20} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />{t}</li>)}
+                {config.included.map((t) => <li key={t} className="flex gap-3.5 py-3"><Check size={20} className="mt-0.5 shrink-0 text-acento" aria-hidden="true" />{t}</li>)}
               </ul>
             </div>
             <div>

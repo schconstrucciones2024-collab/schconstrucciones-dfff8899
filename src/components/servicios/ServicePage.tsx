@@ -40,21 +40,21 @@ export function ServicePage({ ruta, title, lineas, alto, celular, intro, desde, 
   const otros = SERVICE_LINKS.filter((link) => link.to !== ruta);
   return (
     <>
-      <SiteHeader home={false} tema="papel" /><ConversionEvents />
+      <SiteHeader home={false} /><ConversionEvents />
       <main id="contenido">
         <section id="servicio" data-tema="papel" aria-labelledby="servicio-title" className="servicio">
           <div className="lienzo">
-            <Link to="/" hash="servicios" className="group inline-flex min-h-11 items-center gap-3 font-semibold"><Barras hacia="izquierda" className="text-primary" /> <span className="enlace">Todos los servicios</span></Link>
-            <Titular as="h1" id="servicio-title" className="mt-5 text-primary lg:mt-6" texto={title} lineas={lineas} alto={alto} celular={celular} />
+            <Link to="/" hash="servicios" className="group inline-flex min-h-11 items-center gap-3 font-semibold"><Barras hacia="izquierda" className="text-acento" /> <span className="enlace">Todos los servicios</span></Link>
+            <Titular as="h1" id="servicio-title" className="mt-5 lg:mt-6" texto={title} lineas={lineas} alto={alto} celular={celular} />
           </div>
           <div className="servicio-apertura">
             <figure className="servicio-foto">
               <img src={imagen.src} srcSet={imagen.srcSet} sizes={`${EN_CELULAR}, (min-width: 1024px) 66vw, 100vw`} alt={foto.alt} width={foto.ancho} height={foto.alto} fetchPriority="high" decoding="async" style={foto.foco ? { objectPosition: foto.foco } : undefined} />
-              <figcaption className="rotulo text-muted-foreground">{foto.pie}</figcaption>
+              <figcaption className="rotulo text-tenue">{foto.pie}</figcaption>
             </figure>
             <div className="servicio-ficha">
               <p>{intro}</p>
-              {desde !== undefined && <p className="servicio-precio"><span className="rotulo text-muted-foreground">Desde</span> <b>{formatUSD(desde)}</b> <span className="rotulo text-muted-foreground">por m²</span></p>}
+              {desde !== undefined && <p className="servicio-precio"><span className="rotulo text-tenue">Desde</span> <b>{formatUSD(desde)}</b> <span className="rotulo text-tenue">por m²</span></p>}
               <div className="mt-7 grid gap-2.5">
                 <BotonEnlace href={whatsapp}>Consultar por WhatsApp</BotonEnlace>
                 {sistema && <BotonPagina aspecto="linea" to="/cotizar" search={{ sistema }}>Calcular el precio de mi casa</BotonPagina>}
@@ -74,7 +74,7 @@ export function ServicePage({ ruta, title, lineas, alto, celular, intro, desde, 
           </div>
         </section>
 
-        <section id="presupuesto" data-tema="mar" aria-labelledby="cta-servicio" className="aire">
+        <section id="presupuesto" data-tema="carbon" aria-labelledby="cta-servicio" className="aire">
           <div className="lienzo">
             <Reveal entrada="interior"><Titular id="cta-servicio" texto={cierre.titulo} lineas={cierre.lineas} alto={cierre.alto} celular={cierre.celular} /></Reveal>
             <div className="mt-9 grid items-end gap-x-16 gap-y-8 lg:mt-12 lg:grid-cols-12">
@@ -94,7 +94,7 @@ export function ServicePage({ ruta, title, lineas, alto, celular, intro, desde, 
           {otros.map((link) => (
             <Link key={link.to} to={link.to} className="group">
               <span><b className="titulo-2 block">{link.label}</b><span className="mt-2 block text-muted-foreground">{link.detail}</span></span>
-              <Barras className="!h-7 !w-8 text-primary" />
+              <Barras className="!h-7 !w-8 text-acento" />
             </Link>
           ))}
         </nav>

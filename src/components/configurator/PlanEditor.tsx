@@ -78,7 +78,7 @@ export default function PlanEditor({ resetKey }: { resetKey: number }) {
     <div className="plan-editor flex h-full min-h-0 flex-col bg-background">
       <div className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2">
         {([{ id: 'edit', name: 'Editar pared', Icon: MousePointer2 }, { id: 'draw', name: exterior ? 'Dibujar forma' : 'Agregar pared', Icon: Pencil }, { id: 'erase', name: 'Quitar pared', Icon: Trash2 }, { id: 'pan', name: 'Mover plano', Icon: Hand }] as const).map(({ id, name, Icon }) => (
-          <Button key={id} variant={mode === id ? 'default' : 'outline'} className="h-11 gap-1.5 px-2 text-xs" aria-label={name} aria-pressed={mode === id} onClick={() => changeMode(id)} title={name}><Icon size={16} />{id !== 'pan' && name}</Button>
+          <Button key={id} variant={mode === id ? 'elegido' : 'outline'} className="h-11 gap-1.5 px-2 text-xs" aria-label={name} aria-pressed={mode === id} onClick={() => changeMode(id)} title={name}><Icon size={16} />{id !== 'pan' && name}</Button>
         ))}
         {exterior && <label className="flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" checked={c.orthogonal} onChange={e => s.update({ orthogonal: e.target.checked })} />Ángulos rectos</label>}
       </div>
@@ -145,7 +145,7 @@ export default function PlanEditor({ resetKey }: { resetKey: number }) {
           {exterior && mode === 'edit' && contour.map((p, i) => <circle key={i} data-corner={i} cx={p.x} cy={p.z} r={size * 0.026} className="plan-corner" />)}
           {drawCandidate.length > 0 && <g className="plan-draft" pointerEvents="none"><polyline points={drawCandidate.map(p => `${p.x},${p.z}`).join(' ')} fill="none" strokeWidth="0.08" strokeDasharray="0.15 0.08" />{draft.map((p, i) => <circle key={i} cx={p.x} cy={p.z} r={size * 0.016} />)}{drawCandidate.length > 1 && (() => { const a = drawCandidate.at(-2), v = drawCandidate.at(-1); if (!a || !v) return null; return <text x={(a.x + v.x) / 2} y={(a.z + v.z) / 2 - size * 0.04} textAnchor="middle" fontSize={size * 0.03}>{num(distance(a, v))} m</text>; })()}</g>}
         </svg>
-        <div className="pointer-events-none absolute bottom-2 left-3 text-xs text-muted-foreground">Cada cuadro mide 1 m. Superficie: {num(polygonArea(c.contour))} m²</div>
+        <div className="pointer-events-none absolute bottom-2 left-3 text-xs text-tenue">Cada cuadro mide 1 m. Superficie: {num(polygonArea(c.contour))} m²</div>
         <div className="absolute right-2 top-2 flex flex-col gap-1">
           <Button size="icon" variant="secondary" className="h-11 w-11" aria-label="Acercar plano" title="Acercar plano" onClick={() => setZoom(Math.min(3, zoom * 1.2))}><Plus size={16} /></Button>
           <Button size="icon" variant="secondary" className="h-11 w-11" aria-label="Alejar plano" title="Alejar plano" onClick={() => setZoom(Math.max(0.5, zoom / 1.2))}>−</Button>

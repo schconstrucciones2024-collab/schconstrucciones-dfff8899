@@ -21,13 +21,14 @@ import { Aviso } from "../components/sitio/Aviso";
 import { Barras } from "../components/sitio/Barras";
 import { BotonAccion, BotonEnlace } from "../components/sitio/Boton";
 import { copyrightNotice } from "../config/legal";
+import { MARCA } from "../config/marca";
 import { CONTACT } from "../data/projects";
 
 function NotFoundComponent() {
   return (
     <>
       <title>Página no encontrada | SCH Construcciones</title>
-      <SiteHeader home={false} tema="noche" />
+      <SiteHeader home={false} />
       <Aviso
         titulo="Acá no hay nada construido"
         lineas={["Acá no hay", "nada construido"]}
@@ -36,10 +37,10 @@ function NotFoundComponent() {
       >
         <p className="bajada mt-8">La página que buscás no existe o cambió de lugar.</p>
         <ul className="aviso-lista">
-          <li><Link to="/" className="group">Volver al inicio <Barras className="text-primary" /></Link></li>
-          <li><Link to="/" hash="proyectos" className="group">Ver las obras <Barras className="text-primary" /></Link></li>
-          <li><Link to="/cotizar" className="group">Calcular el precio de mi casa <Barras className="text-primary" /></Link></li>
-          <li><Link to="/disenar" className="group">Diseñar mi casa en 3D <Barras className="text-primary" /></Link></li>
+          <li><Link to="/" className="group">Volver al inicio <Barras className="text-acento" /></Link></li>
+          <li><Link to="/" hash="proyectos" className="group">Ver las obras <Barras className="text-acento" /></Link></li>
+          <li><Link to="/cotizar" className="group">Calcular el precio de mi casa <Barras className="text-acento" /></Link></li>
+          <li><Link to="/disenar" className="group">Diseñar mi casa en 3D <Barras className="text-acento" /></Link></li>
         </ul>
       </Aviso>
       <SiteFooter home={false} />
@@ -89,7 +90,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:locale", content: "es_UY" },
       { property: "og:site_name", content: "SCH Construcciones" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "theme-color", content: "#0b161d" },
+      { name: "theme-color", content: MARCA.negro },
     ],
     links: [
       {

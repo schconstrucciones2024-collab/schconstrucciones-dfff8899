@@ -352,11 +352,11 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
           <rect x={view.cx - size.w / ppm} y={view.cz - size.h / ppm} width={(size.w * 2) / ppm} height={(size.h * 2) / ppm} fill={`url(#${gridId}-5)`} pointerEvents="none" />
 
           {shown.rooms.map((r, i) => (
-            <path key={r.room.id} d={[r.room.polygon, ...(r.room.holes ?? [])].map((ring) => `M ${ring.map((q) => `${q.x} ${q.z}`).join(" L ")} Z`).join(" ")} fillRule="evenodd" fill="var(--primary)" fillOpacity={i % 2 ? 0.1 : 0.05} pointerEvents="none" />
+            <path key={r.room.id} d={[r.room.polygon, ...(r.room.holes ?? [])].map((ring) => `M ${ring.map((q) => `${q.x} ${q.z}`).join(" L ")} Z`).join(" ")} fillRule="evenodd" fill="var(--acento-marca)" fillOpacity={i % 2 ? 0.1 : 0.05} pointerEvents="none" />
           ))}
 
-          {sel && <line x1={sel.a.x} y1={sel.a.z} x2={sel.b.x} y2={sel.b.z} stroke="var(--primary)" strokeOpacity="0.4" strokeWidth={Math.max(0.3, 12 / ppm)} strokeLinecap="round" pointerEvents="none" />}
-          {selOpening && <circle cx={selOpening.center.x} cy={selOpening.center.z} r={selOpening.width / 2 + 0.2} fill="var(--primary)" fillOpacity="0.22" pointerEvents="none" />}
+          {sel && <line x1={sel.a.x} y1={sel.a.z} x2={sel.b.x} y2={sel.b.z} stroke="var(--acento-marca)" strokeOpacity="0.4" strokeWidth={Math.max(0.3, 12 / ppm)} strokeLinecap="round" pointerEvents="none" />}
+          {selOpening && <circle cx={selOpening.center.x} cy={selOpening.center.z} r={selOpening.width / 2 + 0.2} fill="var(--acento-marca)" fillOpacity="0.22" pointerEvents="none" />}
 
           {shown.pieces.map((pc, i) => {
             const k = drawable(pc.kind), t = k === "exterior" ? PLAN.exteriorLine : PLAN.interiorLine;
@@ -382,7 +382,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
             if (len * ppm < 34) return null;
             const n = pieceNormal(shown, pc), off = (Math.abs(n.x) * 26 + Math.abs(n.z) * 12) / ppm;
             const active = !!sel && pc.sources.includes(sel.id);
-            return <g key={`d${i}`}>{label((pc.a.x + pc.b.x) / 2 + n.x * off, (pc.a.z + pc.b.z) / 2 + n.z * off + 4 / ppm, meters(len), active ? 13 : 11, active ? { fontWeight: 700, fill: "var(--primary)" } : { fillOpacity: 0.8 })}</g>;
+            return <g key={`d${i}`}>{label((pc.a.x + pc.b.x) / 2 + n.x * off, (pc.a.z + pc.b.z) / 2 + n.z * off + 4 / ppm, meters(len), active ? 13 : 11, active ? { fontWeight: 700, fill: "var(--acento-marca)" } : { fillOpacity: 0.8 })}</g>;
           })}
 
           {shown.rooms.map((r) => {
@@ -399,54 +399,54 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, Props>(function PlanCanva
 
           {tool === "select" && nodesOf(shownDoc).map((n, i) => {
             const on = !!sel && (near(sel.a, n) || near(sel.b, n));
-            return <circle key={i} cx={n.x} cy={n.z} r={(on ? 8 : 6) / ppm} fill={on ? "var(--primary)" : "var(--background)"} stroke="var(--primary)" strokeWidth={2 / ppm} pointerEvents="none" />;
+            return <circle key={i} cx={n.x} cy={n.z} r={(on ? 8 : 6) / ppm} fill={on ? "var(--acento-marca)" : "var(--background)"} stroke="var(--acento-marca)" strokeWidth={2 / ppm} pointerEvents="none" />;
           })}
 
           {preview?.kind === "wall" && (
             <g pointerEvents="none">
-              {preview.guide.x !== undefined && <line x1={preview.guide.x} y1={view.cz - size.h / ppm} x2={preview.guide.x} y2={view.cz + size.h / ppm} stroke="var(--primary)" strokeOpacity="0.5" strokeWidth={1 / ppm} strokeDasharray={`${4 / ppm} ${4 / ppm}`} />}
-              {preview.guide.z !== undefined && <line x1={view.cx - size.w / ppm} y1={preview.guide.z} x2={view.cx + size.w / ppm} y2={preview.guide.z} stroke="var(--primary)" strokeOpacity="0.5" strokeWidth={1 / ppm} strokeDasharray={`${4 / ppm} ${4 / ppm}`} />}
-              <line x1={preview.a.x} y1={preview.a.z} x2={preview.b.x} y2={preview.b.z} stroke="var(--primary)" strokeWidth={Math.max(0.1, 4 / ppm)} strokeLinecap="round" strokeDasharray={`${8 / ppm} ${5 / ppm}`} />
-              <circle cx={preview.a.x} cy={preview.a.z} r={5 / ppm} fill="var(--primary)" />
-              <circle cx={preview.b.x} cy={preview.b.z} r={6 / ppm} fill="var(--primary)" />
-              {label(preview.b.x, preview.b.z - 44 / ppm, meters(distance(preview.a, preview.b)), 15, { fontWeight: 700, fill: "var(--primary)" })}
+              {preview.guide.x !== undefined && <line x1={preview.guide.x} y1={view.cz - size.h / ppm} x2={preview.guide.x} y2={view.cz + size.h / ppm} stroke="var(--acento-marca)" strokeOpacity="0.5" strokeWidth={1 / ppm} strokeDasharray={`${4 / ppm} ${4 / ppm}`} />}
+              {preview.guide.z !== undefined && <line x1={view.cx - size.w / ppm} y1={preview.guide.z} x2={view.cx + size.w / ppm} y2={preview.guide.z} stroke="var(--acento-marca)" strokeOpacity="0.5" strokeWidth={1 / ppm} strokeDasharray={`${4 / ppm} ${4 / ppm}`} />}
+              <line x1={preview.a.x} y1={preview.a.z} x2={preview.b.x} y2={preview.b.z} stroke="var(--acento-marca)" strokeWidth={Math.max(0.1, 4 / ppm)} strokeLinecap="round" strokeDasharray={`${8 / ppm} ${5 / ppm}`} />
+              <circle cx={preview.a.x} cy={preview.a.z} r={5 / ppm} fill="var(--acento-marca)" />
+              <circle cx={preview.b.x} cy={preview.b.z} r={6 / ppm} fill="var(--acento-marca)" />
+              {label(preview.b.x, preview.b.z - 44 / ppm, meters(distance(preview.a, preview.b)), 15, { fontWeight: 700, fill: "var(--acento-marca)" })}
             </g>
           )}
           {preview?.kind === "rect" && (
             <g pointerEvents="none">
-              <rect x={Math.min(preview.a.x, preview.b.x)} y={Math.min(preview.a.z, preview.b.z)} width={Math.abs(preview.b.x - preview.a.x)} height={Math.abs(preview.b.z - preview.a.z)} fill="var(--primary)" fillOpacity="0.12" stroke="var(--primary)" strokeWidth={Math.max(0.1, 4 / ppm)} strokeDasharray={`${8 / ppm} ${5 / ppm}`} />
-              {label((preview.a.x + preview.b.x) / 2, (preview.a.z + preview.b.z) / 2, `${fmtDims(preview.a, preview.b)} · ${squareMeters(Math.abs((preview.b.x - preview.a.x) * (preview.b.z - preview.a.z)))}`, 13, { fontWeight: 700, fill: "var(--primary)" })}
+              <rect x={Math.min(preview.a.x, preview.b.x)} y={Math.min(preview.a.z, preview.b.z)} width={Math.abs(preview.b.x - preview.a.x)} height={Math.abs(preview.b.z - preview.a.z)} fill="var(--acento-marca)" fillOpacity="0.12" stroke="var(--acento-marca)" strokeWidth={Math.max(0.1, 4 / ppm)} strokeDasharray={`${8 / ppm} ${5 / ppm}`} />
+              {label((preview.a.x + preview.b.x) / 2, (preview.a.z + preview.b.z) / 2, `${fmtDims(preview.a, preview.b)} · ${squareMeters(Math.abs((preview.b.x - preview.a.x) * (preview.b.z - preview.a.z)))}`, 13, { fontWeight: 700, fill: "var(--acento-marca)" })}
             </g>
           )}
           {previewOpening && (() => {
             const g = openingGlyph(previewOpening, PLAN.interiorLine);
             return (
               <g pointerEvents="none" opacity="0.9">
-                <line x1={g.cut.x1} y1={g.cut.z1} x2={g.cut.x2} y2={g.cut.z2} stroke="var(--primary)" strokeOpacity="0.35" strokeWidth={Math.max(0.3, 10 / ppm)} />
-                {g.lines.map((l, i) => <line key={i} x1={l.x1} y1={l.z1} x2={l.x2} y2={l.z2} stroke="var(--primary)" strokeWidth={2 / ppm} />)}
-                {g.leaf && <line x1={g.leaf.x1} y1={g.leaf.z1} x2={g.leaf.x2} y2={g.leaf.z2} stroke="var(--primary)" strokeWidth={2.5 / ppm} />}
-                {g.arc && <path d={g.arc} fill="none" stroke="var(--primary)" strokeWidth={1.5 / ppm} strokeDasharray={`${5 / ppm} ${4 / ppm}`} />}
-                {preview?.kind === "opening" && label(previewOpening.center.x, previewOpening.center.z - 34 / ppm, `a ${meters(preview.at)} del inicio`, 12, { fontWeight: 700, fill: "var(--primary)" })}
+                <line x1={g.cut.x1} y1={g.cut.z1} x2={g.cut.x2} y2={g.cut.z2} stroke="var(--acento-marca)" strokeOpacity="0.35" strokeWidth={Math.max(0.3, 10 / ppm)} />
+                {g.lines.map((l, i) => <line key={i} x1={l.x1} y1={l.z1} x2={l.x2} y2={l.z2} stroke="var(--acento-marca)" strokeWidth={2 / ppm} />)}
+                {g.leaf && <line x1={g.leaf.x1} y1={g.leaf.z1} x2={g.leaf.x2} y2={g.leaf.z2} stroke="var(--acento-marca)" strokeWidth={2.5 / ppm} />}
+                {g.arc && <path d={g.arc} fill="none" stroke="var(--acento-marca)" strokeWidth={1.5 / ppm} strokeDasharray={`${5 / ppm} ${4 / ppm}`} />}
+                {preview?.kind === "opening" && label(previewOpening.center.x, previewOpening.center.z - 34 / ppm, `a ${meters(preview.at)} del inicio`, 12, { fontWeight: 700, fill: "var(--acento-marca)" })}
               </g>
             );
           })()}
           {preview?.kind === "hover" && (
             <g pointerEvents="none">
-              {pen && <line x1={pen.x} y1={pen.z} x2={preview.p.x} y2={preview.p.z} stroke="var(--primary)" strokeWidth={Math.max(0.08, 3 / ppm)} strokeDasharray={`${8 / ppm} ${5 / ppm}`} />}
-              <circle cx={preview.p.x} cy={preview.p.z} r={5 / ppm} fill="var(--primary)" fillOpacity="0.6" />
-              {pen && label((pen.x + preview.p.x) / 2, (pen.z + preview.p.z) / 2 - 12 / ppm, meters(distance(pen, preview.p)), 13, { fontWeight: 700, fill: "var(--primary)" })}
+              {pen && <line x1={pen.x} y1={pen.z} x2={preview.p.x} y2={preview.p.z} stroke="var(--acento-marca)" strokeWidth={Math.max(0.08, 3 / ppm)} strokeDasharray={`${8 / ppm} ${5 / ppm}`} />}
+              <circle cx={preview.p.x} cy={preview.p.z} r={5 / ppm} fill="var(--acento-marca)" fillOpacity="0.6" />
+              {pen && label((pen.x + preview.p.x) / 2, (pen.z + preview.p.z) / 2 - 12 / ppm, meters(distance(pen, preview.p)), 13, { fontWeight: 700, fill: "var(--acento-marca)" })}
             </g>
           )}
           {tool === "wall" && pen && (
             <g pointerEvents="none">
-              <circle cx={pen.x} cy={pen.z} r={13 / ppm} fill="var(--primary)" fillOpacity="0.18" className="motion-safe:animate-pulse" />
-              <circle cx={pen.x} cy={pen.z} r={6 / ppm} fill="var(--primary)" />
+              <circle cx={pen.x} cy={pen.z} r={13 / ppm} fill="var(--acento-marca)" fillOpacity="0.18" className="motion-safe:animate-pulse" />
+              <circle cx={pen.x} cy={pen.z} r={6 / ppm} fill="var(--acento-marca)" />
             </g>
           )}
         </svg>
       )}
 
-      <div className="pointer-events-none absolute bottom-2 left-3 flex items-end gap-2 text-xs text-muted-foreground">
+      <div className="pointer-events-none absolute bottom-2 left-3 flex items-end gap-2 text-xs text-tenue">
         <div>
           <div className="h-2 border-x-2 border-b-2 border-foreground/70" style={{ width: scaleM * ppm }} aria-hidden="true" />
           <span className="font-semibold">{String(scaleM).replace(".", ",")} m</span>

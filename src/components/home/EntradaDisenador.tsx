@@ -137,7 +137,7 @@ export function EntradaDisenador() {
           </p>
           <div className="mt-7 flex flex-col items-start gap-5 xl:flex-row xl:items-center">
             <BotonPagina to="/disenar">Abrir el diseñador 3D</BotonPagina>
-            <p className="rotulo max-w-[30ch] text-muted-foreground">
+            <p className="rotulo max-w-[30ch] text-tenue">
               Imágenes del diseñador con una casa de ejemplo, no de una obra.
             </p>
           </div>

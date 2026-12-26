@@ -67,9 +67,9 @@ export function Opciones({
               <div className="opcion-precio">
                 <p>
                   <b className="titulo-2 cifras whitespace-nowrap">{formatUSD(o.precio)}</b>{" "}
-                  <span className="rotulo text-muted-foreground">por m²</span>
+                  <span className="rotulo text-tenue">por m²</span>
                 </p>
-                {o.aparte && <p className="rotulo mt-2 text-muted-foreground">{o.aparte}</p>}
+                {o.aparte && <p className="rotulo mt-2 text-tenue">{o.aparte}</p>}
                 <BotonPagina
                   aspecto="linea"
                   chico
@@ -84,7 +84,7 @@ export function Opciones({
           ))}
         </ul>
         {nota && <p className="mt-8 max-w-[70ch]">{nota}</p>}
-        <p className="rotulo mt-3 text-muted-foreground">
+        <p className="rotulo mt-3 text-tenue">
           Las imágenes son vistas del diseñador 3D, a modo ilustrativo.
         </p>
       </div>
@@ -121,9 +121,7 @@ export function Franja({
         className="franja-foto"
       />
       <div className="lienzo grid gap-x-16 gap-y-6 pb-[clamp(3.5rem,7vw,7rem)] pt-4 lg:grid-cols-12">
-        <p className="rotulo text-muted-foreground lg:col-span-12">
-          Ilustración: no es una obra de SCH.
-        </p>
+        <p className="rotulo text-tenue lg:col-span-12">Ilustración: no es una obra de SCH.</p>
         <Reveal as="h2" id={`${id}-title`} className="titulo-2 mt-4 lg:col-span-6 lg:mt-8">
           {titulo}
         </Reveal>
@@ -147,7 +145,7 @@ function Lista({ puntos, incluido }: { puntos: readonly Punto[]; incluido: boole
           <li key={punto.titulo}>
             <Icono
               aria-hidden="true"
-              className={incluido ? "text-primary" : "text-muted-foreground"}
+              className={incluido ? "text-acento" : "text-muted-foreground"}
             />
             <span>
               {punto.texto ? (
@@ -180,7 +178,7 @@ export function Alcance({
 }) {
   return (
     <div className="alcance">
-      <section id="incluye" data-tema="mar" aria-labelledby="incluye-title">
+      <section id="incluye" data-tema="carbon" aria-labelledby="incluye-title">
         <Reveal as="h2" id="incluye-title" className="titulo-2">
           {titulo}
         </Reveal>
@@ -230,9 +228,7 @@ export function Plazos({
               <h3 className="titulo-4">
                 {SISTEMAS[s]}
                 {s === otro && (
-                  <span className="rotulo ml-3 font-normal text-muted-foreground">
-                    para comparar
-                  </span>
+                  <span className="rotulo ml-3 font-normal text-tenue">para comparar</span>
                 )}
               </h3>
               <ul>
@@ -288,7 +284,7 @@ export function PagoPorAvance() {
             alto={5.4}
             lineas={[
               "No cobramos por adelantado",
-              { texto: "Cobramos lo ejecutado", className: "text-primary" },
+              { texto: "Cobramos lo ejecutado", className: "text-acento" },
             ]}
           />
           <Tablas
@@ -297,8 +293,8 @@ export function PagoPorAvance() {
             lineas={[
               "No cobramos",
               "por adelantado",
-              { texto: "Cobramos", className: "text-primary" },
-              { texto: "lo ejecutado", className: "text-primary" },
+              { texto: "Cobramos", className: "text-acento" },
+              { texto: "lo ejecutado", className: "text-acento" },
             ]}
           />
         </Reveal>
@@ -362,7 +358,7 @@ export function ObrasReales({
             params={{ slug: obra.slug }}
             className="group inline-flex items-center gap-4"
           >
-            <b className="titulo-3">{obra.name}</b> <Barras className="text-primary" />
+            <b className="titulo-3">{obra.name}</b> <Barras className="text-acento" />
           </Link>
           <span className="mt-1 block text-muted-foreground">
             {[obra.preSCH ? "Antes de SCH" : obra.year, obra.location].filter(Boolean).join(". ")}
@@ -395,7 +391,7 @@ export function ObrasReales({
                   style={{ objectPosition: `${o.focus[0]}% ${o.focus[1]}%` }}
                 />
                 <b className="mt-3 flex items-center justify-between gap-2 leading-tight">
-                  {o.name} <Barras className="text-primary" />
+                  {o.name} <Barras className="text-acento" />
                 </b>
               </Link>
             </li>

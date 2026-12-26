@@ -241,12 +241,12 @@ function FinishSelector({
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="text-base font-semibold text-foreground">{PARRILLERO_NOMBRES[f]}</span>
                   {selected && (
-                    <span className="text-xs font-semibold text-primary">Elegido</span>
+                    <span className="text-xs font-semibold text-acento">Elegido</span>
                   )}
                 </span>
                 <span className="mt-1 text-xs leading-5 text-muted-foreground">{FINISH_RESUMEN[f]}</span>
                 <span className="mt-3 block text-lg font-semibold text-foreground">{formatUYU(price.uyu)}</span>
-                <span className="block text-xs text-muted-foreground">Referencia {formatUSDRef(price.usd)}</span>
+                <span className="block text-xs text-tenue">Referencia {formatUSDRef(price.usd)}</span>
               </span>
             </label>
           );
@@ -298,7 +298,7 @@ function PriceBlock({ parrillero, logistics }: { parrillero: ParrilleroConfig; l
       {!parrillero.enabled ? (
         <>
           <p className="text-xs text-muted-foreground">Precio del extra</p>
-          <p className="mt-2 text-2xl font-semibold text-primary">Desde {formatUYU(desde.uyu)}</p>
+          <p className="mt-2 text-2xl font-semibold">Desde {formatUYU(desde.uyu)}</p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
             Referencia {formatUSDRef(desde.usd)}. Elegí una terminación para sumarlo a tu presupuesto.
           </p>
@@ -317,12 +317,12 @@ function PriceBlock({ parrillero, logistics }: { parrillero: ParrilleroConfig; l
           </dl>
           <div className="mt-4 border-t border-border pt-4">
             <p className="text-xs text-muted-foreground">{T.totalExtra}</p>
-            <p className="mt-1 text-3xl font-semibold text-primary">{q.totalUyu === null ? "A cotizar aparte" : formatUYU(q.totalUyu)}</p>
-            {q.total !== null && <p className="mt-1 text-xs text-muted-foreground">Referencia {formatUSDRef(q.total)}</p>}
+            <p className="mt-1 text-3xl font-semibold">{q.totalUyu === null ? "A cotizar aparte" : formatUYU(q.totalUyu)}</p>
+            {q.total !== null && <p className="mt-1 text-xs text-tenue">Referencia {formatUSDRef(q.total)}</p>}
           </div>
         </>
       )}
-      <p className="mt-4 text-xs leading-5 text-muted-foreground">{T.letraChica}</p>
+      <p className="mt-4 text-xs leading-5 text-tenue">{T.letraChica}</p>
     </div>
   );
 }

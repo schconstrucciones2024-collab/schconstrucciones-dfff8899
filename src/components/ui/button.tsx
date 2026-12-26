@@ -9,13 +9,15 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-foreground hover:text-background",
+        default: "bg-primary text-primary-foreground hover:bg-pasa hover:text-pasa-texto",
+        // Una opción elegida: el tono opuesto al de la superficie, para que no se confunda con la acción principal.
+        elegido: "bg-elegido text-elegido-texto hover:bg-elegido/90",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline: "border border-input bg-transparent hover:bg-accent hover:text-accent-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-foreground hover:text-background",
         ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+        link: "text-acento underline-offset-4 hover:underline",
       },
       size: {
         default: "h-9 px-4 py-2",

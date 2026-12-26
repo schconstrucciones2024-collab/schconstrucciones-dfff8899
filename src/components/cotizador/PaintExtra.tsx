@@ -169,7 +169,7 @@ export function PaintPanel({
                             key={z}
                             type="button"
                             onClick={() => onLook(z)}
-                            className="inline-flex min-h-11 items-center gap-2 border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary "
+                            className="inline-flex min-h-11 items-center gap-2 border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:border-acento hover:text-acento"
                           >
                             <Eye size={14} aria-hidden="true" />
                             Ver {z === "exterior" ? "el exterior" : "el interior"}
@@ -335,7 +335,7 @@ function CoatsSelector({
                 <span className="text-sm font-semibold text-foreground">{coatsLabel(n)}</span>
                 <span className="text-xs font-semibold leading-4 text-muted-foreground">{rateText(n)}</span>
                 {n === 2 && (
-                  <span className="text-xs font-semibold text-primary">{PAINT_TEXTOS.manosDefecto}</span>
+                  <span className="text-xs font-semibold text-acento">{PAINT_TEXTOS.manosDefecto}</span>
                 )}
               </span>
             </label>
@@ -419,10 +419,10 @@ function ColorField({
               onClick={() => onChange(s.hex)}
               style={{ backgroundColor: s.hex }}
               className={`relative grid h-11 w-full place-items-center border transition-transform hover:scale-[1.04]  ${
-                on ? "border-primary ring-2 ring-primary ring-offset-2 ring-offset-card" : "border-border"
+                on ? "border-elegido ring-2 ring-elegido ring-offset-2 ring-offset-card" : "border-border"
               }`}
             >
-              {on && <Check size={16} aria-hidden="true" className={isLight(s.hex) ? "text-black/70" : "text-white"} />}
+              {on && <Check size={16} aria-hidden="true" className={isLight(s.hex) ? "text-negro" : "text-cal"} />}
             </button>
           );
         })}
@@ -465,7 +465,7 @@ function ColorField({
               }}
               onBlur={() => setDraft(null)}
               onKeyDown={(e) => e.key === "Enter" && setDraft(null)}
-              className="h-11 w-full bg-card px-3 font-mono text-sm font-semibold text-foreground focus:border-primary focus:outline-none aria-[invalid=true]:border-destructive"
+              className="h-11 w-full border border-input bg-card px-3 font-mono text-sm font-semibold text-foreground aria-[invalid=true]:border-destructive"
             />
           </div>
         </div>
@@ -494,7 +494,7 @@ function ColorField({
                 max={255}
                 value={rgb[i] ?? 0}
                 onChange={(e) => setChannel(i, Number(e.target.value))}
-                className="h-9 w-16 shrink-0 bg-card px-2 text-center text-sm font-semibold text-foreground focus:border-primary focus:outline-none"
+                className="h-9 w-16 shrink-0 border border-input bg-card px-2 text-center text-sm font-semibold text-foreground"
               />
             </div>
           ))}
@@ -544,7 +544,7 @@ function WoodStainPicker({
                 <WoodSwatch id={s.id} className="h-12 w-full" />
                 <span className="mt-1.5 flex items-center justify-between gap-1 px-0.5">
                   <span className="text-xs font-semibold text-foreground">{s.nombre}</span>
-                  {value === s.id && <Check size={14} aria-hidden="true" className="shrink-0 text-primary" />}
+                  {value === s.id && <Check size={14} aria-hidden="true" className="shrink-0 text-acento" />}
                 </span>
                 {s.transparente && <span className="block px-0.5 text-xs leading-4 text-muted-foreground">Transparente</span>}
               </span>
@@ -663,7 +663,7 @@ function PriceBlock({
       {!paint.enabled ? (
         <>
           <p className="text-xs text-muted-foreground">Precio del extra</p>
-          <p className="mt-2 text-2xl font-semibold text-primary">Desde {formatRate(PAINT_DESDE_USD)}/m²</p>
+          <p className="mt-2 text-2xl font-semibold">Desde {formatRate(PAINT_DESDE_USD)}/m²</p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
             Con {coatsLabel(2)}, mano de obra y materiales incluidos. Activá la pintura para calcular la tuya.
           </p>
@@ -700,7 +700,7 @@ function PriceBlock({
                 </dl>
                 <div className={`border-t border-border pt-3 ${multi ? "mt-3" : "mt-4"}`}>
                   <p className="text-xs text-muted-foreground">{multi ? "Total de la pintura" : "Total del extra"}</p>
-                  <p className={`mt-1 font-semibold ${multi ? "text-2xl" : "text-3xl"} text-primary`}>
+                  <p className={`mt-1 font-semibold ${multi ? "text-2xl" : "text-3xl"}`}>
                     {!paintCounts(quote) ? PAINT_TEXTOS.aCotizar : quote.total === null ? "A cotizar aparte" : formatUSD(quote.total)}
                   </p>
                 </div>
@@ -710,7 +710,7 @@ function PriceBlock({
           <p className="mt-4 text-xs leading-5 text-muted-foreground">{nota}</p>
         </>
       )}
-      <p className="mt-4 text-xs leading-5 text-muted-foreground">{PAINT_TEXTOS.letraChica}</p>
+      <p className="mt-4 text-xs leading-5 text-tenue">{PAINT_TEXTOS.letraChica}</p>
     </div>
   );
 }
@@ -743,15 +743,15 @@ function PriceTables({ systems, coats }: { systems: PaintSystemId[]; coats: Pain
                 {[t.preparacion, ...t.manos].map((step, i) => {
                   const included = i === 0 || i <= coats;
                   return (
-                    <tr key={step.label} className={`border-t border-border ${included ? "" : "opacity-45"}`}>
-                      <th scope="row" className="py-2 pr-3 font-normal text-foreground/85">{step.label}</th>
+                    <tr key={step.label} className={`border-t border-border ${included ? "" : "text-tenue"}`}>
+                      <th scope="row" className={`py-2 pr-3 font-normal ${included ? "text-foreground/85" : ""}`}>{step.label}</th>
                       <td className="py-2 pr-3 text-right tabular-nums">{formatUyu(step.uyu)}</td>
                       <td className="py-2 text-right tabular-nums">{formatRate(step.usd)}</td>
                     </tr>
                   );
                 })}
                 {PAINT_COATS.map((n) => (
-                  <tr key={n} className={`border-t ${n === coats ? "border-primary bg-primary/10 font-semibold text-foreground" : "border-border text-foreground/80"}`}>
+                  <tr key={n} className={`border-t ${n === coats ? "border-foreground bg-foreground/10 font-semibold text-foreground" : "border-border text-muted-foreground"}`}>
                     <th scope="row" className="py-2 pl-2 pr-3 font-semibold">
                       Total {coatsLabel(n)}
                       {n === coats ? " · elegido" : ""}

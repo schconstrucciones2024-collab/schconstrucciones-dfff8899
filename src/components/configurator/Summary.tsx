@@ -165,9 +165,9 @@ export function Summary({ full = false }: { full?: boolean }) {
       {tradicional && (
         <div className="mb-4 space-y-3">
           {/* Bonificación por superficie (5% desde 65 m², 8% desde 90 m²), la misma que aplica el cotizador. */}
-          <BonusNote variant="panel" compact={!full} className="" bonus={p.bonus} hint={nextBonusHint({ id: c.finish }, c.m2)} />
+          <BonusNote compact={!full} className="" bonus={p.bonus} hint={nextBonusHint({ id: c.finish }, c.m2)} />
           <ExclusionNote />
-          {full && <IncluyeAccordion variant="panel" option={c.finish as TradicionalId} />}
+          {full && <IncluyeAccordion option={c.finish as TradicionalId} />}
         </div>
       )}
       {extrasOn && (
@@ -210,12 +210,12 @@ export function Summary({ full = false }: { full?: boolean }) {
               <dd>{PAINT_TEXTOS.aCotizar}</dd>
             </div>
           )}
-          <div className="flex justify-between gap-2 font-semibold text-primary">
+          <div className="flex justify-between gap-2 font-semibold">
             <dt>{DECK_TEXTOS.totalConExtras}</dt>
             <dd>{rows.totalConExtras === null ? "A cotizar" : formatUSD(rows.totalConExtras)}</dd>
           </div>
-          {paintPending && <p className="pt-1 text-xs font-normal leading-5 text-muted-foreground">{PAINT_TEXTOS.revoque}</p>}
-          <p className="pt-1 text-xs font-normal leading-5 text-muted-foreground">{paintOn ? PAINT_TEXTOS.letraChica : parrOn && !deck.enabled ? PARRILLERO_TEXTOS.letraChica : DECK_TEXTOS.letraChica}</p>
+          {paintPending && <p className="pt-1 text-xs font-normal leading-5 text-tenue">{PAINT_TEXTOS.revoque}</p>}
+          <p className="pt-1 text-xs font-normal leading-5 text-tenue">{paintOn ? PAINT_TEXTOS.letraChica : parrOn && !deck.enabled ? PARRILLERO_TEXTOS.letraChica : DECK_TEXTOS.letraChica}</p>
         </dl>
       )}
       {full && (
@@ -244,13 +244,13 @@ export function Summary({ full = false }: { full?: boolean }) {
           onFocus={(e) => e.currentTarget.select()}
         />
       )}
-      {full && <p className="text-xs text-muted-foreground">Valor estimativo. Presupuesto final a medida y sin cargo.</p>}
+      {full && <p className="text-xs text-tenue">Valor estimativo. Presupuesto final a medida y sin cargo.</p>}
     </div>
     <div className="taller-total">
       <p className="min-w-0">
         <span className="block text-xs text-muted-foreground">{etiqueta}</span>
-        <strong className="cifras block text-[1.7rem] font-semibold leading-tight text-primary" aria-live="polite">{formatUSD(cifra)}</strong>
-        <span className="block text-xs text-muted-foreground">{medida(c.m2)} m², {c.floors} planta{c.floors > 1 ? "s" : ""}. Valor estimativo.</span>
+        <strong className="cifras block text-[1.7rem] font-semibold leading-tight" aria-live="polite">{formatUSD(cifra)}</strong>
+        <span className="block text-xs text-tenue">{medida(c.m2)} m², {c.floors} planta{c.floors > 1 ? "s" : ""}. Valor estimativo.</span>
       </p>
       <Button asChild className="min-h-12 px-4">
         <a href={configWhatsAppUrl(input)} target="_blank" rel="noopener noreferrer" aria-label="Consultar por WhatsApp este diseño">

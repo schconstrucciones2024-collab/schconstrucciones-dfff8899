@@ -22,7 +22,7 @@ export const Route = createFileRoute("/disenar")({
 function DisenarPage() {
   return (
     <>
-      <SiteHeader home={false} tema="noche" />
+      <SiteHeader home={false} />
       <ConversionEvents />
       <main id="contenido">
         <ConfiguratorEntry />

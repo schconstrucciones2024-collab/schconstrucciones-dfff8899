@@ -55,14 +55,14 @@ const HORA_AMANECER = 6.5,
   HORA_ATARDECER = 17,
   HORA_ANOCHECER = 19.2;
 const chip = (on: boolean) =>
-  `inline-flex min-h-11 items-center gap-2 border px-3 text-xs font-semibold transition-[background-color,border-color,color] duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary hover:text-primary"}`;
+  `inline-flex min-h-11 items-center gap-2 border px-3 text-xs font-semibold transition-[background-color,border-color,color] duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${on ? "border-elegido bg-elegido text-elegido-texto" : "border-border bg-background text-foreground hover:border-acento hover:text-acento"}`;
 
 function Switch({ label, on, onChange, hint, disabled = false }: { label: string; on: boolean; onChange: (v: boolean) => void; hint?: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on && !disabled} disabled={disabled} onClick={() => onChange(!on)} className={`${chip(on && !disabled)} w-full justify-between sm:w-auto ${disabled ? "cursor-not-allowed opacity-50" : ""}`}>
       <span className="text-left">{label}{hint ? <span className="block text-xs font-normal opacity-80">{hint}</span> : null}</span>
-      <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full border ${on ? "border-primary-foreground/50 bg-primary-foreground/30" : "border-border bg-secondary"}`}>
-        <span className={`absolute left-0.5 top-0.5 size-3.5 rounded-full transition-transform duration-200 motion-reduce:transition-none ${on ? "translate-x-[18px] bg-primary-foreground" : "translate-x-0 bg-foreground/60"}`} />
+      <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full border ${on ? "border-elegido-texto/50 bg-elegido-texto/20" : "border-input bg-secondary"}`}>
+        <span className={`absolute left-0.5 top-0.5 size-3.5 rounded-full transition-transform duration-200 motion-reduce:transition-none ${on ? "translate-x-[18px] bg-elegido-texto" : "translate-x-0 bg-foreground/60"}`} />
       </span>
     </button>
   );
@@ -72,7 +72,7 @@ function Slider({ label, value, min, max, step, onChange, shown }: { label: stri
   const id = useId();
   return (
     <div className="min-w-0 sm:min-w-[260px]">
-      <label htmlFor={id} className="flex items-center justify-between text-xs font-semibold text-foreground"><span>{label}</span><output htmlFor={id} className="tabular-nums text-primary">{shown}</output></label>
+      <label htmlFor={id} className="flex items-center justify-between text-xs font-semibold text-foreground"><span>{label}</span><output htmlFor={id} className="tabular-nums text-acento">{shown}</output></label>
       <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-2 h-11 w-full cursor-pointer accent-primary" />
     </div>
   );
@@ -329,7 +329,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
               {e.placing && <button type="button" className={chip(false)} onClick={() => e.setPlacing(null)}><Check size={14} aria-hidden="true" />Listo</button>}
             </div>
             {selected && (
-              <div className="border border-primary/40 p-3">
+              <div className="border border-acento-marca/60 p-3">
                 <p className="text-sm font-semibold text-foreground">{treeInfo(selected.kind).name} seleccionado</p>
                 <p className="mt-1 text-xs text-muted-foreground">Arrastralo en el visor o movelo de a 1 m con estos botones (según el frente de la casa).</p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -391,7 +391,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
                 <Switch label="Color y viñeta de cine" on={fx.cine} disabled={!profile.post} onChange={fx.setCine} />
                 <Switch label="Ajuste automático" hint="Baja la calidad si el visor va lento" on={fx.auto} onChange={fx.setAuto} />
               </div>
-              <p className="mt-2 text-xs text-foreground/80" data-testid="render-status">
+              <p className="mt-2 text-xs text-muted-foreground" data-testid="render-status">
                 {fx.failed
                   ? `Los efectos están desactivados: ${fx.failed}`
                   : active.length

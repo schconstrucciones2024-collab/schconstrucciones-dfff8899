@@ -72,7 +72,7 @@ export function Portada() {
   /** -1: primera pantalla · 0 a 4: etapa · 5: casa terminada, de noche. */
   const [paso, setPaso] = useState(-1);
   const [obscura, setObscura] = useState(false);
-  /** La portada ya se está yendo hacia arriba: la cabecera deja de ser transparente para no mezclarse con el texto. */
+  /** La portada ya se está yendo hacia arriba: la cabecera deja de ser transparente y vuelve a su negro. */
   const [seVa, setSeVa] = useState(false);
 
   const alAvanzar = useCallback((obra: number, recorrido: number) => {
@@ -93,12 +93,15 @@ export function Portada() {
   const { quieta, irA } = useSecuencia({ seccion, lienzo, alAvanzar });
 
   useEffect(() => {
-    if (!borde.current || typeof IntersectionObserver === "undefined") return;
+    const marca = borde.current;
+    if (!marca || !seccion.current || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
-      ([e]) => setSeVa(Boolean(e && (e.isIntersecting || e.boundingClientRect.top < 0))),
+      () => setSeVa(marca.getBoundingClientRect().top < window.innerHeight - 10),
       { rootMargin: "0px 0px -10px 0px" },
     );
-    observer.observe(borde.current);
+    observer.observe(marca);
+    // Un salto (un enlace del menú, una dirección con ancla) puede pasar la marca sin cruzarla: avisa la portada entera.
+    observer.observe(seccion.current);
     return () => observer.disconnect();
   }, []);
 

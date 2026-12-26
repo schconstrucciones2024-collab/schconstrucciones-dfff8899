@@ -34,6 +34,7 @@ import {
   type ViewId,
 } from "@/store/useConfigurator";
 import { Ground, House, type ScenePalette } from "./House";
+import { MARCA } from "@/config/marca";
 import { FINISH_MATERIALS, MATERIAL_NAMES } from "@/config/materials";
 import { FINISH_NAMES } from "@/config/pricing";
 import { Atmosphere, SafeBoundary, StaticLights, TreeInteraction, Trees } from "./Entorno";
@@ -140,7 +141,7 @@ function resolvePalette(): ScenePalette {
   canvas.width = canvas.height = 1;
   const ctx = canvas.getContext("2d");
   const color = (token: string) => {
-    if (!ctx) return "rgb(128,128,128)";
+    if (!ctx) return MARCA.hormigon;
     ctx.fillStyle = style.getPropertyValue(token).trim();
     ctx.fillRect(0, 0, 1, 1);
     const d = ctx.getImageData(0, 0, 1, 1).data;
@@ -153,7 +154,7 @@ function resolvePalette(): ScenePalette {
     light: color("--scene-light"),
     warm: color("--scene-warm"),
     fabric: color("--scene-fabric"),
-    accent: color("--primary"),
+    accent: color("--laton"),
     invalid: color("--destructive"),
   };
 }
@@ -746,7 +747,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     <div
       ref={holder}
       data-pleno={pleno || undefined}
-      className="config-viewer relative min-w-0 overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      className="config-viewer relative min-w-0 overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       role="region"
       aria-roledescription="visor 3D"
       aria-label="Vista 3D de tu cabaña"
@@ -916,7 +917,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
           {Array.from({ length: s.config.floors }, (_, i) => (
             <Button
               key={i}
-              variant={i === s.activeFloor ? "default" : "secondary"}
+              variant={i === s.activeFloor ? "elegido" : "secondary"}
               className="min-h-11 text-xs"
               onClick={() => s.setFloor(i)}
               aria-pressed={i === s.activeFloor}
@@ -939,7 +940,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             <Focus size={18} />
           </Button>
           <Button
-            variant={s.underHouse ? "default" : "secondary"}
+            variant={s.underHouse ? "elegido" : "secondary"}
             size="icon"
             className="h-11 w-11"
             title={s.underHouse ? "Ver bajo la casa (activado): tocá para volver" : "Ver bajo la casa"}
@@ -995,7 +996,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             onClick={capture}
           >
             {busy ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" /> : <Camera size={18} />}
-            <span aria-hidden="true" className="absolute right-0 top-0 bg-primary px-1 text-[0.6875rem] font-bold leading-4 text-primary-foreground">4K</span>
+            <span aria-hidden="true" className="absolute right-0 top-0 bg-foreground px-1 text-[0.6875rem] font-bold leading-4 text-background">4K</span>
           </Button>
           {!(paseo && tactil) && (
             <Button

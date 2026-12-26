@@ -79,7 +79,7 @@ const TOOLS: { id: PlanTool; name: string; Icon: typeof Pencil; hint: string }[]
 
 const parseM = (text: string) => Number(text.trim().replace(",", "."));
 const chip = (on: boolean) =>
-  `inline-flex min-h-11 items-center gap-1.5 border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary hover:text-primary"}`;
+  `inline-flex min-h-11 items-center gap-1.5 border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${on ? "border-elegido bg-elegido text-elegido-texto" : "border-border bg-background text-foreground hover:border-acento hover:text-acento"}`;
 
 /** El extremo «de referencia» de una pared: el de la izquierda (o el de arriba si es vertical). */
 const startsAtReference = (w: { a: Point; b: Point }) => w.a.x < w.b.x - 1e-9 || (Math.abs(w.a.x - w.b.x) < 1e-9 && w.a.z <= w.b.z);
@@ -478,7 +478,7 @@ export default function PlanStudio({ onShow3D }: { onShow3D: (message: string) =
         {analysis.warnings.length > 0 && <p className="text-xs text-muted-foreground">{analysis.warnings.join(" ")}</p>}
 
         {problems.length > 0 && (
-          <div role="alert" className="border border-destructive/60 bg-destructive/5 p-3 text-xs leading-5">
+          <div role="alert" className="border border-destructive/60 bg-destructive/10 p-3 text-xs leading-5">
             <p className="font-semibold">Todavía no se puede pasar a 3D:</p>
             <ul className="mt-1 list-disc pl-5">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
           </div>

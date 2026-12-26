@@ -34,9 +34,12 @@ Los enlaces de antes siguen andando: `/#disenar` y `/#cotizar` llevan a las entr
 
 ## Sistema de diseño (`src/styles.css`)
 
-- **Color**: sale del logo. El azul del mar es el acento sobre lo claro y el dorado del sol, sobre lo oscuro. Cada sección elige su
-  superficie con `data-tema`: `claro`, `papel`, `mar`, `noche` o `sol`. Los componentes usan `--primary`, `--foreground` y compañía, que
-  cambian con la superficie; no hace falta escribir colores a mano.
+- **Color**: sale del logo. El negro del medallón se abre en una escala de negros, carbones y grises de obra; los claros son cálidos y hay
+  un solo acento, el latón, que es el dorado del logo sin brillo. Cada sección elige su superficie con `data-tema`: `noche`, `carbon`,
+  `claro` o `papel`. Los componentes usan `--primary`, `--foreground` y compañía, que cambian con la superficie; no hace falta escribir
+  colores a mano. Para qué sirve cada uno está explicado al principio de `src/styles.css`. Lo que se dibuja sin CSS (el 3D, los planos y
+  las fotos que se descargan) toma los mismos colores de `src/config/marca.ts`. `marca.test.ts` avisa si dejan de coincidir, si algo pierde
+  contraste o si aparece un color suelto.
 - **Letra**: una sola familia, Saira, variable en peso y en ancho. `Titular` (`src/components/sitio/Titular.tsx`) estira o angosta cada
   renglón para que todos midan lo mismo. La cuenta se hace al armar la página, con una tabla de anchos, así el texto no salta al cargar.
   Cómo rehacer la fuente: `tools/tipografia/LEEME.md`.

@@ -135,7 +135,7 @@ export function EditorPanel() {
             {(["rectangular", "L", "U", "T", "escalonada"] as Footprint[]).map((v) => (
               <Button
                 key={v}
-                variant={c.footprint === v ? "default" : "outline"}
+                variant={c.footprint === v ? "elegido" : "outline"}
                 className="min-h-11 capitalize text-xs"
                 onClick={() =>
                   // La L tiene distribuciones proyectadas; el resto de las formas parte de un contorno vacío.
@@ -245,7 +245,7 @@ export function EditorPanel() {
             (type) => (
               <Button
                 key={type}
-                variant={s.placing === type ? "default" : "outline"}
+                variant={s.placing === type ? "elegido" : "outline"}
                 className="min-h-11 text-xs"
                 onClick={() => s.setPlacing(type)}
               >
@@ -363,7 +363,7 @@ export function EditorPanel() {
             {!st.exterior && (
               <div className="col-span-2 grid grid-cols-2 gap-2">
                 <Button variant={st.type === "caracol" ? "outline" : "default"} className="min-h-11" onClick={() => s.editStair(st.id, { type: "U" })}>Escalera normal</Button>
-                <Button variant={st.type === "caracol" ? "default" : "outline"} className="min-h-11" onClick={() => s.editStair(st.id, { type: "caracol" })}>Escalera caracol</Button>
+                <Button variant={st.type === "caracol" ? "elegido" : "outline"} className="min-h-11" onClick={() => s.editStair(st.id, { type: "caracol" })}>Escalera caracol</Button>
               </div>
             )}
             <div className="col-span-2 flex items-center gap-2">

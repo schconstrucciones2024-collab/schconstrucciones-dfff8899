@@ -1,7 +1,7 @@
 /* Sistemas constructivos: los dos nombres se reparten un renglón y la pared 3D ocupa el escenario. */
 
 .nombres { container-type: inline-size; margin-top: clamp(2.5rem, 5vw, 5rem); display: flex; flex-direction: column; gap: 0.9rem; }
-.nombre { display: block; text-align: left; white-space: nowrap; cursor: pointer; font-weight: 700; line-height: 0.74; padding-block: 0.09em; color: var(--muted-foreground); transition: color 0.4s ease; }
+.nombre { display: block; text-align: left; white-space: nowrap; cursor: pointer; font-weight: 700; line-height: 0.74; padding-block: 0.09em; color: color-mix(in oklab, var(--foreground) 48%, var(--background)); transition: color 0.4s ease; }
 .nombre > span {
   display: block;
   font-size: calc(var(--c-cuerpo-no) * 1cqi);
@@ -9,8 +9,7 @@
   text-indent: calc(var(--corre) * 1em);
   transition: font-stretch 0.8s var(--ease-tabla), font-size 0.8s var(--ease-tabla);
 }
-.nombre:hover { color: var(--foreground); }
-.nombre[aria-selected="true"] { color: var(--primary); }
+.nombre:is(:hover, [aria-selected="true"]) { color: var(--foreground); }
 .nombre[aria-selected="true"] > span { font-size: calc(var(--c-cuerpo-si) * 1cqi); font-stretch: calc(var(--c-ancho-si) * 1%); }
 
 @media (min-width: 48rem) {
@@ -27,7 +26,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  background: radial-gradient(90% 75% at 50% 48%, oklch(0.47 0.062 236), oklch(0.31 0.045 238) 62%, oklch(0.235 0.03 238));
+  background: radial-gradient(90% 75% at 50% 48%, var(--acero), var(--grafito) 58%, var(--carbon-2));
 }
 /* El lienzo ocupa toda la caja y los controles van encima, así el fondo no tiene cortes. */
 .escena-caja { height: clamp(28rem, 74svh, 44rem); }
@@ -36,22 +35,26 @@
 .escena-arriba, .escena-abajo { position: relative; z-index: 1; pointer-events: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 2rem; padding-inline: var(--margen); }
 .escena-arriba > *, .escena-abajo > * { pointer-events: auto; }
 .escena-vistas { display: flex; min-width: 0; max-width: calc(100% + 2 * var(--margen)); overflow-x: auto; scrollbar-width: none; gap: 1.4rem; margin-inline: calc(var(--margen) * -1); padding-inline: var(--margen); }
+/* La fila se desliza de costado y eso recorta lo que sobresale: el aire de arriba y abajo deja ver entero el recuadro del foco. */
+.escena-vistas { padding-block: 5px; margin-block: -5px; }
 .escena-vistas button, .escena-comparar { position: relative; flex: none; min-height: 3rem; white-space: nowrap; font-weight: 500; font-stretch: 92%; cursor: pointer; }
-.escena-vistas button::after { content: ""; position: absolute; inset: auto 0 0.45rem; height: 3px; background: var(--primary); transform: scaleX(0); transform-origin: left; transition: transform 0.4s var(--ease-tabla); }
+.escena-vistas button::after { content: ""; position: absolute; inset: auto 0 0.45rem; height: 3px; background: var(--acento-marca); transform: scaleX(0); transform-origin: left; transition: transform 0.4s var(--ease-tabla); }
 .escena-vistas button:is(:hover, [aria-pressed="true"])::after { transform: scaleX(1); }
 .escena-comparar { display: inline-flex; align-items: center; gap: 0.6rem; }
-.escena-comparar:hover, .escena-comparar[aria-checked="true"] { color: var(--primary); }
+.escena-comparar:hover, .escena-comparar[aria-checked="true"] { color: var(--acento); }
 .escena-abajo { margin-top: auto; padding-bottom: 1rem; gap: 0.5rem 1.5rem; flex-wrap: nowrap; }
+/* Con las capas separadas la pared llega a esta barra: el velo mantiene legibles los rótulos. */
+.escena-abajo::before { content: ""; position: absolute; z-index: -1; inset: -2rem 0 0; background: linear-gradient(to top, var(--carbon-2) 40%, transparent); }
 .escena-icono { display: inline-flex; width: 2.75rem; height: 2.75rem; align-items: center; justify-content: center; cursor: pointer; transition: color 0.25s ease; }
-.escena-icono:hover { color: var(--primary); }
+.escena-icono:hover { color: var(--acento); }
 
 /* Separador de capas: el control principal del visor. */
 .separador { display: block; flex: 1; min-width: 0; max-width: 34rem; }
 .separador input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 2.4rem; background: transparent; cursor: ew-resize; }
-.separador input::-webkit-slider-runnable-track { height: 0.4rem; background: linear-gradient(to right, var(--primary) var(--v), oklch(0.95 0.008 86 / 28%) var(--v)); }
-.separador input::-moz-range-track { height: 0.4rem; background: linear-gradient(to right, var(--primary) var(--v), oklch(0.95 0.008 86 / 28%) var(--v)); }
-.separador input::-webkit-slider-thumb { -webkit-appearance: none; width: 1rem; height: 2rem; margin-top: -0.8rem; background: var(--primary); border: 0; border-radius: 0; }
-.separador input::-moz-range-thumb { width: 1rem; height: 2rem; background: var(--primary); border: 0; border-radius: 0; }
+.separador input::-webkit-slider-runnable-track { height: 0.4rem; background: linear-gradient(to right, var(--foreground) var(--v), var(--tecnico) var(--v)); }
+.separador input::-moz-range-track { height: 0.4rem; background: linear-gradient(to right, var(--foreground) var(--v), var(--tecnico) var(--v)); }
+.separador input::-webkit-slider-thumb { -webkit-appearance: none; width: 1rem; height: 2rem; margin-top: -0.8rem; background: var(--acento-marca); border: 0; border-radius: 0; }
+.separador input::-moz-range-thumb { width: 1rem; height: 2rem; background: var(--acento-marca); border: 0; border-radius: 0; }
 
 .escena-capas { padding: 2.5rem var(--margen) 0; }
 
@@ -68,14 +71,14 @@
 
 .capa { border-bottom: 1px solid var(--border); }
 .capa[data-falta] img { opacity: 0.35; }
-.capa[data-elegida] { background: linear-gradient(to right, color-mix(in oklab, var(--primary) 12%, transparent), transparent 85%); }
+.capa[data-elegida] { background: var(--card); box-shadow: inset 3px 0 0 var(--acento-marca); }
 .capa img { transition: transform 0.4s var(--ease-tabla); }
 .capa[data-elegida] img { transform: scale(1.12); }
 .capa-detalle { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.55s var(--ease-tabla); }
 .capa[data-elegida] .capa-detalle { grid-template-rows: 1fr; }
 .capa-opcion { display: flex; align-items: center; gap: 0.85rem; min-height: 2.9rem; padding: 0.5rem 0.9rem; background: var(--card); text-align: left; line-height: 1.3; cursor: pointer; transition: background-color 0.25s ease, color 0.25s ease; }
 .capa-opcion:hover { background: var(--secondary); }
-.capa-opcion > i { flex: none; width: 0.4rem; height: 1.4rem; background: var(--primary); transform: scaleY(0.18); transition: transform 0.35s var(--ease-tabla); opacity: 0.6; }
+.capa-opcion > i { flex: none; width: 0.4rem; height: 1.4rem; background: var(--acento-marca); transform: scaleY(0.18); transition: transform 0.35s var(--ease-tabla); opacity: 0.6; }
 .capa-opcion:is([aria-checked="true"], [aria-pressed="true"]) { background: var(--secondary); }
 .capa-opcion:is([aria-checked="true"], [aria-pressed="true"]) > i { transform: none; opacity: 1; }
 

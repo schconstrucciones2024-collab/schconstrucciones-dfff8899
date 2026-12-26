@@ -2,12 +2,12 @@
 .legal { padding: calc(var(--cabecera) + clamp(0.75rem, 1.6vw, 1.75rem)) 0 var(--aire); }
 .legal-indice li + li { border-top: 1px solid var(--border); }
 .legal-indice li > a { display: flex; align-items: center; min-height: 2.75rem; line-height: 1.3; transition: color 0.25s ease; }
-.legal-indice li > a:hover { color: var(--primary); }
+.legal-indice li > a:hover { color: var(--acento); }
 .legal-bloque { max-width: 44rem; scroll-margin-top: calc(var(--cabecera) + 1.5rem); }
 .legal-bloque + .legal-bloque { margin-top: clamp(2.5rem, 4vw, 3.75rem); }
 .legal-bloque > p, .legal-bloque > ul { margin-top: 1rem; }
 .legal-bloque li { position: relative; padding-left: 1.6rem; }
 .legal-bloque li + li { margin-top: 0.85rem; }
-.legal-bloque li::before { content: ""; position: absolute; left: 0; top: 0.72em; width: 0.8rem; height: 0.2rem; background: var(--primary); }
+.legal-bloque li::before { content: ""; position: absolute; left: 0; top: 0.72em; width: 0.8rem; height: 0.2rem; background: var(--acento-marca); }
 .legal-bloque :is(p, li) { overflow-wrap: anywhere; }
 @media (min-width: 64rem) { .legal-indice { position: sticky; top: calc(var(--cabecera) + 2rem); align-self: start; } }
