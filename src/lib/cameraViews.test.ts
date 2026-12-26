@@ -8,6 +8,7 @@ import {
   alCambiarDeForma,
   arranquePose,
   constrainCamera,
+  enteraPose,
   fitDistance,
   frameAll,
   marPose,
@@ -93,6 +94,25 @@ describe("vistas predefinidas", () => {
                 expect(Math.abs(v.x), `${w}×${d} ${aspect} ${modo}`).toBeLessThan(1);
                 expect(Math.abs(v.y), `${w}×${d} ${aspect} ${modo}`).toBeLessThan(1);
               }
+        }
+  });
+  it("la vista entera muestra del suelo a la cumbrera, con el deck, sin alejarse de más: una, dos o tres plantas, y la casa girada", () => {
+    for (const [w, d, alto, techo, deck] of [[8, 6, 3.7, 1.1, 3], [10, 7.7, 6.4, 2.8, 0], [6, 6, 9.1, 2.5, 2], [16, 5, 3.7, 0.3, 0]] as const)
+      for (const aspect of [0.46, 0.75, 1.1, 1.8])
+        for (const [rotation, position] of [[0, { x: 0, z: 0 }], [0.7, { x: 3, z: -5 }]] as const) {
+          const casa: HouseVolume = { contour: [{ x: 0, z: 0 }, { x: w, z: 0 }, { x: w, z: d }, { x: 0, z: d }], position, rotation, height: alto },
+            { position: p, target: t } = enteraPose(casa, techo, deck, aspect),
+            ojo = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 500),
+            delante = footprintWorld({ ...casa, contour: casa.contour.map((q) => ({ x: q.x, z: q.z > 0 ? d + deck : 0 })) });
+          ojo.position.set(...p);
+          ojo.lookAt(...t);
+          ojo.updateMatrixWorld();
+          const llega = [
+            ...footprintWorld(casa).flatMap((q) => [new THREE.Vector3(q.x, 0, q.z), new THREE.Vector3(q.x, alto + techo, q.z)]),
+            ...delante.map((q) => new THREE.Vector3(q.x, 0, q.z)),
+          ].map((v) => v.project(ojo)).map((v) => Math.max(Math.abs(v.x), Math.abs(v.y)));
+          expect(Math.max(...llega), `${w}×${d}×${alto} ${aspect}`).toBeLessThan(0.81);
+          expect(Math.max(...llega), `${w}×${d}×${alto} ${aspect}`).toBeGreaterThan(0.68);
         }
   });
   it("al cambiar la forma del visor a lo ancho entra lo mismo, y al volver la cámara queda donde estaba", () => {

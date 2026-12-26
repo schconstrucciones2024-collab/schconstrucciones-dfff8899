@@ -8,7 +8,7 @@
  */
 export const COPYRIGHT_HOLDER = "SCH Construcciones";
 /** Fecha de la última revisión de los textos legales. */
-export const LEGAL_UPDATED = "18 de noviembre de 2026";
+export const LEGAL_UPDATED = "26 de diciembre de 2026";
 
 export const copyrightYear = (): number => new Date().getFullYear();
 export const copyrightNotice = (year: number = copyrightYear()): string => `© ${year} ${COPYRIGHT_HOLDER}. Todos los derechos reservados.`;
@@ -47,6 +47,7 @@ export function privacySections(c: LegalContact): LegalBlock[] {
         "Diseñador 3D y cotizador: los cálculos se hacen en tu dispositivo. El diseñador guarda en el almacenamiento local de tu navegador el diseño que armás, los diseños a los que les pongas nombre en «Mis diseños» y tu plano, para que no los pierdas si salís y volvés, y recuerda si cerraste su introducción. Eso no se sube a nuestros servidores, solo está en este navegador y lo podés borrar desde los ajustes de tu navegador.",
         "Enlaces para compartir un diseño: llevan el diseño dentro del propio enlace. Quien tenga el enlace puede verlo; compartilo solo con quien quieras.",
         "Asistente de escaleras: si lo usás, el diseño (medidas, muros, muebles y escaleras) y el pedido que escribas se envían a un servicio de inteligencia artificial para generar la sugerencia. No enviamos tus datos de contacto; evitá escribir datos personales en el pedido.",
+        "Casas desde fotos: las fotos que elijas y los datos de la casa que escribas se quedan en tu navegador hasta que tocás el botón para generar. En ese momento se envían a servicios de inteligencia artificial: OpenAI, a través de Lovable, para reconocer la casa; y Meshy, solo si pedís la malla 3D. Antes de enviarlas las achicamos y les quitamos los datos de la cámara, como la ubicación. Este sitio no guarda las fotos ni las publica. Esos servicios están fuera de Uruguay y se rigen por sus propias políticas: Lovable puede conservar los pedidos hasta 90 días para resolver fallas, y Meshy puede usar una parte limitada de lo que recibe para evaluar sus modelos. Cuando la malla llega a tu equipo, o si cancelás, pedimos a Meshy que la borre mientras la página siga abierta. Para limitar el abuso contamos los pedidos por hora con un código derivado de tu dirección IP, no con la dirección. Subí solo fotos que tengas derecho a usar y evitá que se vean personas o matrículas.",
         "Estadísticas: podemos usar Google Analytics, con la dirección IP anonimizada, para medir de forma agregada qué secciones se visitan y cuántos toques recibe cada botón de contacto. No se envían nombres, teléfonos ni el contenido de tus mensajes. Cuando esté activo, Google puede usar cookies para esa medición.",
         "Alojamiento: el sitio, con sus tipografías, está alojado en la plataforma Lovable. Como en cualquier sitio, el servicio de alojamiento puede registrar datos técnicos (dirección IP, navegador, fecha y hora) para que funcione y por seguridad.",
       ],

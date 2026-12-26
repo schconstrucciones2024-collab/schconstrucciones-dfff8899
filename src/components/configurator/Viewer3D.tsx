@@ -37,6 +37,7 @@ import { Ground, House, type ScenePalette } from "./House";
 import { MARCA } from "@/config/marca";
 import { FINISH_MATERIALS, MATERIAL_NAMES } from "@/config/materials";
 import { FINISH_NAMES } from "@/config/pricing";
+import { PLANO_PITCH } from "@/config/roofShape";
 import { Atmosphere, SafeBoundary, StaticLights, TreeInteraction, Trees } from "./Entorno";
 import {
   Forest,
@@ -59,9 +60,12 @@ import { alMundo, alPaisaje, colorDelRebote, escenarioDe, type EscenarioId } fro
 import { useEffectiveFx } from "./useEffectiveFx";
 import { useHouseVolume } from "./useHouseVolume";
 import { useParrilleroSpot } from "./useParrilleroSpot";
+import { MallaReferencia } from "./MallaReferencia";
+import { anchoSumado } from "@/lib/mallaReferencia";
 import { useEntorno } from "@/store/useEntorno";
+import { mallaAlLado, useFotosCasa } from "@/store/useFotosCasa";
 import { useRenderFx } from "@/store/useRenderFx";
-import { FOV, alCambiarDeForma, arranquePose, constrainCamera, marPose, parrilleroPose, presetPose } from "@/lib/cameraViews";
+import { FOV, alCambiarDeForma, arranquePose, constrainCamera, enteraPose, marPose, parrilleroPose, presetPose } from "@/lib/cameraViews";
 import { techoDelPueblo } from "@/lib/pueblo";
 import { watchViewerContext } from './viewerLifecycle';
 import { interiorCamera } from './interiorCamera';
@@ -181,7 +185,8 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     antesDelPaseo = useRef<CameraPose | null>(null);
   const house = useHouseVolume(),
     parrillero = useParrilleroSpot(),
-    presetN = useEntorno((s) => s.preset.n);
+    presetN = useEntorno((s) => s.preset.n),
+    malla = useFotosCasa(mallaAlLado);
   useEffect(()=>onCamera(camera),[camera,onCamera]);
   useEffect(() => { onControls(controls.current); return () => onControls(null); }, [view, onControls]);
   const goal = useRef({
@@ -238,8 +243,12 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     const { width, depth } = houseDimensions(c),
       h = FLOOR_BASE + c.floors * FLOOR_STEP,
       modo = under ? "abajo" : view === "corte" ? "corte" : landscape ? "paisaje" : "liso";
-    const { position: [x, y, z], target: [tx, ty, tz] } = arranquePose(Math.max(width, depth, h), h, aspecto, modo);
-    return { position: [x + c.position.x, y, z + c.position.z], target: [tx + c.position.x, ty, tz + c.position.z] };
+    // Con la malla al lado, el encuadre abarca las dos y se centra entre ellas.
+    const suma = malla && view === "exterior" ? anchoSumado(width, malla) : 0,
+      cx = c.position.x + (Math.cos(c.rotation) * suma) / 2,
+      cz = c.position.z + (Math.sin(c.rotation) * suma) / 2;
+    const { position: [x, y, z], target: [tx, ty, tz] } = arranquePose(Math.max(width + suma, depth, h), h, aspecto, modo);
+    return { position: [x + cx, y, z + cz], target: [tx + cx, ty, tz + cz] };
   };
   const pedida = (): CameraPose | null => {
     const { preset, trees } = useEntorno.getState();
@@ -249,6 +258,14 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
       return escenario.mar
         ? marPose(alMundo(...escenario.mar.mirada, giro), house, aspecto, escenario.mar.toma)
         : null;
+    if (preset.id === "entera") {
+      // Con la malla al lado hay que mostrar las dos: eso lo resuelve el arranque.
+      if (malla) return arranque();
+      const { width, depth } = houseDimensions(c),
+        luz = (c.roofDirection === "x" ? width : depth) / (c.roofType === "dos" ? 2 : 1),
+        pendiente = c.roofType === "plano" ? PLANO_PITCH : c.roofPitch;
+      return enteraPose(house, luz * Math.tan((pendiente * Math.PI) / 180), c.deck.enabled ? c.deck.depth : 0, aspecto);
+    }
     return presetPose(preset.id, house, aspecto, trees);
   };
   /** La cámara va hacia esa vista con su transición suave (o directo, si el sistema pide menos movimiento). */
@@ -265,7 +282,7 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
   useEffect(() => {
     const g = goal.current,
       v = vista.current,
-      modo = [view, floor, under, resetKey, landscape].join(),
+      modo = [view, floor, under, resetKey, landscape, malla > 0].join(),
       // si solo cambió la casa, la vista pedida se vuelve a encuadrar
       sigue = v.de === "pedida" && v.modo === modo ? pedida() : null;
     v.modo = modo;
@@ -278,7 +295,7 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     g.sweepNext = false;
     ir(pose, sigue ? "pedida" : "arranque");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cuando cambia la casa o el modo; el tamaño del visor va más abajo
-  }, [c.m2, c.floors, c.shape, c.position.x, c.position.z,c.rotation,c.pileHeight,c.foundation, view, floor, under, resetKey, invalidate, landscape]);
+  }, [c.m2, c.floors, c.shape, c.position.x, c.position.z,c.rotation,c.pileHeight,c.foundation, view, floor, under, resetKey, invalidate, landscape, malla > 0]);
   // Si la ventana cambió de tamaño mientras se miraba la planta (otra cámara), la de perspectiva vuelve con las medidas de ahora.
   useLayoutEffect(() => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
@@ -507,6 +524,9 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     [visible, setVisible] = useState(true);
   const movingTree = useEntorno((st) => st.movingTree);
   const landscape = useEntorno((st) => st.landscape);
+  // La malla hecha desde fotos puede verse sola: ahí la casa editable espera sin dibujarse (caminando siempre se ve).
+  const hayMalla = useFotosCasa((st) => st.malla.fase === "lista"),
+    soloMalla = useFotosCasa((st) => st.malla.fase === "lista" && st.malla.modo === "sola");
   const nudge = useRef<CameraNudge | null>(null);
   const paseo = useEntorno((st) => st.paseo),
     setPaseo = useEntorno((st) => st.setPaseo),
@@ -820,8 +840,15 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
           )}
           <Suspense fallback={null}>
             <Ground />
-            <House palette={palette} dragging={dragging} setDragging={setDragging} />
+            {(!soloMalla || paseo) && (
+              <House palette={palette} dragging={dragging} setDragging={setDragging} />
+            )}
           </Suspense>
+          {hayMalla && s.view === "exterior" && !paseo && (
+            <SafeBoundary label="La malla de referencia" fallback={null}>
+              <MallaReferencia sombras={fx.shadows.enabled} />
+            </SafeBoundary>
+          )}
           <SafeBoundary label="La vegetación" fallback={null}>
             <Trees shadows={fx.shadows.enabled} palette={palette} />
             <TreeInteraction palette={palette} />

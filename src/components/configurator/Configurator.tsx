@@ -13,14 +13,17 @@ import { Panels, STEPS } from "./Panels";
 import { SystemSelector } from "./SystemSelector";
 import { SavedDesigns } from "./SavedDesigns";
 import { Summary } from "./Summary";
+import { ReferenciaFotos } from "./ReferenciaFotos";
 import { VisorAlternativo } from "./VisorAlternativo";
 import "./configurator.css";
 const Viewer3D = lazy(() => import("./Viewer3D"));
 const PlanStudio = lazy(() => import("./PlanStudio"));
+const FotosCasa = lazy(() => import("./FotosCasa"));
 
 const MODOS = [
   { id: "3d", name: "Diseñar en 3D", text: "Armá tu casa y recorrela" },
   { id: "plano", name: "Dibujar plano 1:1", text: "Paredes, puertas y ventanas en medidas reales" },
+  { id: "fotos", name: "Desde fotos", text: "Subí fotos de una casa y armá un modelo parecido" },
 ] as const;
 /** Nombre corto de un paso, para que los ocho entren a la vista. */
 const PASO_CORTO: Record<string, string> = { "Extras y opcionales": "Extras" };
@@ -29,7 +32,7 @@ export default function Configurator() {
   const [step, setStep] = useState(0),
     [failed, setFailed] = useState(false),
     [viewerAttempt, setViewerAttempt] = useState(0),
-    [mode, setMode] = useState<"3d" | "plano">("3d"),
+    [mode, setMode] = useState<(typeof MODOS)[number]["id"]>("3d"),
     [handoff, setHandoff] = useState<string | null>(null),
     s = useConfigurator();
   useEffect(() => {
@@ -68,6 +71,15 @@ export default function Configurator() {
     // El deck se ve desde afuera.
     if (n === 6 && s.view !== "exterior") s.setView("exterior");
   };
+  /** Vuelve al 3D desde otro modo, con un aviso de lo que se está viendo. El foco queda en la pestaña: el botón que se tocó ya no está. */
+  const volverAl3D = (message: string) => {
+    setHandoff(message);
+    setMode("3d");
+    setStep(0);
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("config-title")?.scrollIntoView({ block: "center", behavior: suave ? "smooth" : "auto" });
+    document.getElementById("modo-3d")?.focus({ preventScroll: true });
+  };
   const planta = s.view === "planta" && (s.tool === "contour" || s.tool === "wall");
   return (
     <section id="disenar-3d" className="taller" aria-labelledby="config-title">
@@ -83,7 +95,7 @@ export default function Configurator() {
               title={m.text}
               aria-selected={mode === m.id}
               aria-controls="modo-panel"
-              onClick={() => { setMode(m.id); if (m.id === "plano") setHandoff(null); }}
+              onClick={() => { setMode(m.id); if (m.id !== "3d") setHandoff(null); }}
             >
               {m.name}
             </button>
@@ -95,14 +107,11 @@ export default function Configurator() {
       <div id="modo-panel" role="tabpanel" aria-labelledby={`modo-${mode}`}>
         {mode === "plano" ? (
           <Suspense fallback={<div className="grid min-h-[60svh] place-items-center"><Cargando texto="Preparando el plano" /></div>}>
-            <PlanStudio
-              onShow3D={(message) => {
-                setHandoff(message);
-                setMode("3d");
-                setStep(0);
-                document.getElementById("config-title")?.scrollIntoView({ block: "center", behavior: "smooth" });
-              }}
-            />
+            <PlanStudio onShow3D={volverAl3D} />
+          </Suspense>
+        ) : mode === "fotos" ? (
+          <Suspense fallback={<div className="grid min-h-[60svh] place-items-center"><Cargando texto="Preparando la carga de fotos" /></div>}>
+            <FotosCasa onShow3D={volverAl3D} />
           </Suspense>
         ) : (
           <div className="taller-mesa">
@@ -135,6 +144,7 @@ export default function Configurator() {
                   <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Cerrar aviso" onClick={() => setHandoff(null)}><X size={18} /></Button>
                 </div>
               )}
+              <ReferenciaFotos />
               <SystemSelector />
               <nav aria-label="Pasos de configuración" className="taller-pasos">
                 {STEPS.map((name, i) => (

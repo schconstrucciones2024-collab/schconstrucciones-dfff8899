@@ -88,7 +88,7 @@ vPieza = pieza.xyz;
 vLugar = vec4( transformed, transformed.y - centro.y / ${ESCALA_CENTRO.toFixed(1)} + 2.0 );
 if ( uDespeje.w > 0.0 ) {
   vec4 entera = centro / ${ESCALA_CENTRO.toFixed(1)};
-  vPlanta = quedaEntera( ( modelViewMatrix * vec4( entera.xyz, 1.0 ) ).xyz, entera.w, uDespeje );
+  vPlanta = quedaEntera( ( modelViewMatrix * vec4( entera.xyz, 1.0 ) ).xyz, entera.w );
 }
 // de lejos, las aberturas pintadas sobre la pared van apenas por delante
 gl_Position.z -= pieza.w * 0.0000024 * gl_Position.w;`;

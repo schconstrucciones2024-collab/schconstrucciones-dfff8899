@@ -33,6 +33,8 @@ describe("política de privacidad", () => {
     expect(all).toContain("abre WhatsApp");
     expect(all).toContain("almacenamiento local");
     expect(all).toContain("Asistente de escaleras");
+    // Desde fotos: quién recibe las fotos y que el sitio no las guarda.
+    for (const frase of ["Casas desde fotos", "OpenAI", "Meshy", "no guarda las fotos", "90 días"]) expect(all).toContain(frase);
     expect(all).toContain("Google Analytics");
     expect(all).toContain("Ley N.º 18.331");
     expect(all).toContain("URCDP");
