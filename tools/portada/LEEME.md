@@ -39,6 +39,9 @@ menos de saturación, para que la madera no quede naranja al lado de las fotos.
 
 Si dos piezas quedan con una cara en el mismo plano, Blender las pinta de negro: hay que separarlas unos milímetros.
 
+Si cambia el encuadre, hay que corregir en `src/components/portada/portada.css` dónde apoyan las letras (`--linea`) y dónde terminan los
+pilotes (`--piso`), en partes del alto de la imagen, para los cuadros acostados y para los parados.
+
 ## Recursos y licencias
 
 La casa, los muebles, el parrillero y el terreno están modelados acá. Las maderas, placas, ladrillos, chapa y revoques son las texturas del

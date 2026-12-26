@@ -9,7 +9,10 @@ import { useSecuencia, VERTICAL } from "./useSecuencia";
 import "./portada.css";
 
 const LEMA = ["Construimos", "más que espacios."] as const;
+const LEMA_ANGOSTA = ["Construimos", "más que", "espacios."] as const;
 const REMATE = ["Construimos", "confianza."] as const;
+/** Lo que queda entre los renglones, en em, según `--junta` y los márgenes de `.tabla` en portada.css. */
+const SEPARACION = { llano: 0.175, tilde: 0.215 };
 
 /** Alto de las letras según la proporción de la pantalla: tienen que entrar entre la cabecera y la casa. */
 const TRAMOS = [
@@ -20,11 +23,41 @@ const TRAMOS = [
   { media: "(min-aspect-ratio: 39/20)", alto: 6.8 },
   { media: "(min-aspect-ratio: 45/20)", alto: 6 },
 ];
-const REGLAS = `${reglasDeRenglones(".portada-lema", LEMA, TRAMOS)}\n${reglasDeRenglones(
-  ".portada-remate",
-  REMATE,
-  TRAMOS.map((t, i) => (i ? t : { ...t, alto: 20 })),
-)}`;
+/**
+ * El alto se mide con la barra del navegador a la vista (el contenedor `portada`): así el titular no cambia al bajar. En un
+ * celular parado y bajo los renglones se achatan; en una ventana ancha y baja, como la de muchas notebooks, va uno solo.
+ */
+const BAJO = "portada (max-aspect-ratio: 19/20) and (max-height: 45.49rem)";
+const REGLAS = [
+  reglasDeRenglones(".portada-lema", LEMA, TRAMOS, SEPARACION),
+  reglasDeRenglones(
+    ".portada-angosta",
+    LEMA_ANGOSTA,
+    [
+      { media: "all", alto: [18.6, 24, 22.5] },
+      { contenedor: BAJO, alto: [15.2, 18.2, 17.2] },
+    ],
+    SEPARACION,
+  ),
+  reglasDeRenglones(
+    ".portada-corrida--dia",
+    [LEMA.join(" ")],
+    [{ media: "all", alto: 6.6 }],
+    SEPARACION,
+  ),
+  reglasDeRenglones(
+    ".portada-remate",
+    REMATE,
+    [...TRAMOS.map((t, i) => (i ? t : { ...t, alto: 20 })), { contenedor: BAJO, alto: 14 }],
+    SEPARACION,
+  ),
+  reglasDeRenglones(
+    ".portada-corrida--noche",
+    [REMATE.join(" ")],
+    [{ media: "all", alto: 7.6 }],
+    SEPARACION,
+  ),
+].join("\n");
 
 /** Capas fijas del primer y del último cuadro: las letras van entre el cielo y la casa. */
 function Capa({
@@ -124,132 +157,139 @@ export function Portada() {
       </noscript>
 
       <div className="portada-fija">
-        <div aria-hidden="true" className="portada-escena">
-          <Capa parte="cielo" momento={0} urgente />
-          <div className="portada-letras portada-letras--dia">
-            <Tablas lineas={LEMA} alto={11.4} className="portada-lema portada-lema--ancha" />
-            <Tablas
-              lineas={[
-                { texto: "Construimos", alto: 18.6 },
-                { texto: "más que", alto: 24 },
-                { texto: "espacios.", alto: 22.5 },
-              ]}
-              alto={20}
-              className="portada-lema--angosta"
+        <div className="portada-marco">
+          <div aria-hidden="true" className="portada-escena">
+            <Capa parte="cielo" momento={0} urgente />
+            <div className="portada-letras portada-letras--dia">
+              <Tablas lineas={LEMA} alto={11.4} className="portada-lema" />
+              <Tablas lineas={LEMA_ANGOSTA} alto={20} className="portada-angosta" />
+              <Tablas
+                lineas={[LEMA.join(" ")]}
+                alto={6.6}
+                className="portada-corrida portada-corrida--dia"
+              />
+            </div>
+            <Capa parte="casa" momento={0} urgente />
+            <canvas ref={lienzo} className="portada-imagen" style={{ opacity: 0 }} />
+            <div className="portada-velo" data-ve={obscura || undefined} />
+            <div className="portada-letras portada-letras--noche" data-ve={final || undefined}>
+              <Tablas lineas={REMATE} alto={11.4} className="portada-remate" />
+              <Tablas
+                lineas={[REMATE.join(" ")]}
+                alto={7.6}
+                className="portada-corrida portada-corrida--noche"
+              />
+            </div>
+            <Capa
+              parte="casa"
+              momento={1000}
+              className={`portada-noche ${final ? "portada-noche--ve" : ""}`}
             />
           </div>
-          <Capa parte="casa" momento={0} urgente />
-          <canvas ref={lienzo} className="portada-imagen" style={{ opacity: 0 }} />
-          <div className="portada-velo" data-ve={obscura || undefined} />
-          <div className="portada-letras portada-letras--noche" data-ve={final || undefined}>
-            <Tablas lineas={REMATE} alto={11.4} className="portada-remate" />
-          </div>
-          <Capa
-            parte="casa"
-            momento={1000}
-            className={`portada-noche ${final ? "portada-noche--ve" : ""}`}
-          />
-        </div>
 
-        <div className="portada-texto lienzo">
-          <h1 id="hero-title" className="sr-only">
-            SCH Construcciones. Construimos más que espacios. Construimos confianza.
-          </h1>
+          <div className="portada-texto lienzo">
+            <h1 id="hero-title" className="sr-only">
+              SCH Construcciones. Construimos más que espacios. Construimos confianza.
+            </h1>
 
-          <div className="portada-mensajes">
-            <div className="portada-mensaje" data-ve={inicio || undefined} inert={!inicio}>
-              <div className="portada-fila portada-primera">
-                <p className="portada-parrafo font-medium">
-                  Más de 40 años de experiencia familiar en construcción. Desde 2015, desarrollando
-                  proyectos en Punta del Diablo, Rocha
-                  <span className="portada-extra">
-                    , con planificación, calidad y compromiso en cada etapa
-                  </span>
-                  .
-                </p>
-                <div className="portada-acciones">
-                  <BotonEnlace
-                    href={whatsappUrl(
-                      "Hola SCH, quiero consultar por la construcción de una vivienda",
-                    )}
-                  >
-                    Quiero construir mi proyecto
-                  </BotonEnlace>
-                  <BotonEnlace
-                    aspecto="linea"
-                    hacia={null}
-                    href="#proyectos"
-                    className="portada-segundo"
-                  >
-                    Explorar nuestros proyectos
-                  </BotonEnlace>
+            <div className="portada-mensajes">
+              <div className="portada-mensaje" data-ve={inicio || undefined} inert={!inicio}>
+                <div className="portada-fila portada-primera">
+                  <p aria-hidden="true" className="portada-breve titulo-2">
+                    {LEMA.join(" ")}
+                  </p>
+                  <p className="portada-parrafo font-medium">
+                    Más de 40 años de experiencia familiar en construcción. Desde 2015,
+                    desarrollando proyectos en Punta del Diablo, Rocha
+                    <span className="portada-extra">
+                      , con planificación, calidad y compromiso en cada etapa
+                    </span>
+                    .
+                  </p>
+                  <div className="portada-acciones">
+                    <BotonEnlace
+                      href={whatsappUrl(
+                        "Hola SCH, quiero consultar por la construcción de una vivienda",
+                      )}
+                    >
+                      Quiero construir mi proyecto
+                    </BotonEnlace>
+                    <BotonEnlace
+                      aspecto="linea"
+                      hacia={null}
+                      href="#proyectos"
+                      className="portada-segundo"
+                    >
+                      Explorar nuestros proyectos
+                    </BotonEnlace>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {ETAPAS.map((e, i) => (
-              <div
-                key={e.id}
-                className="portada-mensaje"
-                data-ve={paso === i || undefined}
-                aria-hidden={paso !== i}
-              >
-                <div className="portada-fila portada-fila--etapa">
-                  <p className="titulo-2">{e.nombre}</p>
-                  <p className="portada-parrafo">{e.texto}</p>
-                </div>
-              </div>
-            ))}
-
-            <div className="portada-mensaje" data-ve={final || undefined} inert={!final}>
-              <div className="portada-fila">
-                <p className="bajada max-w-[34rem] font-medium">
-                  Esta casa es un modelo 3D. Las que siguen más abajo las construimos nosotros.
-                </p>
-                <div className="portada-acciones">
-                  <BotonEnlace href="#proyectos" hacia="abajo">
-                    Ver las obras reales
-                  </BotonEnlace>
-                  <BotonPagina to="/disenar" aspecto="linea">
-                    Diseñar mi casa en 3D
-                  </BotonPagina>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="portada-pie" data-inicio={(inicio && !quieta) || undefined}>
-            <p aria-hidden="true" className="rotulo portada-baja">
-              Bajá: la casa se arma <span>capa por capa</span>{" "}
-              <Barras hacia="abajo" className="portada-flecha" />
-            </p>
-            <ol ref={barras} aria-label="Etapas de la casa">
               {ETAPAS.map((e, i) => (
-                <li key={e.id} style={{ "--llena": 0 } as CSSProperties}>
-                  <button
-                    type="button"
-                    onClick={() => irA.current(e.muestra)}
-                    aria-current={paso === i ? "step" : undefined}
-                  >
-                    <span className="portada-etapa rotulo">{e.nombre}</span>
-                    <i aria-hidden="true" />
-                  </button>
-                </li>
+                <div
+                  key={e.id}
+                  className="portada-mensaje"
+                  data-ve={paso === i || undefined}
+                  aria-hidden={paso !== i}
+                >
+                  <div className="portada-fila portada-fila--etapa">
+                    <p className="titulo-2">{e.nombre}</p>
+                    <p className="portada-parrafo">{e.texto}</p>
+                  </div>
+                </div>
               ))}
-              {quieta && (
-                <li style={{ "--llena": final ? 1 : 0 } as CSSProperties}>
-                  <button
-                    type="button"
-                    onClick={() => irA.current(1)}
-                    aria-current={final ? "step" : undefined}
-                  >
-                    <span className="portada-etapa rotulo">Terminada</span>
-                    <i aria-hidden="true" />
-                  </button>
-                </li>
-              )}
-            </ol>
-            <p className="rotulo portada-nota">Modelo 3D ilustrativo</p>
+
+              <div className="portada-mensaje" data-ve={final || undefined} inert={!final}>
+                <div className="portada-fila">
+                  <p className="portada-cierre bajada max-w-[34rem] font-medium">
+                    Esta casa es un modelo 3D. Las que siguen más abajo las construimos nosotros.
+                  </p>
+                  <div className="portada-acciones portada-acciones--final">
+                    <BotonEnlace href="#proyectos" hacia="abajo">
+                      Ver las obras reales
+                    </BotonEnlace>
+                    <BotonPagina to="/disenar" aspecto="linea">
+                      Diseñar mi casa en 3D
+                    </BotonPagina>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="portada-pie" data-inicio={(inicio && !quieta) || undefined}>
+              <p aria-hidden="true" className="rotulo portada-baja">
+                Bajá: la casa se arma <span>capa por capa</span>{" "}
+                <Barras hacia="abajo" className="portada-flecha" />
+              </p>
+              <ol ref={barras} aria-label="Etapas de la casa">
+                {ETAPAS.map((e, i) => (
+                  <li key={e.id} style={{ "--llena": 0 } as CSSProperties}>
+                    <button
+                      type="button"
+                      onClick={() => irA.current(e.muestra)}
+                      aria-current={paso === i ? "step" : undefined}
+                    >
+                      <span className="portada-etapa rotulo">{e.nombre}</span>
+                      <i aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+                {quieta && (
+                  <li style={{ "--llena": final ? 1 : 0 } as CSSProperties}>
+                    <button
+                      type="button"
+                      onClick={() => irA.current(1)}
+                      aria-current={final ? "step" : undefined}
+                    >
+                      <span className="portada-etapa rotulo">Terminada</span>
+                      <i aria-hidden="true" />
+                    </button>
+                  </li>
+                )}
+              </ol>
+              <p className="rotulo portada-nota">Modelo 3D ilustrativo</p>
+            </div>
           </div>
         </div>
       </div>

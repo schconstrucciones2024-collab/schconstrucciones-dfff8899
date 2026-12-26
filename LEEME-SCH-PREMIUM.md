@@ -55,6 +55,11 @@ Son 29 cuadros acostados (2,6 MB) y 29 parados (1,7 MB), dibujados con Blender, 
 de datos se ven las etapas como imágenes fijas, con un botón para cada una. **La casa es un modelo ilustrativo, no una obra de SCH**, y está aclarado en pantalla.
 Para rehacerla: `tools/portada/LEEME.md`.
 
+El titular, la casa y los textos no se pisan en ningún tamaño de pantalla. `portada.css` los acomoda de abajo hacia arriba: primero el
+texto (`--bloque`), después la casa apoyada encima y el titular en lo que queda hasta la cabecera. En el celular cuenta el alto con la
+barra del navegador a la vista. Si se suma un renglón o un botón, hay que agrandar `--bloque`; donde no hay cielo para las letras, el
+titular va como texto al lado del botón.
+
 ## Obras
 
 Los nombres, años y fichas son los reales (`src/data/projects.ts`, `projectFacts.ts` y `projectStories.ts`). Las fotos de la pared y de

@@ -83,6 +83,11 @@ html:has(:target:not(#inicio)) .cabecera[data-sobre="inicial"] {
 }
 .menu-grande a:hover, .menu-grande a:focus-visible { color: var(--acento); }
 
+/* En los celulares más angostos el botón entra en un renglón y no empuja al menú. */
+@media (max-width: 21.99rem) {
+  .cabecera .boton--chico { padding-inline: 0.75rem; font-size: clamp(0.8125rem, 4.7vw, 0.9688rem); font-stretch: 84%; white-space: nowrap; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cabecera, .nav-panel, .menu-movil, .nav-enlace::after { transition: none; }
 }

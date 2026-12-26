@@ -3,6 +3,7 @@ import {
   ALTO_MAYUSCULA,
   ANCHO_MAX,
   ANCHO_MIN,
+  altoDe,
   largoDe,
   pareja,
   reglasDeRenglones,
@@ -91,5 +92,35 @@ describe("renglones que cambian con la pantalla", () => {
     expect(css).toContain(
       `.x>:nth-child(1){--w:${r.ancho}!important;--s:${r.cuerpo}!important;--x:${r.corrimiento}!important}`,
     );
+    expect(css).not.toContain("--alto-lema");
+  });
+
+  it("también sigue a un contenedor, con un alto por renglón, y deja escrito cuánto mide el bloque", () => {
+    const separacion = { llano: 0.16, tilde: 0.2 };
+    const css = reglasDeRenglones(
+      ".x",
+      ["Más que", "espacios."],
+      [{ contenedor: "portada (max-height: 10rem)", alto: [12, 15] }],
+      separacion,
+    );
+    const filas = [renglon("Más que", 12), renglon("espacios.", 15)];
+    expect(css.startsWith("@container portada (max-height: 10rem){")).toBe(true);
+    expect(css).toContain(`.x{--alto-lema:${altoDe(filas, separacion)}}`);
+    filas.forEach((r, i) => expect(css).toContain(`.x>:nth-child(${i + 1}){--w:${r.ancho}!`));
+  });
+
+  it("cuenta el alto del bloque con más aire para las tildes y sin quedarse corto", () => {
+    const separacion = { llano: 0.1, tilde: 0.3 };
+    const [llano, otro, tilde] = renglones(["Construimos", "confianza.", "más que"], 10);
+    const medida = (partes: number) => Math.ceil(partes * 10) / 1000;
+    expect(altoDe([llano], separacion)).toBe(medida(llano.cuerpo * 0.72));
+    expect(altoDe([llano, otro], separacion)).toBe(
+      medida(llano.cuerpo * 0.72 + otro.cuerpo * 0.82),
+    );
+    expect(altoDe([llano, tilde], separacion)).toBe(
+      medida(llano.cuerpo * 0.72 + tilde.cuerpo * 1.02),
+    );
+    // Arriba de todo, la tilde también ocupa lugar.
+    expect(altoDe([tilde], separacion)).toBeGreaterThan(medida(tilde.cuerpo * 0.72));
   });
 });

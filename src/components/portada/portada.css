@@ -17,34 +17,53 @@
   height: 100lvh;
   overflow: hidden;
   contain: paint;
+  /* Hasta dónde llegan los textos y hasta dónde la imagen: el borde de abajo de lo que se ve, siga o no la barra del navegador. */
+  --visible: 100dvh;
+  --cubre: 100dvh;
 }
+.portada-marco { position: relative; height: var(--visible); container: portada / size; }
 
-.portada-escena { position: absolute; inset: 0; }
-
-/* Qué parte del sobrante vertical se recorta arriba: en pantallas muy anchas conviene guardar el suelo, donde va el texto. */
-.portada-escena { --ancla: 0.5; }
+/*
+ * De abajo hacia arriba: el texto (--bloque), la casa apoyada justo encima y el titular en lo que queda hasta la cabecera.
+ * La imagen cubre la pantalla y se corre hacia arriba lo que haga falta. Todas las capas usan el mismo alto y corrimiento.
+ */
+.portada-escena {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100lvh;
+  --bloque: 9.75rem;
+  --aire-casa: 0.5rem;
+  --aire-titulo: -0.15rem;
+  /* Dónde apoyan las letras y dónde termina la casa, en partes del alto de la imagen. */
+  --linea: 0.43;
+  --piso: 0.825;
+  --alto-escena: max(100lvh, 56.25vw);
+  --corre: clamp(var(--cubre) - var(--alto-escena), var(--visible) - var(--bloque) - var(--aire-casa) - var(--piso) * var(--alto-escena), 0px);
+}
 .portada-imagen {
   position: absolute;
-  inset: 0;
+  top: var(--corre);
+  left: 0;
   width: 100%;
-  height: 100%;
+  height: var(--alto-escena);
   object-fit: cover;
-  object-position: 50% calc(var(--ancla) * 100%);
 }
 
-/* Las letras apoyan siempre a la misma altura de la escena (--linea: fracción del alto de la imagen), detrás de la casa. */
+/* Las letras apoyan siempre a la misma altura de la escena, detrás de la casa. */
 .portada-letras {
-  --linea: 0.43;
-  --alto-escena: max(100lvh, 56.25vw);
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(100% - (100lvh - var(--alto-escena)) * var(--ancla) - var(--linea) * var(--alto-escena));
+  bottom: calc(100% - var(--corre) - var(--linea) * var(--alto-escena));
   width: 100%;
   max-width: 100rem;
   margin-inline: auto;
   padding-inline: var(--margen);
   --junta: 0.115em;
+}
+/* El titular nunca se mete debajo de la cabecera: si no hay alto se achica entero, y los renglones siguen midiendo lo mismo. */
+.portada-letras > .tablas {
+  max-width: calc((var(--corre) + var(--linea) * var(--alto-escena) - var(--cabecera) - var(--aire-titulo)) / var(--alto-lema));
 }
 
 .portada-letras .tabla {
@@ -66,7 +85,7 @@
 .portada-letras--dia .tabla { background-image: linear-gradient(var(--negro) 55%, var(--grafito)); }
 .portada-letras--noche .tabla { background-image: linear-gradient(var(--hueso) 55%, color-mix(in oklab, var(--laton) 45%, var(--hueso))); }
 
-.portada-lema--angosta { display: none; }
+.portada-angosta, .portada-corrida { display: none; }
 
 .portada-letras--noche { opacity: 0; transition: opacity 0.6s ease; }
 .portada-letras--noche:not([data-ve]) .tabla { --w: 50 !important; }
@@ -91,7 +110,7 @@
 
 .portada-texto {
   position: relative;
-  height: 100svh;
+  height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -116,6 +135,8 @@
 }
 
 .portada-parrafo { max-width: 42rem; font-size: 1.0625rem; line-height: 1.45; text-wrap: pretty; }
+/* El titular como texto, para cuando no hay lugar para dibujarlo. */
+.portada-breve { display: none; font-size: clamp(1.4rem, 3.7cqi, 3.1rem); font-stretch: 80%; text-wrap: balance; }
 .portada-acciones { display: flex; flex-direction: column; gap: 0.6rem; }
 .portada-acciones .boton { white-space: nowrap; }
 .portada-fila { display: flex; flex-direction: column; gap: 1.1rem; }
@@ -131,6 +152,8 @@
   .portada-fila--etapa > .titulo-2 { white-space: nowrap; }
   .portada-fila--etapa > .portada-parrafo { max-width: 34rem; }
   .portada-acciones { flex-direction: row; }
+  /* Al bajar aparece el botón flotante de WhatsApp: si el margen es más angosto que él, se le deja el lugar. */
+  .portada-fila:not(.portada-primera), .portada-pie:not([data-inicio]) { padding-right: max(0px, 3.6rem - var(--margen)); }
 }
 @media (min-aspect-ratio: 19/20) and (max-width: 79.999rem) {
   .portada-extra { display: none; }
@@ -186,30 +209,60 @@
 @keyframes portada-baja { 0%, 100% { transform: none; } 45% { transform: translateY(0.35em); } }
 
 /* ---------- Pantallas verticales ---------- */
-
+/*
+ * Los textos quedan donde entran con la barra del navegador a la vista y la imagen sigue por debajo de ella, así nada salta
+ * cuando se esconde. Si hace falta, la imagen crece para llegar hasta el borde.
+ */
 @media (max-aspect-ratio: 19/20) {
   .portada { height: 300vh; }
-  .portada-letras { --linea: 0.492; --alto-escena: max(100lvh, 200vw); }
+  .portada-fija { --visible: 100svh; --cubre: 100lvh; }
+  .portada-escena {
+    --bloque: 18.5rem;
+    --aire-titulo: 0.9rem;
+    --linea: 0.492;
+    --piso: 0.677;
+    --alto-escena: max(100lvh, 200vw, (100lvh - 100svh + var(--bloque) + var(--aire-casa)) / (1 - var(--piso)));
+  }
+  .portada-letras { --junta: 0.1em; }
 }
 
-@media (min-aspect-ratio: 39/20) {
-  .portada-escena { --ancla: 0.75; }
-  .portada-letras { --linea: 0.412; }
-}
-
-@media (max-aspect-ratio: 13/20) {
+/* Celulares. Lo que depende del alto va con el contenedor `portada` y no con la pantalla: así nada salta cuando la barra se esconde. */
+@media (max-aspect-ratio: 19/20) and (max-width: 39.99rem) {
   .portada-extra { display: none; }
   .portada-fila { gap: 0.9rem; }
   .portada-acciones { gap: 0.5rem; }
   .portada-acciones .boton { min-height: 3rem; }
-  .portada-lema--ancha { display: none; }
-  .portada-lema--angosta { display: block; }
-  .portada-letras { --junta: 0.1em; }
+  .portada-escena { --bloque: 16.75rem; }
+  /* Los textos terminan justo arriba del botón flotante de WhatsApp. */
+  .portada-fila:not(.portada-primera) { margin-bottom: 0.5rem; }
 }
-/* Celulares bajos: un solo botón, para que el texto no tape la casa. */
-@media (max-aspect-ratio: 13/20) and (max-height: 43rem) {
-  .portada-segundo { display: none; }
-  .portada-parrafo { font-size: 0.9688rem; line-height: 1.35; font-stretch: 86%; }
+/* Sin lugar para los dos botones queda el principal: las obras están más abajo y en el menú. */
+@container portada (max-aspect-ratio: 19/20) and (max-width: 59.99rem) and (max-height: 51.99rem) {
+  .portada-segundo, .portada-extra { display: none; }
+  .portada-parrafo, .portada-cierre { font-size: 0.9688rem; line-height: 1.35; font-stretch: 86%; }
+  .portada-escena { --bloque: 12.25rem; }
+  /* Al final van los dos, uno al lado del otro: ocupan lo mismo que uno solo y la casa se ve entera. */
+  .portada-acciones--final { display: grid; grid-template-columns: 1fr 1fr; }
+  .portada-acciones--final .boton { justify-content: center; padding-inline: 0.5rem; font-stretch: 84%; line-height: 1.15; text-align: center; text-wrap: balance; white-space: normal; }
+  .portada-acciones--final .barras { display: none; }
+}
+/* El titular en tres renglones; en pantallas muy bajas o casi cuadradas entra en dos. */
+@container portada (max-aspect-ratio: 18/25) and (max-width: 39.99rem) and (min-height: 37.5rem) {
+  .portada-lema { display: none; }
+  .portada-angosta { display: block; }
+}
+@container portada (max-aspect-ratio: 19/20) and (max-width: 39.99rem) and (max-height: 31.25rem) {
+  .portada-primera .portada-parrafo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .portada-fila--etapa > .titulo-2 { font-size: 1.375rem; }
+  .portada-escena { --bloque: 7.5rem; }
+}
+/* En los más angostos el botón principal se angosta para no pasarse del margen, y el texto ocupa un renglón más. */
+@media (max-width: 21.99rem) {
+  .portada-acciones .boton { padding-inline: 1rem; font-stretch: 84%; }
+  .portada-baja { display: none; }
+}
+@container portada (max-aspect-ratio: 19/20) and (max-width: 21.99rem) and (min-height: 31.26rem) and (max-height: 51.99rem) {
+  .portada-escena { --bloque: 13.5rem; }
 }
 
 @media (max-width: 47.999rem) {
@@ -221,6 +274,59 @@
   .portada-nota { position: absolute; top: 0.1rem; left: 0; pointer-events: none; }
   .portada-pie[data-inicio] .portada-nota { left: auto; right: 0; }
   .portada-baja > span { display: none; }
+}
+
+/* ---------- Pantallas horizontales ---------- */
+@container portada (min-aspect-ratio: 39/20) {
+  .portada-escena { --linea: 0.412; }
+}
+/* Ventanas bajas, como las de muchas notebooks: el párrafo va corto y el titular, si son bien anchas, en un renglón. */
+@container portada (min-aspect-ratio: 19/20) and (max-height: 49.99rem) {
+  .portada-extra { display: none; }
+  .portada-escena { --bloque: 8.5rem; }
+}
+@container portada ((min-aspect-ratio: 39/20) and (max-height: 48.5rem)) or ((min-aspect-ratio: 23/10) and (max-width: 150rem)) or ((min-aspect-ratio: 51/20) and (max-width: 180rem)) or (min-aspect-ratio: 14/5) {
+  .portada-lema, .portada-remate { display: none; }
+  .portada-corrida { display: block; }
+}
+/* Tabletas acostadas y ventanas angostas: con la letra más angosta el párrafo entra en dos renglones al lado de los botones. */
+@container portada (min-aspect-ratio: 19/20) and (max-width: 79.99rem) {
+  .portada-parrafo, .portada-cierre { font-size: 1rem; line-height: 1.4; font-stretch: 86%; }
+  .portada-acciones .boton { padding-inline: 1.15rem; font-stretch: 88%; }
+}
+@container portada (min-aspect-ratio: 19/20) and (max-width: 67.99rem) {
+  .portada-acciones .barras { display: none; }
+}
+@container portada (min-aspect-ratio: 19/20) and ((max-width: 59.99rem) or ((max-width: 71.99rem) and (max-height: 34rem))) {
+  .portada-segundo { display: none; }
+}
+/* Sin cielo para las letras (un celular acostado, una ventana muy baja) el titular va en la fila del texto y no el párrafo. */
+@container portada (min-aspect-ratio: 19/20) and (((min-aspect-ratio: 3/2) and (max-height: 30rem)) or ((min-aspect-ratio: 9/4) and (max-width: 90rem)) or ((min-aspect-ratio: 12/5) and (max-width: 110rem)) or ((min-aspect-ratio: 13/5) and (max-width: 130rem)) or (min-aspect-ratio: 14/5)) {
+  .portada-letras { display: none; }
+  .portada-breve { display: block; }
+  .portada-primera { align-items: center; }
+  .portada-primera .portada-parrafo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container portada (min-aspect-ratio: 19/20) and ((max-height: 34rem) or ((max-height: 40rem) and (max-width: 67.99rem))) {
+  .portada-texto { gap: 0.5rem; padding-bottom: max(0.7rem, env(safe-area-inset-bottom)); }
+  .portada-parrafo, .portada-cierre { font-size: 0.9688rem; line-height: 1.35; }
+  .portada-acciones .boton { min-height: 2.75rem; padding-block: 0.4rem; }
+  .portada-etapa { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .portada-baja { display: none; }
+  .portada-pie { grid-template-columns: minmax(0, 1fr) auto; }
+  .portada-pie button { min-height: 1.5rem; }
+  .portada-nota { position: static; line-height: 0.75; }
+  .portada-escena { --bloque: 5.6rem; }
+}
+@container portada (min-aspect-ratio: 19/20) and (max-width: 59.99rem) {
+  .portada-acciones--final .boton { padding-inline: 0.9rem; font-stretch: 82%; }
+}
+/* Media pantalla de un celular: queda solo el botón. */
+@container portada (min-aspect-ratio: 19/20) and (max-width: 35.99rem) {
+  .portada-fila { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+  .portada-primera .portada-parrafo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .portada-acciones--final { display: grid; grid-template-columns: 1fr 1fr; }
+  .portada-acciones--final .boton { justify-content: center; text-align: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
