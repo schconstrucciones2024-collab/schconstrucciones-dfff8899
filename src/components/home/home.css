@@ -49,6 +49,10 @@
   .bienvenida { height: min(125vw, 72svh); }
   .bienvenida-ventana::after { background: linear-gradient(to top, color-mix(in oklab, var(--negro) 80%, transparent), color-mix(in oklab, var(--negro) 60%, transparent) 26%, transparent 56%); }
 }
+/* En un celular acostado la franja llena la pantalla: el botón se corre para no quedar debajo del de WhatsApp. */
+@media (max-height: 30rem) {
+  .bienvenida-pausa { margin-right: 2.25rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   .bienvenida-pausa { transition: none; }
 }
