@@ -15,8 +15,8 @@
 
 /* Superficies: un cuadro por metro cuadrado, todas a la misma escala. */
 .metros { display: grid; gap: 1.5rem; }
-.metros svg { display: block; height: auto; margin-top: 0.5rem; color: var(--mar); transition: clip-path 1.1s var(--ease-tabla); clip-path: inset(0); }
-.metros > [data-afuera] svg { color: var(--sol-hondo); }
+.metros svg { display: block; height: auto; margin-top: 0.5rem; color: var(--foreground); transition: clip-path 1.1s var(--ease-tabla); clip-path: inset(0); }
+.metros > [data-afuera] svg { color: var(--acento-marca); }
 .reveal[data-reveal="pending"] .metros svg { clip-path: inset(0 100% 0 0); transition: none; }
 
 .obra-lista > li { border-top: 1px solid var(--border); padding-block: 0.7rem; }

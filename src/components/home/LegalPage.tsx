@@ -12,10 +12,10 @@ export function LegalPage({ ruta, title, intro, sections }: { ruta: string; titl
   const otra = Object.values(LEGAL_PAGES).find((p) => p.path !== ruta)!;
   return (
     <>
-      <SiteHeader home={false} tema="papel" />
+      <SiteHeader home={false} />
       <main id="contenido" data-tema="papel" className="legal">
         <article className="lienzo">
-          <Link to="/" className="group inline-flex min-h-11 items-center gap-3 font-semibold"><Barras hacia="izquierda" className="text-primary" /> <span className="enlace">Volver al inicio</span></Link>
+          <Link to="/" className="group inline-flex min-h-11 items-center gap-3 font-semibold"><Barras hacia="izquierda" className="text-acento" /> <span className="enlace">Volver al inicio</span></Link>
           <header className="mt-6 grid items-end gap-x-16 gap-y-6 lg:grid-cols-12">
             <h1 className="titulo-1 lg:col-span-7">{title}</h1>
             <p className="bajada lg:col-span-5">{intro}</p>
@@ -23,7 +23,7 @@ export function LegalPage({ ruta, title, intro, sections }: { ruta: string; titl
           <div className="mt-[clamp(2.5rem,5vw,5rem)] grid gap-x-16 gap-y-10 lg:grid-cols-12">
             <nav aria-label="En esta página" className="legal-indice lg:col-span-4">
               <ol>{sections.map((s) => <li key={s.title}><a href={`#${ancla(s.title)}`}>{s.title}</a></li>)}</ol>
-              <p className="rotulo mt-6 text-muted-foreground">Última actualización: {LEGAL_UPDATED}</p>
+              <p className="rotulo mt-6 text-tenue">Última actualización: {LEGAL_UPDATED}</p>
               <Link to={otra.path} className="enlace mt-2 inline-flex min-h-11 items-center font-semibold">{otra.title}</Link>
             </nav>
             <div className="lg:col-span-8">

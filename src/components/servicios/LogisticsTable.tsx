@@ -5,7 +5,7 @@ export function LogisticsTable() {
   return (
     <table className="distancias">
       <caption className="sr-only">Costo logístico según la distancia desde Punta del Diablo</caption>
-      <thead><tr className="rotulo text-muted-foreground"><th scope="col">Desde Punta del Diablo</th><th scope="col">Costo extra</th></tr></thead>
+      <thead><tr className="rotulo text-tenue"><th scope="col">Desde Punta del Diablo</th><th scope="col">Costo extra</th></tr></thead>
       <tbody>
         {LOGISTICS_ROWS.map((z) => (
           <tr key={z.id}>

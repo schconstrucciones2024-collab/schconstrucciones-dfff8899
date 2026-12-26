@@ -3,7 +3,8 @@
 .extras-pestana { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0.2rem; height: auto; min-height: 6rem; padding: 0.9rem 1.15rem; background: var(--card); color: var(--foreground); font-size: 0.9688rem; font-weight: 500; line-height: 1.35; text-align: left; white-space: normal; box-shadow: none; cursor: pointer; transition: background-color 0.3s ease, color 0.3s ease; }
 .extras-estado { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: auto; padding-top: 0.5rem; font-size: 0.875rem; }
 @media (hover: hover) { .extras-pestana:hover { background: var(--secondary); } }
-.extras-pestana[data-state="active"] { background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
+.extras-pestana[data-state="active"] { background: var(--elegido); color: var(--elegido-texto); box-shadow: none; }
+.extras-pestana:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .extras-pestanas[data-panel="true"] { grid-template-columns: 1fr 1fr; }
 .extras-pestanas[data-panel="true"] > .extras-pestana { min-height: 5rem; padding: 0.75rem 0.85rem; font-size: 0.875rem; font-stretch: 86%; }
 .extras-pestanas[data-panel="true"] > .extras-pestana:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -13,9 +14,9 @@
   .extras-pestanas > .extras-pestana > .extras-estado { grid-area: 1 / 2; margin: 0; padding: 0; }
 }
 
-/* Algo que se elige: la tabla marcada lleva un canto del color de la marca. */
+/* Algo que se elige: la tabla marcada lleva todo el canto. */
 .pieza { background: var(--card); transition: background-color 0.25s ease, box-shadow 0.25s ease; }
 .pieza--elegible { cursor: pointer; }
 @media (hover: hover) { .pieza--elegible:hover { background: var(--secondary); } }
-.pieza[data-on="true"], input:checked + .pieza { box-shadow: inset 0 0 0 2px var(--primary); }
+.pieza[data-on="true"], input:checked + .pieza { box-shadow: inset 0 0 0 2px var(--elegido); }
 input:focus-visible + .pieza { outline: 2px solid var(--ring); outline-offset: 2px; }

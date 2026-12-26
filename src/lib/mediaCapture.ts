@@ -3,6 +3,7 @@
  * No depende de Three: recibe el renderer, la escena y la cámara por interfaces mínimas (así se puede probar con un renderer falso).
  * Solo navegador (usa canvas y MediaRecorder).
  */
+import { MARCA, conAlfa } from "@/config/marca";
 import { looksBlank, samplePoints } from "./renderQuality";
 
 export type Size = { width: number; height: number };
@@ -102,7 +103,7 @@ export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, heig
     const ratio = (logo.naturalWidth || logo.width) / (logo.naturalHeight || logo.height || 1);
     const h = Math.round(base * 0.13);
     const w = Math.round(h * ratio);
-    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowColor = conAlfa("negro", 0.5);
     ctx.shadowBlur = h * 0.08;
     ctx.shadowOffsetY = h * 0.02;
     ctx.drawImage(logo, width - w - margin, height - h - margin, w, h);
@@ -111,9 +112,9 @@ export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, heig
     ctx.font = `700 ${font}px system-ui, sans-serif`;
     ctx.textAlign = "right";
     ctx.textBaseline = "alphabetic";
-    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowColor = conAlfa("negro", 0.6);
     ctx.shadowBlur = font * 0.3;
-    ctx.fillStyle = "#F7F6F2";
+    ctx.fillStyle = MARCA.cal;
     ctx.fillText("SCH CONSTRUCCIONES", width - margin, height - margin);
   }
   ctx.restore();
@@ -256,7 +257,7 @@ export function startRecording(options: { source: HTMLCanvasElement; logo: HTMLI
   ctx.imageSmoothingQuality = "high";
 
   const draw = () => {
-    ctx.fillStyle = "#171817";
+    ctx.fillStyle = MARCA.negro;
     ctx.fillRect(0, 0, size.width, size.height);
     if (source.width > 0 && source.height > 0) {
       const k = Math.min(size.width / source.width, size.height / source.height);

@@ -49,7 +49,7 @@ function Chip({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`min-h-11 border px-3 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:bg-secondary"}`}
+      className={`min-h-11 border px-3 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${active ? "border-elegido bg-elegido text-elegido-texto" : "border-border bg-background hover:bg-secondary"}`}
     >
       {children}
     </button>
@@ -78,12 +78,12 @@ function PlanCard({
         />
         <div className="absolute left-2 top-2 flex flex-wrap gap-1 text-xs font-semibold">
           {plan.recommended && (
-            <span className="flex items-center gap-1 bg-primary px-2 py-1 text-primary-foreground">
+            <span className="flex items-center gap-1 bg-laton px-2 py-1 text-negro">
               <Star size={10} aria-hidden="true" />
               Recomendada
             </span>
           )}
-          {shape === "L" && <span className="bg-foreground px-2 py-1 text-background">En L</span>}
+          {shape === "L" && <span className="bg-background px-2 py-1 text-foreground">En L</span>}
           <span className="bg-background px-2 py-1 text-foreground">
             {floors} {floors === 1 ? "planta" : "plantas"}
           </span>
@@ -101,7 +101,7 @@ function PlanCard({
               type="button"
               aria-pressed={floor === i}
               onClick={() => setFloor(i)}
-              className={`min-h-11 flex-1 px-2 text-xs ${floor === i ? "bg-foreground text-background" : "bg-background hover:bg-secondary"}`}
+              className={`min-h-11 flex-1 px-2 text-xs ${floor === i ? "bg-elegido text-elegido-texto" : "bg-background hover:bg-secondary"}`}
             >
               {floorLabel(i + 1)}
             </button>
@@ -110,7 +110,7 @@ function PlanCard({
       )}
       <div className="flex flex-1 flex-col space-y-3 p-4">
         <h3 className="text-xl">{plan.name}</h3>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-primary">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
           <span>
             {num(planArea(plan))} m² cubiertos
             {floors > 1 ? ` · ${num(planArea(plan) / floors)} m² por planta` : ""}

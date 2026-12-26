@@ -26,7 +26,7 @@ function detail(d: SavedDesign): string {
 }
 
 const small =
-  "min-h-11 px-3 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+  "min-h-11 px-3 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /**
  * «Mis diseños»: el cliente guarda lo que diseña con un nombre, lo abre cuando quiera, lo modifica, lo duplica o lo borra.
@@ -109,13 +109,13 @@ export function SavedDesigns() {
 
   return (
     <section aria-label="Mis diseños" className="taller-disenos">
-      <p className={`min-w-0 truncate text-xs max-xl:hidden ${!storageOk ? "text-destructive" : dirty ? "text-primary" : "text-muted-foreground"}`}>{estado}</p>
+      <p className={`min-w-0 truncate text-xs max-xl:hidden ${!storageOk ? "text-destructive" : dirty ? "text-alerta" : "text-muted-foreground"}`}>{estado}</p>
       {active && dirty && (
         <Button type="button" className={small} onClick={() => lib().saveChanges()}>
           <Save aria-hidden="true" /><span className="max-sm:sr-only">Guardar cambios</span>
         </Button>
       )}
-      <Button type="button" variant={active && dirty ? "outline" : "default"} className={small} disabled={!storageOk} onClick={openPanel}>
+      <Button type="button" variant={!active && dirty ? "default" : "outline"} className={small} disabled={!storageOk} onClick={openPanel}>
         {active ? <Copy aria-hidden="true" /> : <Save aria-hidden="true" />}<span className="max-sm:sr-only">{active ? "Guardar como nuevo" : "Guardar"}</span>
       </Button>
       <Button type="button" variant="outline" className={small} aria-expanded={open} aria-controls="mis-disenos-panel" onClick={() => setOpen((v) => !v)}>
@@ -138,7 +138,7 @@ export function SavedDesigns() {
         <div
           role={notice.tone === "error" ? "alert" : "status"}
           className={`mb-3 flex items-start justify-between gap-3 border p-3 text-sm leading-6 ${
-            notice.tone === "error" ? "border-destructive/60 bg-destructive/5" : "border-primary/50 bg-primary/5"
+            notice.tone === "error" ? "border-destructive/60 bg-destructive/10" : "border-exito/60 bg-exito/10"
           }`}
         >
           <p>{notice.text}</p>
@@ -149,7 +149,7 @@ export function SavedDesigns() {
       )}
 
       {pending && (
-        <div role="group" aria-label="Confirmar" className="mb-3 border border-primary/50 bg-primary/5 p-3 text-sm leading-6">
+        <div role="group" aria-label="Confirmar" className="mb-3 border border-alerta/60 bg-alerta/10 p-3 text-sm leading-6">
           {pending.kind === "delete" ? (
             <>
               <p>¿Eliminar «{target?.name ?? "este diseño"}»? No se puede deshacer.</p>
@@ -229,7 +229,7 @@ export function SavedDesigns() {
                       <div className="min-w-0 flex-1 basis-56">
                         <p className="break-words text-sm font-semibold">
                           {d.name}
-                          {isActive && <span className="ml-2 border border-primary px-1.5 py-0.5 align-middle text-xs font-semibold text-primary">Abierto</span>}
+                          {isActive && <span className="ml-2 border border-acento-marca px-1.5 py-0.5 align-middle text-xs font-semibold text-acento">Abierto</span>}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">{detail(d)}</p>
                       </div>

@@ -44,7 +44,7 @@ export function SystemSelector() {
       <p className="mt-2.5 text-xs leading-5 text-muted-foreground">
         {elegido?.line}{system === "tradicional" ? ` ${tradicionalPrecio()}.` : ""} Podés cambiarlo sin perder tu diseño.
       </p>
-      {system === "tradicional" && <IncluyeAccordion className="mt-3" variant="panel" option={config.finish as TradicionalId} />}
+      {system === "tradicional" && <IncluyeAccordion className="mt-3" option={config.finish as TradicionalId} />}
     </fieldset>
   );
 }

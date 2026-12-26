@@ -75,7 +75,7 @@ function CoastBand() {
         decoding="async"
         className="block h-auto w-full"
       />
-      <figcaption className="lienzo rotulo flex justify-between gap-6 py-4 text-muted-foreground"><span>Punta del Diablo, Rocha</span><span>Ilustración</span></figcaption>
+      <figcaption className="lienzo rotulo flex justify-between gap-6 py-4 text-tenue"><span>Punta del Diablo, Rocha</span><span>Ilustración</span></figcaption>
     </figure>
   );
 }

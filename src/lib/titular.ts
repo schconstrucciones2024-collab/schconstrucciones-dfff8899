@@ -113,24 +113,53 @@ export function largoDe(r: Renglon): number {
 export const renglones = (textos: readonly string[], alto: number): Renglon[] =>
   textos.map((t) => renglon(t, alto));
 
+/** Alto de la caja de un renglón, en em: el `line-height` de `.tabla`. */
+const CAJA = 0.72;
+
+/** Lo que separa a un renglón del anterior, en em de su propia letra. Los que llevan tilde necesitan más aire. */
+type Separacion = { llano: number; tilde: number };
+
+/** Lo que sobresale una tilde por encima de la mayúscula, en em. */
+const TILDE = 0.15;
+
+/** Alto de un bloque de renglones, en partes del ancho de su contenedor. */
+export function altoDe(filas: readonly Renglon[], separacion: Separacion): number {
+  const arriba = (r: Renglon, i: number) =>
+    i ? separacion[r.tilde ? "tilde" : "llano"] : r.tilde ? TILDE : 0;
+  const total = filas.reduce((suma, r, i) => suma + r.cuerpo * (CAJA + arriba(r, i)), 0);
+  return Math.ceil(total * 10) / 1000;
+}
+
+type Tramo = {
+  /** Cuándo vale: una media query o, con `contenedor`, una container query (nombre y condición). */
+  media?: string;
+  contenedor?: string;
+  /** Alto de la mayúscula: uno para todos los renglones o uno por renglón. */
+  alto: number | readonly number[];
+};
+
 /**
- * Reglas CSS para que unos renglones cambien de alto según la proporción de la pantalla (la portada). Se escriben una sola
- * vez, al armar la página: el navegador elige con media queries y no hay que medir nada.
+ * Reglas CSS para que unos renglones cambien de alto según la pantalla (la portada). Se escriben una sola vez, al armar la
+ * página: el navegador elige con media o container queries y no hay que medir nada. Con `separacion`, cada tramo deja además
+ * en `--alto-lema` cuánto mide el bloque, para poder limitarlo al lugar que haya.
  */
 export function reglasDeRenglones(
   selector: string,
   textos: readonly string[],
-  tramos: readonly { media: string; alto: number }[],
+  tramos: readonly Tramo[],
+  separacion?: Separacion,
 ): string {
   return tramos
-    .map(({ media, alto }) => {
-      const reglas = renglones(textos, alto)
+    .map(({ media, contenedor, alto }) => {
+      const filas = textos.map((t, i) => renglon(t, typeof alto === "number" ? alto : alto[i]));
+      const reglas = filas
         .map(
           (r, i) =>
             `${selector}>:nth-child(${i + 1}){--w:${r.ancho}!important;--s:${r.cuerpo}!important;--x:${r.corrimiento}!important}`,
         )
         .join("");
-      return `@media ${media}{${reglas}}`;
+      const medida = separacion ? `${selector}{--alto-lema:${altoDe(filas, separacion)}}` : "";
+      return `${contenedor ? `@container ${contenedor}` : `@media ${media}`}{${medida}${reglas}}`;
     })
     .join("\n");
 }

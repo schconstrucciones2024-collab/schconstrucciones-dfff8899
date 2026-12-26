@@ -14,20 +14,20 @@ import { Reveal } from "@/lib/motion";
 import { AnchorLink, ToolAnchor } from "./nav";
 import { SOCIALS, WhatsAppIcon } from "./socialLinks";
 
-const enlace = "inline-flex min-h-11 items-center gap-3 text-balance py-2.5 leading-snug text-muted-foreground transition-colors hover:text-primary";
+const enlace = "inline-flex min-h-11 items-center gap-3 text-balance py-2.5 leading-snug text-muted-foreground transition-colors hover:text-acento";
 
 /** Pie: el lema de SCH a todo el ancho, el último paso hacia el contacto y todos los caminos del sitio. */
 export function SiteFooter({ home = true }: { home?: boolean }) {
   return (
-    <footer data-tema="mar">
+    <footer data-tema="noche">
       <div className="lienzo pt-20 lg:pt-28">
         <Reveal entrada="interior">
           <Titular
             as="p"
             texto="Construir confianza. Edificar futuro."
-            lineas={["Construir confianza.", { texto: "Edificar futuro.", className: "text-primary" }]}
+            lineas={["Construir confianza.", "Edificar futuro."]}
             alto={8.6}
-            celular={{ lineas: ["Construir", "confianza.", { texto: "Edificar", className: "text-primary" }, { texto: "futuro.", className: "text-primary" }], alto: 13 }}
+            celular={{ lineas: ["Construir", "confianza.", "Edificar", "futuro."], alto: 13 }}
             junta={0.2}
           />
         </Reveal>
@@ -44,7 +44,7 @@ export function SiteFooter({ home = true }: { home?: boolean }) {
           <ul className="-ml-2.5 mt-4 flex flex-wrap gap-1">
             {SOCIALS.filter((social) => social.label !== "WhatsApp").map(({ Icon, label, href }) => (
               <li key={label}>
-                <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label} de SCH Construcciones`} className="inline-flex size-11 items-center justify-center text-muted-foreground transition-colors hover:text-primary"><Icon size={22} /></a>
+                <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label} de SCH Construcciones`} className="inline-flex size-11 items-center justify-center text-muted-foreground transition-colors hover:text-acento"><Icon size={22} /></a>
               </li>
             ))}
           </ul>
@@ -75,7 +75,7 @@ export function SiteFooter({ home = true }: { home?: boolean }) {
         </div>
       </div>
 
-      <div className="lienzo rotulo flex flex-col gap-x-8 border-t border-border py-5 text-muted-foreground lg:flex-row lg:items-center lg:justify-between">
+      <div className="lienzo rotulo flex flex-col gap-x-8 border-t border-border py-5 text-tenue lg:flex-row lg:items-center lg:justify-between">
         <span className="py-2">{copyrightNotice()}</span>
         <nav aria-label="Información legal" className="flex flex-wrap items-center gap-x-7">
           <Link to={LEGAL_PAGES.avisoLegal.path} className="enlace inline-flex min-h-11 items-center">Aviso legal y derechos de autor</Link>

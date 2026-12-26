@@ -86,7 +86,7 @@ function TradicionalPage() {
           <div className="lg:col-span-7">
             <table className="tramos">
               <caption className="sr-only">Precio por m² según la superficie</caption>
-              <thead><tr className="rotulo text-muted-foreground"><th scope="col">Superficie</th><th scope="col">Esencial</th><th scope="col">Clásica</th></tr></thead>
+              <thead><tr className="rotulo text-tenue"><th scope="col">Superficie</th><th scope="col">Esencial</th><th scope="col">Clásica</th></tr></thead>
               <tbody>
                 {volumeTierRows().map((tier) => (
                   <tr key={tier.desde}>

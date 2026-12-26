@@ -32,7 +32,7 @@ export function BeforeAfter({ pair }: { pair: BeforeAfterPair }) {
           <span className="absolute left-1/2 top-1/2 flex h-11 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 bg-primary text-primary-foreground"><Barras hacia="izquierda" /><Barras /></span>
         </span>
       </div>
-      {pair.caption && <figcaption className="mt-3 text-muted-foreground">{pair.caption}</figcaption>}
+      {pair.caption && <figcaption className="mt-3 text-tenue">{pair.caption}</figcaption>}
     </figure>
   );
 }

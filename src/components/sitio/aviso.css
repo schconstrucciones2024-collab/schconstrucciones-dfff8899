@@ -6,7 +6,7 @@
 .aviso-lista { margin-top: 2.25rem; border-top: 1px solid var(--border); }
 .aviso-lista > li { border-bottom: 1px solid var(--border); }
 .aviso-lista a { display: flex; align-items: center; justify-content: space-between; min-height: 3.5rem; transition: color 0.25s ease; }
-.aviso-lista a:is(:hover, :focus-visible) { color: var(--primary); }
+.aviso-lista a:is(:hover, :focus-visible) { color: var(--acento); }
 .aviso:not([data-imagen]) { justify-content: center; }
 .aviso:not([data-imagen]) > .aviso-texto { width: 100%; max-width: 68rem; }
 @media (min-width: 64rem) {

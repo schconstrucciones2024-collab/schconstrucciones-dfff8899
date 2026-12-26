@@ -54,7 +54,7 @@ export function ShareButtons({ url, title, text, item }: Props) {
           </li>
         )}
       </ul>
-      <p role="status" className="mt-3 min-h-6 text-primary">{status}</p>
+      <p role="status" className="mt-3 min-h-6 text-exito">{status}</p>
     </div>
   );
 }

@@ -50,7 +50,7 @@ export function EntradaCotizador() {
   return (
     <section
       id="cotizar"
-      data-tema="sol"
+      data-tema="noche"
       aria-labelledby="cotizar-title"
       className="entrada-precio"
     >
@@ -146,7 +146,7 @@ export function EntradaCotizador() {
                 Consultar esta opción
               </BotonEnlace>
             </div>
-            <p className="rotulo mt-5 max-w-[60ch] text-muted-foreground lg:ml-auto lg:text-right">
+            <p className="rotulo mt-5 max-w-[60ch] text-tenue lg:ml-auto lg:text-right">
               Estimación por superficie y tarifa por metro cuadrado, para obras en Punta del Diablo.
               El presupuesto definitivo lo confirma SCH según cada proyecto.
             </p>

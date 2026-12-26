@@ -11,27 +11,27 @@ const SUMANDOS = SUMA.split(" + ").map((s, i) => (i ? `+ ${s}` : s));
 
 export function Pillars() {
   return (
-    <section id="pilares" data-tema="mar" aria-labelledby="pilares-title" className="aire">
+    <section id="pilares" data-tema="carbon" aria-labelledby="pilares-title" className="aire">
       <div className="lienzo">
         <Reveal as="h2" id="pilares-title" className="titulo-3 max-w-[24ch]">¿Por qué confiar tu proyecto a SCH?</Reveal>
         <Reveal as="blockquote" entrada="interior" className="mt-10 lg:mt-14">
           <p className="sr-only">«{INSTITUTIONAL_PHRASE}»</p>
           <Tablas lineas={[{ texto: SUMANDOS[0], alto: 8.4 }, { texto: SUMANDOS[1], alto: 12 }, { texto: SUMANDOS[2], alto: 12 }]} alto={12} junta={0.17} />
           <span aria-hidden="true" className="igual"><i /><i /></span>
-          <Tablas lineas={[{ texto: RESULTADO, alto: 7.4 }]} alto={7.4} className="text-primary" />
+          <Tablas lineas={[{ texto: RESULTADO, alto: 7.4 }]} alto={7.4} className="text-acento" />
         </Reveal>
 
         <ul className="mt-20 grid gap-x-10 gap-y-12 sm:grid-cols-2 lg:mt-28 lg:grid-cols-4">
           {PILLAR_DEFS.map((pilar, i) => {
             const to = pilar.evidence.to;
-            const clase = "enlace group mt-3 inline-flex min-h-11 items-center gap-2.5 self-start font-semibold text-primary";
+            const clase = "enlace group mt-3 inline-flex min-h-11 items-center gap-2.5 self-start font-semibold";
             return (
               <Reveal as="li" key={pilar.id} delay={i * 90} className="flex flex-col">
                 <h3 className="titulo-3">{pilar.title}</h3>
                 <p className="mt-3 max-w-[34ch] flex-1 text-muted-foreground">{pilar.text}</p>
                 {"id" in to
-                  ? <a href={`#${to.id}`} className={clase}>{pilar.evidence.label} <Barras /></a>
-                  : <Link to="/proyectos/$slug" params={{ slug: to.slug }} className={clase}>{pilar.evidence.label} <Barras /></Link>}
+                  ? <a href={`#${to.id}`} className={clase}>{pilar.evidence.label} <Barras className="text-acento" /></a>
+                  : <Link to="/proyectos/$slug" params={{ slug: to.slug }} className={clase}>{pilar.evidence.label} <Barras className="text-acento" /></Link>}
               </Reveal>
             );
           })}

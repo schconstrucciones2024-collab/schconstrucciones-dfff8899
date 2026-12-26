@@ -56,43 +56,25 @@ export function useActiveNav(enabled: boolean): string | null {
   return active;
 }
 
-export type Tema = "claro" | "papel" | "noche" | "mar" | "sol";
+export type Tema = "claro" | "papel" | "noche" | "carbon";
 
 /**
- * La cabecera toma la superficie de la sección que tiene debajo, así parece parte de ella. Una sección con
- * `data-cabecera="sobre"` (la portada, la foto de una obra) la deja transparente.
+ * La cabecera es negra en todas las páginas, como un dintel. Solo se vuelve transparente mientras tiene debajo una escena que
+ * llega hasta arriba (`data-cabecera="sobre"`, la portada): ahí toma la superficie de esa escena. En lo demás, `escena` es `null`.
+ * `lista` pasa a `true` cuando el código ya decide; hasta entonces vale lo que mandó el servidor.
  */
-export function useCabecera(inicial: Tema, sobreInicial: boolean): { tema: Tema; sobre: boolean } {
-  const [estado, setEstado] = useState({ tema: inicial, sobre: sobreInicial });
+export function useCabecera(inicial: Tema | null): { escena: Tema | null; lista: boolean } {
+  const [escena, setEscena] = useState(inicial);
+  const [lista, setLista] = useState(false);
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const secciones = [...document.querySelectorAll<HTMLElement>("main [data-tema], main[data-tema], footer[data-tema]")];
-    const debajo = new Set<Element>();
-    const lee = () => {
-      // Si hay una superficie dentro de otra, manda la de adentro (la última en el documento).
-      const el = secciones.filter((s) => debajo.has(s)).at(-1);
-      if (!el) return;
-      const tema = (el.dataset.tema ?? "noche") as Tema;
-      const sobre = el.dataset.cabecera === "sobre";
-      setEstado((antes) => (antes.tema === tema && antes.sobre === sobre ? antes : { tema, sobre }));
-    };
-    let observer: IntersectionObserver | undefined;
-    const arma = () => {
-      observer?.disconnect();
-      debajo.clear();
-      const alto = window.innerHeight;
-      // Una línea a media altura de la cabecera.
-      observer = new IntersectionObserver((entries) => {
-        for (const e of entries) if (e.isIntersecting) debajo.add(e.target); else debajo.delete(e.target);
-        lee();
-      }, { rootMargin: `-34px 0px -${Math.max(0, alto - 35)}px 0px` });
-      for (const s of secciones) observer.observe(s);
-    };
-    arma();
+    setLista(true);
+    const debajo = document.querySelector<HTMLElement>('[data-cabecera="sobre"]');
+    if (!debajo) return;
+    const lee = () => setEscena(debajo.dataset.cabecera === "sobre" ? (debajo.dataset.tema as Tema) : null);
+    lee();
     const cambios = new MutationObserver(lee);
-    for (const s of secciones) cambios.observe(s, { attributes: true, attributeFilter: ["data-tema", "data-cabecera"] });
-    window.addEventListener("resize", arma);
-    return () => { observer?.disconnect(); cambios.disconnect(); window.removeEventListener("resize", arma); };
+    cambios.observe(debajo, { attributes: true, attributeFilter: ["data-tema", "data-cabecera"] });
+    return () => cambios.disconnect();
   }, []);
-  return estado;
+  return { escena, lista };
 }

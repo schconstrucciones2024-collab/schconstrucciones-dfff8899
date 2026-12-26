@@ -161,7 +161,7 @@ function StairDrawing({
           y1={from.z}
           x2={to.x}
           y2={to.z}
-          stroke="var(--primary)"
+          stroke="var(--acento-marca)"
           strokeWidth="0.05"
           strokeLinecap="round"
         />
@@ -286,7 +286,7 @@ export function PlanPreview({
             width={v.length}
             height={v.depth}
             transform={`rotate(${(v.rotation * 180) / Math.PI} ${v.x} ${v.z})`}
-            fill={v.kind === "cocina" ? "var(--primary)" : "var(--foreground)"}
+            fill={v.kind === "cocina" ? "var(--acento-marca)" : "var(--foreground)"}
             fillOpacity={v.kind === "cocina" ? 0.75 : 0.35}
           />
         ))}
@@ -330,7 +330,7 @@ export function PlanPreview({
                 y1={z - uz * half}
                 x2={x + ux * half}
                 y2={z + uz * half}
-                stroke="var(--primary)"
+                stroke="var(--acento-marca)"
                 strokeWidth={door ? 0.07 : 0.05}
               />
             </g>

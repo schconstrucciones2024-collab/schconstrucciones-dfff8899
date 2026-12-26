@@ -44,7 +44,7 @@ function ServicesMenu({ home, current }: { home: boolean; current: boolean }) {
         Servicios <ChevronDown aria-hidden="true" className={`size-4 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
       <div id="menu-servicios" className="nav-panel" data-abierto={open || undefined}>
-        <div className="grid w-[40rem] grid-cols-2 gap-x-8 bg-card p-6 text-card-foreground shadow-[0_30px_60px_-30px_oklch(0.1_0.03_240/60%)]">
+        <div className="grid w-[40rem] grid-cols-2 gap-x-8 bg-card p-6 text-card-foreground shadow-[0_30px_60px_-30px_var(--negro)]">
           <ul>
             <li><AnchorLink id="servicios" home={home} onClick={cerrar} className="nav-item"><b>Todos los servicios</b><span>Obra nueva, ampliaciones y reformas</span></AnchorLink></li>
             {SERVICE_LINKS.map((link) => (
@@ -87,7 +87,7 @@ function MobileMenu({ open, onClose, home }: { open: boolean; onClose: () => voi
   }, [open, onClose]);
 
   return (
-    <div ref={panelRef} id="menu-movil" role="dialog" aria-modal="true" aria-label="Menú principal" aria-hidden={!open} data-tema="mar" data-abierto={open || undefined} className="menu-movil xl:hidden">
+    <div ref={panelRef} id="menu-movil" role="dialog" aria-modal="true" aria-label="Menú principal" aria-hidden={!open} data-tema="noche" data-abierto={open || undefined} className="menu-movil xl:hidden">
       <div className="flex h-[var(--cabecera)] shrink-0 items-center justify-between">
         <img src={logoSch.url} alt="" width={96} height={96} className="size-12 object-contain" />
         <button ref={closeRef} type="button" onClick={onClose} aria-label="Cerrar menú" className="-mr-2 inline-flex size-11 items-center justify-center"><X aria-hidden="true" className="size-7" /></button>
@@ -113,12 +113,12 @@ function MobileMenu({ open, onClose, home }: { open: boolean; onClose: () => voi
 }
 
 /**
- * Encabezado del sitio. `home={false}` lo adapta a las demás páginas (los anclajes vuelven a la home). `tema` y `sobre` son la
- * superficie con la que arranca la página, para que el HTML del servidor ya salga bien.
+ * Encabezado del sitio, siempre negro. `home={false}` lo adapta a las demás páginas (los anclajes vuelven a la home). `sobre` es la
+ * superficie de la escena que tiene debajo al abrir la página (la portada), para que el HTML del servidor ya salga transparente.
  */
-export function SiteHeader({ home = true, tema: inicial = "noche", sobre: sobreInicial = false }: { home?: boolean; tema?: Tema; sobre?: boolean }) {
+export function SiteHeader({ home = true, sobre }: { home?: boolean; sobre?: Tema }) {
   const active = useActiveNav(home);
-  const { tema, sobre } = useCabecera(inicial, sobreInicial);
+  const { escena, lista } = useCabecera(sobre ?? null);
   const [menuOpen, setMenuOpen] = useState(false);
   const burgerRef = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => { setMenuOpen(false); burgerRef.current?.focus({ preventScroll: true }); }, []);
@@ -127,7 +127,7 @@ export function SiteHeader({ home = true, tema: inicial = "noche", sobre: sobreI
   return (
     <>
       <a href="#contenido" className="sr-only z-[70] bg-primary px-4 py-3 font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Saltar al contenido</a>
-      <header data-tema={tema} data-sobre={sobre || undefined} className="cabecera">
+      <header data-tema={escena ?? "noche"} data-sobre={escena ? (lista ? "ahora" : "inicial") : undefined} className="cabecera">
         <nav className="lienzo flex h-[var(--cabecera)] items-center justify-between gap-6" aria-label="Navegación principal">
           {home
             ? <a href="#inicio" className="flex shrink-0 items-center" aria-label="SCH Construcciones, inicio">{logo}</a>
@@ -138,7 +138,7 @@ export function SiteHeader({ home = true, tema: inicial = "noche", sobre: sobreI
               : <AnchorLink key={id} id={id} home={home} current={active === id} className="nav-enlace">{label}</AnchorLink>)}
           </div>
           <div className="flex items-center gap-1 sm:gap-3">
-            <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" aria-label="Escribir por WhatsApp" className="hidden size-11 items-center justify-center transition-colors hover:text-primary sm:inline-flex"><WhatsAppIcon size={22} /></a>
+            <a href={CONTACT.whatsapp} target="_blank" rel="noopener noreferrer" aria-label="Escribir por WhatsApp" className="hidden size-11 items-center justify-center transition-colors hover:text-acento sm:inline-flex"><WhatsAppIcon size={22} /></a>
             <AnchorLink id="contacto" home={home} className="boton boton--solido boton--chico">Presupuesto gratis</AnchorLink>
             <button ref={burgerRef} type="button" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen} aria-controls="menu-movil" aria-label="Abrir menú" className="-mr-2 inline-flex size-11 items-center justify-center xl:hidden">
               <svg aria-hidden="true" viewBox="0 0 26 18" className="h-[18px] w-[26px]" fill="currentColor"><rect width="26" height="3.5" /><rect x="0" y="7.25" width="19" height="3.5" /><rect x="0" y="14.5" width="12" height="3.5" /></svg>

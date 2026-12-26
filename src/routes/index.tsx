@@ -52,7 +52,7 @@ export const Route = createFileRoute("/")({
 function Index() {
   return (
     <>
-      <SiteHeader tema="claro" sobre />
+      <SiteHeader sobre="claro" />
       <ConversionEvents />
       <main id="contenido">
         <Portada />

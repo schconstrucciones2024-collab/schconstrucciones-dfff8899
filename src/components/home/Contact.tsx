@@ -68,7 +68,7 @@ export function Contact() {
   const cuantos = Object.values(errores).filter(Boolean).length;
 
   return (
-    <section id="contacto" data-tema="noche" aria-labelledby="contacto-title" className="aire">
+    <section id="contacto" data-tema="carbon" aria-labelledby="contacto-title" className="aire">
       <div className="lienzo grid gap-x-16 gap-y-14 lg:grid-cols-12">
         <Reveal className="flex flex-col lg:col-span-5">
           <h2 id="contacto-title" className="titulo-1">Tu proyecto empieza con una conversación.</h2>
@@ -78,7 +78,7 @@ export function Contact() {
             <p className="inline-flex min-h-11 items-center gap-3"><MapPin aria-hidden="true" className="size-5 shrink-0" /> Punta del Diablo, Rocha, Uruguay</p>
             <ul className="-ml-2.5 mt-2 flex gap-1">
               {SOCIALS.slice(0, 3).map(({ Icon, label, href }) => (
-                <li key={label}><a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label} de SCH Construcciones`} className="inline-flex size-11 items-center justify-center text-muted-foreground transition-colors hover:text-primary"><Icon size={22} /></a></li>
+                <li key={label}><a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label} de SCH Construcciones`} className="inline-flex size-11 items-center justify-center text-muted-foreground transition-colors hover:text-acento"><Icon size={22} /></a></li>
               ))}
             </ul>
           </address>
@@ -116,7 +116,7 @@ export function Contact() {
             <p role="alert" className="font-semibold text-destructive sm:col-span-2 empty:hidden">
               {cuantos > 0 ? (cuantos === 1 ? "Falta corregir un campo para enviar la consulta." : `Falta corregir ${cuantos} campos para enviar la consulta.`) : ""}
             </p>
-            <p role="status" className="font-semibold text-primary sm:col-span-2 empty:hidden">
+            <p role="status" className="font-semibold text-exito sm:col-span-2 empty:hidden">
               {enviado && <>Se abrió WhatsApp con tu mensaje. Si no se abrió, <a href={enviado} target="_blank" rel="noopener noreferrer" className="enlace">tocá acá</a> o escribinos al {CONTACT.whatsappLabel}.</>}
             </p>
           </form>

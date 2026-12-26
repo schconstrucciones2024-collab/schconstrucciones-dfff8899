@@ -83,7 +83,7 @@ function OptionGroup({ def, value, onPick }: { def: OptionDef; value: string; on
               onKeyDown={(e) => move(e, i)}
               className="capa-opcion"
             >
-              <i aria-hidden="true" /> <span>{v.label}{v.hint && <span className="ml-2 text-muted-foreground">({v.hint.toLowerCase()})</span>}</span>
+              <i aria-hidden="true" /> <span>{v.label}{v.hint && <span className="ml-2 text-tenue">({v.hint.toLowerCase()})</span>}</span>
             </button>
           );
         })}
@@ -107,7 +107,7 @@ function Capa({ info, material, option, value, present, selected, hidden, onSele
             <span className={`block leading-tight font-semibold ${hidden ? "text-muted-foreground line-through" : ""}`}>{info.name}</span>
             <span className="rotulo mt-0.5 block text-muted-foreground">{present ? info.short : "No se incluye con esta opción"}</span>
           </span>
-          {option && <span className="rotulo shrink-0 text-primary">{option.values.length} opciones</span>}
+          {option && <span className="rotulo shrink-0 text-acento">{option.values.length} opciones</span>}
         </button>
         <button
           type="button"
@@ -116,7 +116,7 @@ function Capa({ info, material, option, value, present, selected, hidden, onSele
           aria-pressed={hidden}
           aria-label={hidden ? `Mostrar ${info.name}` : `Ocultar ${info.name}`}
           title={hidden ? "Mostrar capa" : "Ocultar capa"}
-          className="flex w-12 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-primary disabled:opacity-35"
+          className="flex w-12 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-acento disabled:opacity-35"
         >
           {hidden ? <EyeOff aria-hidden="true" className="size-5" /> : <Eye aria-hidden="true" className="size-5" />}
         </button>
@@ -131,7 +131,7 @@ function Capa({ info, material, option, value, present, selected, hidden, onSele
                 <div key={k}><dt className="font-semibold">{k}</dt><dd className="text-muted-foreground">{v}</dd></div>
               ))}
             </dl>
-            {info.optional && <p className="font-medium text-primary">{info.optional}</p>}
+            {info.optional && <p className="font-medium text-acento">{info.optional}</p>}
           </div>
         </div>
       </div>
@@ -247,7 +247,7 @@ export function Sistemas() {
         </div>
         <p aria-live="polite" className="bajada mt-5 flex flex-wrap items-center gap-x-8 gap-y-2">
           <span>{def.tagline}</span>
-          <a href={state.system === "woodframe" ? "/woodframe" : "/construccion-tradicional"} className="enlace group inline-flex min-h-11 items-center gap-2.5 font-semibold text-primary">Precio y qué incluye <Barras /></a>
+          <a href={state.system === "woodframe" ? "/woodframe" : "/construccion-tradicional"} className="enlace group inline-flex min-h-11 items-center gap-2.5 font-semibold text-acento">Precio y qué incluye <Barras /></a>
         </p>
       </div>
 
@@ -265,7 +265,7 @@ export function Sistemas() {
                 <ArrowLeftRight aria-hidden="true" className="size-4" /> {state.compare ? "Dejar de comparar" : "Comparar dos paredes"}
               </button>
               {failed && (
-                <div className="rotulo flex basis-full flex-wrap items-center gap-x-5 text-muted-foreground">
+                <div className="rotulo flex basis-full flex-wrap items-center gap-x-5 text-tenue">
                   <p>Este equipo no pudo abrir el modelo 3D, así que la pared está dibujada.</p>
                   <button type="button" onClick={() => { setFailed(false); setMountKey((k) => k + 1); }} className="enlace min-h-11 cursor-pointer text-foreground">Probar otra vez</button>
                 </div>
@@ -323,7 +323,7 @@ export function Sistemas() {
           )}
           <div className="flex items-baseline justify-between gap-4">
             <h3 className="titulo-4">De adentro hacia afuera</h3>
-            {per.hidden.length > 0 && <button type="button" onClick={() => dispatch({ type: "showAll" })} className="enlace min-h-11 font-semibold text-primary">Mostrar todas</button>}
+            {per.hidden.length > 0 && <button type="button" onClick={() => dispatch({ type: "showAll" })} className="enlace min-h-11 font-semibold text-acento">Mostrar todas</button>}
           </div>
           <p className="mt-1 text-muted-foreground">Tocá una capa, acá o en el modelo, para ver qué hace y cambiarla.</p>
           <ol className="mt-5 border-t border-border">
@@ -355,7 +355,7 @@ export function Sistemas() {
 
       <div className="lienzo grid gap-x-16 gap-y-6 py-[var(--aire)] lg:grid-cols-12">
         <Reveal as="blockquote" className="titulo-3 lg:col-span-7">{SECTION_COPY.quote}</Reveal>
-        <p className="text-muted-foreground lg:col-span-5">{SECTION_COPY.disclaimer}</p>
+        <p className="text-tenue lg:col-span-5">{SECTION_COPY.disclaimer}</p>
       </div>
     </section>
   );

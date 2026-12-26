@@ -3,8 +3,12 @@
  * Todo en metros reales. Sin DOM salvo `exportPlanPng`.
  */
 import type { Point } from "@/config/geometry";
+import { MARCA } from "@/config/marca";
 import { PLAN, meters, pieceNormal, squareMeters, type PlacedOpening, type PlanAnalysis, type PlanDoc } from "@/config/planDraw";
 import { boxOf } from "./planView";
+
+/** El plano se imprime: tinta de la marca sobre papel blanco. */
+const TINTA = MARCA.negro, COTA = MARCA.grafito, PAPEL = "#ffffff";
 
 export type Seg = { x1: number; z1: number; x2: number; z2: number };
 export type Glyph = { cut: Seg & { width: number }; lines: Seg[]; leaf: Seg | null; arc: string | null };
@@ -50,42 +54,42 @@ export function planToSvg(doc: PlanDoc, a: PlanAnalysis, options: PlanSvgOptions
 
   a.rooms.forEach((r, i) => {
     const ring = [r.room.polygon, ...(r.room.holes ?? [])].map((p) => `M ${p.map((q) => `${f(q.x)} ${f(q.z)}`).join(" L ")} Z`).join(" ");
-    out.push(`<path d="${ring}" fill="${i % 2 ? "#eee9e1" : "#f6f3ee"}" fill-rule="evenodd" stroke="none"/>`);
+    out.push(`<path d="${ring}" fill="${i % 2 ? MARCA.hueso : MARCA.cal}" fill-rule="evenodd" stroke="none"/>`);
   });
   const drawn = a.contour ? a.pieces.filter((p) => p.kind !== "stray") : a.pieces;
-  for (const p of drawn) out.push(line(seg(p.a, p.b), p.kind === "exterior" ? PLAN.exteriorLine : PLAN.interiorLine, `stroke="#111" stroke-linecap="square"`));
+  for (const p of drawn) out.push(line(seg(p.a, p.b), p.kind === "exterior" ? PLAN.exteriorLine : PLAN.interiorLine, `stroke="${TINTA}" stroke-linecap="square"`));
   for (const o of a.openings) {
     if (o.problem) continue;
     const g = openingGlyph(o, o.exterior ? PLAN.exteriorLine : PLAN.interiorLine);
-    out.push(line(g.cut, g.cut.width, `stroke="#fff"`));
-    for (const l of g.lines) out.push(line(l, 0.025, `stroke="#111"`));
-    if (g.leaf) out.push(line(g.leaf, 0.03, `stroke="#111"`));
-    if (g.arc) out.push(`<path d="${g.arc}" fill="none" stroke="#111" stroke-width="0.02" stroke-dasharray="0.08 0.05"/>`);
+    out.push(line(g.cut, g.cut.width, `stroke="${PAPEL}"`));
+    for (const l of g.lines) out.push(line(l, 0.025, `stroke="${TINTA}"`));
+    if (g.leaf) out.push(line(g.leaf, 0.03, `stroke="${TINTA}"`));
+    if (g.arc) out.push(`<path d="${g.arc}" fill="none" stroke="${TINTA}" stroke-width="0.02" stroke-dasharray="0.08 0.05"/>`);
   }
   for (const p of drawn) {
     const len = Math.hypot(p.a.x - p.b.x, p.a.z - p.b.z);
     if (len < 0.6) continue;
     const { x: nx, z: nz } = pieceNormal(a, p);
     const off = p.kind === "exterior" ? 0.42 : 0.28;
-    out.push(text((p.a.x + p.b.x) / 2 + nx * off, (p.a.z + p.b.z) / 2 + nz * off + 0.07, meters(len), 0.2, `fill="#333"`));
+    out.push(text((p.a.x + p.b.x) / 2 + nx * off, (p.a.z + p.b.z) / 2 + nz * off + 0.07, meters(len), 0.2, `fill="${COTA}"`));
   }
   for (const r of a.rooms) {
     const name = r.label?.text;
-    if (name) out.push(text(r.room.center.x, r.room.center.z - 0.05, name, 0.27, `font-weight="700" fill="#111"`));
-    out.push(text(r.room.center.x, r.room.center.z + (name ? 0.3 : 0.08), squareMeters(r.room.area), 0.22, `fill="#444"`));
+    if (name) out.push(text(r.room.center.x, r.room.center.z - 0.05, name, 0.27, `font-weight="700" fill="${TINTA}"`));
+    out.push(text(r.room.center.x, r.room.center.z + (name ? 0.3 : 0.08), squareMeters(r.room.area), 0.22, `fill="${COTA}"`));
   }
   const title = options.title ?? "Plano · SCH Construcciones";
-  out.push(text(minX + w / 2, minZ + 0.7, title, 0.42, `font-weight="700" fill="#111"`));
-  if (a.contour) out.push(text(minX + w / 2, minZ + 1.15, `Superficie cubierta ${squareMeters(a.area)} · medidas reales en metros`, 0.24, `fill="#444"`));
+  out.push(text(minX + w / 2, minZ + 0.7, title, 0.42, `font-weight="700" fill="${TINTA}"`));
+  if (a.contour) out.push(text(minX + w / 2, minZ + 1.15, `Superficie cubierta ${squareMeters(a.area)} · medidas reales en metros`, 0.24, `fill="${COTA}"`));
   // Regla de escala de 0 a 3 m, abajo a la izquierda.
   const bx = minX + 0.6, bz = minZ + h - 0.8;
-  out.push(line({ x1: bx, z1: bz, x2: bx + 3, z2: bz }, 0.04, `stroke="#111"`));
-  for (let m = 0; m <= 3; m++) out.push(line({ x1: bx + m, z1: bz - 0.12, x2: bx + m, z2: bz + 0.12 }, 0.03, `stroke="#111"`));
-  for (const m of [0, 1, 2, 3]) out.push(text(bx + m, bz + 0.4, String(m), 0.2, `fill="#333"`));
-  out.push(text(bx + 3.8, bz + 0.06, "m", 0.2, `fill="#333"`));
+  out.push(line({ x1: bx, z1: bz, x2: bx + 3, z2: bz }, 0.04, `stroke="${TINTA}"`));
+  for (let m = 0; m <= 3; m++) out.push(line({ x1: bx + m, z1: bz - 0.12, x2: bx + m, z2: bz + 0.12 }, 0.03, `stroke="${TINTA}"`));
+  for (const m of [0, 1, 2, 3]) out.push(text(bx + m, bz + 0.4, String(m), 0.2, `fill="${COTA}"`));
+  out.push(text(bx + 3.8, bz + 0.06, "m", 0.2, `fill="${COTA}"`));
 
   const pw = Math.round(w * ppm), ph = Math.round(h * ppm);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pw}" height="${ph}" viewBox="${f(minX)} ${f(minZ)} ${f(w)} ${f(h)}"><rect x="${f(minX)}" y="${f(minZ)}" width="${f(w)}" height="${f(h)}" fill="#fff"/>${out.join("")}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pw}" height="${ph}" viewBox="${f(minX)} ${f(minZ)} ${f(w)} ${f(h)}"><rect x="${f(minX)}" y="${f(minZ)}" width="${f(w)}" height="${f(h)}" fill="${PAPEL}"/>${out.join("")}</svg>`;
   return { svg, width: pw, height: ph };
 }
 
@@ -106,7 +110,7 @@ export async function planToPng(doc: PlanDoc, a: PlanAnalysis, options: PlanSvgO
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Tu navegador no pudo crear la imagen.");
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = PAPEL;
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
     const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));

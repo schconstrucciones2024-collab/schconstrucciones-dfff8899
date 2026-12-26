@@ -187,8 +187,8 @@ export function DeckPanel({
                         onClick={() => onChange({ downspout: d })}
                         className={`min-h-11 border px-3 text-sm transition-colors ${
                           deck.downspout === d
-                            ? "border-primary bg-primary/10 font-semibold text-foreground"
-                            : "border-border text-muted-foreground hover:border-primary/60"
+                            ? "border-elegido bg-elegido font-semibold text-elegido-texto"
+                            : "border-input text-muted-foreground hover:border-foreground hover:text-foreground"
                         }`}
                       >
                         {d === "izquierda" ? DECK_TEXTOS.desagueIzquierda : DECK_TEXTOS.desagueDerecha}
@@ -206,7 +206,7 @@ export function DeckPanel({
                   checked={deck.steps}
                   onChange={(on) => onChange({ steps: on })}
                 />
-                <span className="text-xs font-semibold text-primary">
+                <span className="text-xs font-semibold text-acento">
                   {DECK_TEXTOS.escalonesPrecio}
                 </span>
               </div>
@@ -252,7 +252,7 @@ function SpecGroup({ group }: { group: DeckSpecGroup }) {
       <dl className="mt-2 space-y-2">
         {group.items.map((it) => (
           <div key={it.label} className="flex gap-3 text-sm leading-6 text-foreground/85">
-            <Check size={16} aria-hidden="true" className="mt-1 shrink-0 text-primary" />
+            <Check size={16} aria-hidden="true" className="mt-1 shrink-0 text-acento" />
             <div>
               <dt className="inline font-semibold text-foreground">{it.label}: </dt>
               <dd className="inline">{it.text}</dd>
@@ -268,7 +268,7 @@ function SpecGroup({ group }: { group: DeckSpecGroup }) {
 function LineComparison() {
   return (
     <div className="space-y-6">
-      <div className="hidden grid-cols-2 gap-4 text-xs font-semibold text-primary sm:grid">
+      <div className="hidden grid-cols-2 gap-4 text-xs font-semibold text-acento sm:grid">
         {DECK_LINES.map((l) => (
           <p key={l}>
             {DECK_LINEAS[l].nombre} · {DECK_LINEAS[l].apodo}
@@ -285,7 +285,7 @@ function LineComparison() {
                 <div className="mt-1 grid gap-2 sm:grid-cols-2 sm:gap-4">
                   {DECK_LINES.map((l) => (
                     <p key={l} className="text-sm leading-6 text-foreground/85">
-                      <span className="font-semibold text-primary sm:hidden">{DECK_LINEAS[l].nombre}: </span>
+                      <span className="font-semibold text-acento sm:hidden">{DECK_LINEAS[l].nombre}: </span>
                       {DECK_LINEAS[l].specs[k].items[i]?.text}
                     </p>
                   ))}
@@ -335,7 +335,7 @@ function LineSelector({
               <span className="flex h-full flex-col pieza pieza--elegible p-4">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="text-base font-semibold text-foreground">{info.nombre}</span>
-                  <span className="text-xs font-semibold text-primary">
+                  <span className="text-xs font-semibold text-acento">
                     {info.apodo}
                   </span>
                 </span>
@@ -428,7 +428,7 @@ export function Check3({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-5 w-5 accent-primary"
+        className="h-5 w-5"
       />
       {label}
     </label>
@@ -470,7 +470,7 @@ function Measure({
     onChange(Math.min(max, Math.max(min, aDecimas(value + delta))));
   };
   const boton =
-    "h-11 w-11 shrink-0 border border-border bg-background text-xl font-semibold leading-none text-foreground transition-colors hover:border-primary hover:text-primary  disabled:cursor-not-allowed disabled:opacity-40";
+    "h-11 w-11 shrink-0 border border-input bg-background text-xl font-semibold leading-none text-foreground transition-colors hover:border-acento hover:text-acento disabled:cursor-not-allowed disabled:opacity-40";
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="block text-xs text-muted-foreground">
@@ -502,7 +502,7 @@ function Measure({
           }}
           onBlur={() => setDraft(null)}
           onKeyDown={(e) => e.key === "Enter" && setDraft(null)}
-          className="h-11 min-w-0 flex-1 border border-border bg-background px-3 text-center text-base font-semibold text-foreground focus:border-primary focus:outline-none aria-[invalid=true]:border-destructive"
+          className="h-11 min-w-0 flex-1 border border-input bg-background px-3 text-center text-base font-semibold text-foreground aria-[invalid=true]:border-destructive"
         />
         <button
           type="button"
@@ -545,7 +545,7 @@ function PriceBlock({ deck, logistics }: { deck: DeckConfig; logistics: Logistic
       {!deck.enabled ? (
         <>
           <p className="text-xs text-muted-foreground">Precio del extra</p>
-          <p className="mt-2 text-2xl font-semibold text-primary">
+          <p className="mt-2 text-2xl font-semibold">
             Desde {formatUSD(sample.subtotal ?? 0)}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -556,7 +556,7 @@ function PriceBlock({ deck, logistics }: { deck: DeckConfig; logistics: Logistic
       ) : !extra.quotable ? (
         <>
           <p className="text-xs text-muted-foreground">Total del extra</p>
-          <p className="mt-2 text-3xl font-semibold text-primary">{DECK_A_COTIZAR}</p>
+          <p className="mt-2 text-3xl font-semibold">{DECK_A_COTIZAR}</p>
           <p className="mt-2 text-xs leading-5 text-muted-foreground">{DECK_TEXTOS.fueraDeLimite}</p>
         </>
       ) : (
@@ -586,13 +586,13 @@ function PriceBlock({ deck, logistics }: { deck: DeckConfig; logistics: Logistic
             <p className="text-xs text-muted-foreground">
               Total del extra
             </p>
-            <p className="mt-1 text-3xl font-semibold text-primary">
+            <p className="mt-1 text-3xl font-semibold">
               {extra.total === null ? "A cotizar aparte" : formatUSD(extra.total)}
             </p>
           </div>
         </>
       )}
-      <p className="mt-4 text-xs leading-5 text-muted-foreground">{DECK_TEXTOS.letraChica}</p>
+      <p className="mt-4 text-xs leading-5 text-tenue">{DECK_TEXTOS.letraChica}</p>
     </div>
   );
 }
@@ -631,7 +631,7 @@ export function List({ items, icon }: { items: readonly string[]; icon: "check" 
           <Icon
             size={16}
             aria-hidden="true"
-            className={`mt-1 shrink-0 ${icon === "check" ? "text-primary" : "text-accent"}`}
+            className={`mt-1 shrink-0 ${icon === "check" ? "text-acento" : "text-tenue"}`}
           />
           {t}
         </li>

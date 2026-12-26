@@ -13,7 +13,7 @@
 }
 .faq-filtros > button > :last-child { font-weight: 400; color: var(--muted-foreground); }
 @media (hover: hover) { .faq-filtros > button:hover { background: var(--muted); } }
-.faq-filtros > button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+.faq-filtros > button[aria-pressed="true"] { background: var(--elegido); color: var(--elegido-texto); }
 .faq-filtros > button[aria-pressed="true"] > :last-child { color: inherit; }
 @media (min-width: 64rem) {
   /* En escritorio los filtros se apilan; cada tabla mide según cuántas preguntas tiene. */
@@ -36,7 +36,7 @@
   transition: color 0.25s ease;
 }
 .faq-pregunta .titulo-3 { font-size: clamp(1.2rem, 1.05rem + 0.65vw, 1.65rem); }
-.faq-pregunta:hover, .faq-pregunta[data-state="open"] { color: var(--primary); }
+.faq-pregunta:hover, .faq-pregunta[data-state="open"] { color: var(--acento); }
 
 .faq-respuesta { overflow: hidden; }
 .faq-respuesta[data-state="open"] { animation: faq-abre 0.4s var(--ease-tabla); }
@@ -46,7 +46,7 @@
 
 .faq-tabla { overflow-x: auto; background: var(--card); }
 .faq-tabla table { width: 100%; min-width: 34rem; table-layout: fixed; text-align: left; border-collapse: collapse; line-height: 1.45; }
-.faq-tabla thead { background: var(--primary); color: var(--primary-foreground); }
+.faq-tabla thead { background: var(--foreground); color: var(--background); }
 .faq-tabla :is(th, td) { padding: 0.9rem 1.15rem; vertical-align: top; }
 .faq-tabla tbody tr + tr { border-top: 1px solid var(--border); }
 .faq-tabla tbody th { font-weight: 600; }
@@ -58,7 +58,7 @@
 
 .faq-pasos { display: grid; gap: 0.35rem; }
 .faq-pasos > li { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1.15rem; background: var(--card); }
-.faq-pasos b { font-size: 1.5rem; line-height: 1; color: var(--primary); }
+.faq-pasos b { font-size: 1.5rem; line-height: 1; color: var(--acento); }
 @media (min-width: 48rem) {
   .faq-pasos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .faq-pasos > li { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 8rem; line-height: 1.3; }

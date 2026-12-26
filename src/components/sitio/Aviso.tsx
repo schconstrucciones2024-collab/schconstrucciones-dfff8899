@@ -16,7 +16,7 @@ export function Aviso({ titulo, lineas, alto, children, imagen }: AvisoProps) {
   return (
     <main
       id="contenido"
-      data-tema="noche"
+      data-tema="carbon"
       className="aviso"
       data-imagen={imagen ? true : undefined}
     >

@@ -21,7 +21,7 @@ function CotizarPage() {
   const inicio = Route.useSearch();
   return (
     <>
-      <SiteHeader home={false} tema="claro" />
+      <SiteHeader home={false} />
       <ConversionEvents />
       <main id="contenido">
         <Cotizador inicio={inicio} />

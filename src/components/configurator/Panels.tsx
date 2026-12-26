@@ -93,13 +93,13 @@ export function Panels({ step }: { step: number }) {
             onChange={(e) => s.update({ m2: Number(e.target.value) })}
             className="mt-5 h-11 w-full accent-primary"
           />
-          <div className="flex justify-between text-xs text-muted-foreground">
+          <div className="flex justify-between text-xs text-tenue">
             <span>{AREA_MIN} m²</span>
             <span>{AREA_MAX} m²</span>
           </div>
           <p className="mt-2 text-xs leading-5 text-muted-foreground">
             ¿Necesitás más de {AREA_MAX} m²?{" "}
-            <a href={AREA_CONSULT_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline underline-offset-2">
+            <a href={AREA_CONSULT_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-acento underline underline-offset-2">
               Consultalo con SCH
             </a>
             .
@@ -112,7 +112,7 @@ export function Panels({ step }: { step: number }) {
                 return (
                   <Button
                     key={v}
-                    variant={active ? "default" : "outline"}
+                    variant={active ? "elegido" : "outline"}
                     className="min-h-12 px-1 text-sm capitalize"
                     aria-pressed={active}
                     onClick={() => s.applyShape(v)}
@@ -146,7 +146,7 @@ export function Panels({ step }: { step: number }) {
             {[1, 2, 3].map((n) => (
               <Button
                 key={n}
-                variant={n === c.floors ? "default" : "outline"}
+                variant={n === c.floors ? "elegido" : "outline"}
                 className="min-h-14"
                 disabled={!canUseFloors(c.m2, n)}
                 title={!canUseFloors(c.m2, n) ? "Mínimo 20 m² por planta" : undefined}
@@ -197,7 +197,7 @@ export function Panels({ step }: { step: number }) {
             {FOUNDATIONS_BY_SYSTEM[system].map((id) => (
               <Button
                 key={id}
-                variant={c.foundation === id ? "default" : "outline"}
+                variant={c.foundation === id ? "elegido" : "outline"}
                 className="min-h-14 w-full capitalize"
                 aria-pressed={c.foundation === id}
                 onClick={() => s.update({ foundation: id })}
@@ -233,7 +233,7 @@ export function Panels({ step }: { step: number }) {
             {FINISHES_BY_SYSTEM[system].map((id) => (
               <Button
                 key={id}
-                variant={c.finish === id ? "default" : "outline"}
+                variant={c.finish === id ? "elegido" : "outline"}
                 className="h-auto min-h-16 flex-col gap-1 px-1 text-xs"
                 aria-pressed={c.finish === id}
                 onClick={() => s.update({ finish: id })}
@@ -252,7 +252,7 @@ export function Panels({ step }: { step: number }) {
                 {SYSTEMS.tradicional.categories.find((x) => x.id === c.finish)?.interior}
               </p>
               {/* La bonificación por superficie y las exclusiones se muestran debajo del total (Summary). */}
-              <IncluyeAccordion className="mt-3" variant="panel" option={c.finish as TradicionalId} />
+              <IncluyeAccordion className="mt-3" option={c.finish as TradicionalId} />
             </>
           )}
           <MaterialsSheet finish={c.finish} />
@@ -264,7 +264,7 @@ export function Panels({ step }: { step: number }) {
             {allowedRoofs(c.finish).map((id) => (
               <Button
                 key={id}
-                variant={c.roofType === id ? "default" : "outline"}
+                variant={c.roofType === id ? "elegido" : "outline"}
                 className="min-h-12 text-xs"
                 disabled={id === "dos" && !isOrthogonal(c.contour)}
                 title={
@@ -353,7 +353,7 @@ export function Panels({ step }: { step: number }) {
             {OPENING_TYPES.map((type) => (
               <Button
                 key={type}
-                variant={s.placing === type ? "default" : "outline"}
+                variant={s.placing === type ? "elegido" : "outline"}
                 className="min-h-11 justify-start gap-2 whitespace-normal text-left text-xs"
                 aria-pressed={s.placing === type}
                 onClick={() => s.setPlacing(s.placing === type ? null : type)}
@@ -559,7 +559,7 @@ function RoomPicker() {
             {opts.map((n) => (
               <Button
                 key={n}
-                variant={n === c[key] ? "default" : "outline"}
+                variant={n === c[key] ? "elegido" : "outline"}
                 className="min-h-11"
                 aria-pressed={n === c[key]}
                 onClick={() => s.setRooms({ [key]: n })}

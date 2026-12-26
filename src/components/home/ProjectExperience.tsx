@@ -70,13 +70,13 @@ function OtrasObras({ actual }: { actual: number }) {
   const obra = PROJECT_STORIES[activa];
   const foto = responsive(obra.photo);
   return (
-    <section id="otras-obras" data-tema="noche" aria-labelledby="otras-title" className="pt-[clamp(3.5rem,6vw,6rem)]">
+    <section id="otras-obras" data-tema="carbon" aria-labelledby="otras-title" className="pt-[clamp(3.5rem,6vw,6rem)]">
       <div className="lienzo">
         <Link to="/proyectos/$slug" params={{ slug: obra.slug }} className="group block">
           <span className="text-muted-foreground">{activa === sigue ? "Siguiente obra" : activa === actual ? "La obra que estás viendo" : "Otra obra"}</span>
           <span className="mt-2 flex items-end justify-between gap-6">
             <h2 id="otras-title" key={obra.slug} className="titulo-1 fade-up">{obra.name}</h2>
-            <Barras className="mb-[0.18em] text-[clamp(1.6rem,3.4vw,3.4rem)] text-primary" />
+            <Barras className="mb-[0.18em] text-[clamp(1.6rem,3.4vw,3.4rem)] text-acento" />
           </span>
           <img src={foto.src} srcSet={foto.srcSet} sizes="92vw" alt="" width={obra.size[0]} height={obra.size[1]} loading="lazy" decoding="async" className="mt-7 aspect-[4/3] w-full object-cover lg:hidden" style={{ objectPosition: `${obra.focus[0]}% ${obra.focus[1]}%` }} />
         </Link>
@@ -102,14 +102,14 @@ export function ProjectExperience({ project }: { project: ProjectStory }) {
 
   return (
     <>
-      <SiteHeader home={false} tema="papel" /><ConversionEvents />
+      <SiteHeader home={false} /><ConversionEvents />
       <main id="contenido">
         <section id="obra" data-tema="papel" aria-labelledby="obra-title" className="obra">
           <figure className="obra-foto" style={{ "--r": `${project.size[0]} / ${project.size[1]}`, "--foco": `${project.focus[0]}% ${project.focus[1]}%` } as CSSProperties}>
             <img src={foto.src} srcSet={foto.srcSet} sizes={`${EN_CELULAR}, (min-width: 1024px) 59vw, 100vw`} alt={project.alt} width={project.size[0]} height={project.size[1]} fetchPriority="high" decoding="async" />
           </figure>
           <div className="obra-ficha">
-            <Link to="/" hash="proyectos" className="group inline-flex min-h-11 items-center gap-3 font-semibold"><Barras hacia="izquierda" className="text-primary" /> <span className="enlace">Todas las obras</span></Link>
+            <Link to="/" hash="proyectos" className="group inline-flex min-h-11 items-center gap-3 font-semibold"><Barras hacia="izquierda" className="text-acento" /> <span className="enlace">Todas las obras</span></Link>
             <Titular as="h1" id="obra-title" className="mt-7" texto={project.name} lineas={renglones} alto={renglones.length > 1 ? 13.5 : 17} />
             <p className="mt-7 flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">{[cuando, project.location].filter(Boolean).map((d) => <span key={d}>{d}</span>)}</p>
             <p className="titulo-3 mt-6">{project.subtitle}</p>

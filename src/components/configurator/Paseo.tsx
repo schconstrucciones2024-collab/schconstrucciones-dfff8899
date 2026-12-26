@@ -11,6 +11,7 @@ import { OPENINGS_CATALOG } from "@/config/openingsCatalog";
 import { DECK_WALL, deckPlacement, resolveDeck } from "@/config/deckGeometry";
 import { alMundo, alPaisaje } from "@/config/escenarios";
 import type { Point } from "@/config/geometry";
+import { MARCA } from "@/config/marca";
 import { exteriorThickness } from "@/config/systems";
 import { aberturaCerca, correrse, cortes, paradaFrente } from "@/lib/aberturas";
 import { marAdentro, tierraAdentro } from "@/lib/costa";
@@ -687,7 +688,7 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
     <mesh ref={marca} rotation-x={-Math.PI / 2} visible={false} raycast={() => null}>
       <ringGeometry args={[0.2, 0.27, 40]} />
       <meshBasicMaterial
-        color="#ffffff"
+        color={MARCA.cal}
         transparent
         opacity={0.85}
         depthWrite={false}
@@ -751,7 +752,7 @@ export function PalancaPaseo({
       onPointerUp={soltar}
       onPointerCancel={soltar}
     >
-      <div ref={perilla} className="size-12 rounded-full border border-primary bg-primary/80" />
+      <div ref={perilla} className="size-12 rounded-full border border-acento bg-acento/80" />
     </div>
   );
 }

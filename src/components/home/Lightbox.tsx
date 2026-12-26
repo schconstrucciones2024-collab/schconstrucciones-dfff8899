@@ -73,11 +73,11 @@ export function Lightbox({ project, inicial = 0, onClose }: { project: Project; 
       <div className="flex items-center justify-between gap-4 px-[var(--margen)] py-3">
         <div className="min-w-0">
           <p id="galeria-titulo" className="titulo-4 truncate">{project.name}</p>
-          {cuando && <p className="rotulo mt-1 text-muted-foreground">{cuando}</p>}
+          {cuando && <p className="rotulo mt-1 text-tenue">{cuando}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <p className="cifras text-muted-foreground" aria-live="polite">{index + 1} de {total}</p>
-          <button type="button" data-autofocus onClick={onClose} aria-label="Cerrar galería" className="-mr-3 inline-flex size-12 items-center justify-center transition-colors hover:text-primary">
+          <p className="cifras text-tenue" aria-live="polite">{index + 1} de {total}</p>
+          <button type="button" data-autofocus onClick={onClose} aria-label="Cerrar galería" className="-mr-3 inline-flex size-12 items-center justify-center transition-colors hover:text-acento">
             <X aria-hidden="true" className="size-7" />
           </button>
         </div>
@@ -110,7 +110,7 @@ export function Lightbox({ project, inicial = 0, onClose }: { project: Project; 
               onClick={() => setIndex(i)}
               aria-label={`Ver imagen ${i + 1} de ${total}`}
               aria-current={i === index ? "true" : undefined}
-              className={`h-16 w-12 overflow-hidden border-b-4 transition-opacity ${i === index ? "border-primary opacity-100" : "border-transparent opacity-55 hover:opacity-100"}`}
+              className={`h-16 w-12 overflow-hidden border-b-4 transition-opacity ${i === index ? "border-acento-marca opacity-100" : "border-transparent opacity-55 hover:opacity-100"}`}
             >
               <img src={thumbnail(url)} alt="" width={48} height={64} loading="lazy" decoding="async" className="size-full object-cover" />
             </button>

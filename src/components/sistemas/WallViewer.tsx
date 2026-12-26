@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { Environment, Lightformer, OrbitControls, useCursor } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
+import { MARCA } from "@/config/marca";
 import { WALL_MATERIAL_BASE, type SystemId, type WallMaterialKind } from "@/config/wallSystems";
 import { loadPBR, pbrKey, pbrProps } from "@/components/configurator/pbr";
 import { watchViewerContext } from "@/components/configurator/viewerLifecycle";
@@ -17,9 +18,6 @@ import type { ViewId } from "@/lib/wallState";
  * de una malla compartida, con mapas PBR reales (color, normal, rugosidad y oclusión) de `public/textures/`.
  * El lienzo dibuja solo cuando algo cambia (`frameloop="demand"`), así que en reposo no consume GPU.
  */
-
-/** Dorado de la marca: tiñe la capa elegida. */
-const ACCENT = "#eab04e";
 
 export type WallViewerProps = {
   system: SystemId;
@@ -72,7 +70,7 @@ const rgb = (c: [number, number, number]) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
 function WallMaterial({ kind, low, opacity, ns, emissive }: { kind: WallMaterialKind; low: boolean; opacity: number; ns: number; emissive: number }) {
   const map = useWallTexture(kind, low);
-  const common = { emissive: ACCENT, emissiveIntensity: emissive, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 } as const;
+  const common = { emissive: MARCA.laton, emissiveIntensity: emissive, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 } as const;
   if (kind === "acero") return <meshStandardMaterial color="#8c9198" metalness={0.9} roughness={0.34} {...common} />;
   if (!map) return <meshStandardMaterial key="color" color={rgb(WALL_MATERIAL_BASE[kind])} roughness={0.9} {...common} />;
   return (
@@ -409,17 +407,17 @@ function Piso({ low }: { low: boolean }) {
     <group rotation-x={-Math.PI / 2}>
       <mesh position-z={-0.012} renderOrder={-2}>
         <planeGeometry args={[11, 11]} />
-        <meshBasicMaterial map={luz} color="#a9bccb" transparent opacity={0.34} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial map={luz} color={MARCA.hormigon} transparent opacity={0.34} depthWrite={false} toneMapped={false} />
       </mesh>
       {low ? (
         <mesh position-z={-0.006} renderOrder={-1}>
           <planeGeometry args={[4.6, 2.4]} />
-          <meshBasicMaterial map={luz} color="#0b161d" transparent opacity={0.5} depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial map={luz} color={MARCA.negro} transparent opacity={0.5} depthWrite={false} toneMapped={false} />
         </mesh>
       ) : (
         <mesh position-z={-0.004} receiveShadow renderOrder={-1}>
           <planeGeometry args={[16, 16]} />
-          <shadowMaterial color="#071018" transparent opacity={0.42} depthWrite={false} />
+          <shadowMaterial color={MARCA.negro} transparent opacity={0.42} depthWrite={false} />
         </mesh>
       )}
     </group>

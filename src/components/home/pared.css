@@ -48,7 +48,7 @@
   .pared--chica { --alto: clamp(16rem, 42vh, 26rem); }
   .pared--chica[data-pocas] { --alto: clamp(20rem, 58vh, 36rem); }
   .pared--chica .pared-foto { --ancho-foto: max(calc(var(--alto) * var(--r)), var(--abre)); }
-  .pared--chica > li > .pared-foto[aria-current="page"]::after { content: ""; position: absolute; inset: auto 0 0; height: 0.5rem; background: var(--primary); }
+  .pared--chica > li > .pared-foto[aria-current="page"]::after { content: ""; position: absolute; inset: auto 0 0; height: 0.5rem; background: var(--acento-marca); }
 }
 
 @media (prefers-reduced-motion: reduce) {
