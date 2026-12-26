@@ -306,6 +306,9 @@
     outline-offset: 3px;
   }
 
+  /* Mientras se corrige un error, el foco del campo también es del color de error: una sola línea, no dos. */
+  :where([aria-invalid="true"]) { --ring: var(--destructive); }
+
   /* Al cambiar de página el foco pasa al contenido entero (AnuncioDePagina): ahí el recuadro no ayuda. */
   :where(main, section)[tabindex="-1"]:focus-visible { outline: none; }
 

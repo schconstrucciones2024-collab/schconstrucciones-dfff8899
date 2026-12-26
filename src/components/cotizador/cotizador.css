@@ -17,7 +17,10 @@
 .metros-campo:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 .metros-campo > input:focus-visible { outline: none; }
 .metros-campo > span { padding-right: 0.9rem; color: var(--tenue); }
-.metros-error { position: absolute; top: 100%; right: 0; padding-top: 0.2rem; white-space: nowrap; }
+.metros-campo:has(> [aria-invalid="true"]) { --ring: var(--destructive); border-color: var(--destructive); }
+/* El aviso va al costado, donde hay lugar: debajo quedaba pegado a la regla. El campo no se mueve. */
+.metros-error { position: absolute; top: 50%; right: 100%; padding-right: 1rem; white-space: nowrap; transform: translateY(-50%); }
+@media (max-width: 47.999rem) { .metros-error { right: auto; left: 100%; width: max-content; max-width: 6rem; padding: 0 0 0 0.75rem; white-space: normal; } }
 
 /* ---------- Terminaciones ---------- */
 .opciones { display: grid; gap: 0.35rem; }
@@ -31,10 +34,9 @@
 .opcion:has(input[type="radio"]:checked) { background: var(--elegido); color: var(--elegido-texto); }
 .opcion:has(input[type="radio"]:checked) .opcion-texto { color: color-mix(in oklab, var(--elegido-texto) 82%, var(--elegido)); }
 .opcion:has(input[type="radio"]:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; z-index: 1; }
-.opcion > .metros { justify-content: space-between; padding: 0 1.25rem 1.25rem; }
+.opcion > .metros { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 0.75rem; padding: 0 1.25rem 1.25rem; }
 .opcion > .metros > label { color: inherit; }
-.opcion > .metros > .metros-campo { color: var(--foreground); }
-.opcion > .metros > .metros-error { position: static; }
+.opcion > .metros > .metros-error { position: static; grid-column: 1 / -1; width: auto; max-width: none; padding: 0; text-align: right; transform: none; }
 @media (min-width: 48rem) { .opciones { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); } .opciones[data-cuantas="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .opciones[data-cuantas="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 47.999rem) {
   .opcion > label { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); }

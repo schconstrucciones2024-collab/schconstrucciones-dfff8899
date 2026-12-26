@@ -121,7 +121,7 @@ export function Cotizador({ inicio = {} }: { inicio?: Busqueda }) {
                   </span>
                   <span className="opcion-texto">{c.interior}</span>
                 </label>
-                {porOpcion && <Metros id={`${id}-${c.id}`} etiqueta={`Metros de ${capital(c.name)}`} m2={areas[c.id]} onChange={(v) => cambiaMetros(c.id, v)} />}
+                {porOpcion && <Metros id={`${id}-${c.id}`} etiqueta={`Metros de ${capital(c.name)}`} m2={areas[c.id]} onChange={(v) => cambiaMetros(c.id, v)} tema={categoria.id === c.id ? "noche" : undefined} />}
               </div>
             ))}
           </fieldset>
@@ -214,8 +214,11 @@ function Paso({ id, titulo, al, className = "", children }: { id?: string; titul
   );
 }
 
-/** Los metros, escritos. Mientras se escribe se acepta cualquier número válido; al salir vuelve al rango permitido. */
-function Metros({ id, etiqueta, m2, onChange }: { id: string; etiqueta: string; m2: number; onChange: (m2: number) => void }) {
+/**
+ * Los metros, escritos. Mientras se escribe se acepta cualquier número válido; al salir vuelve al rango permitido.
+ * Dentro de la opción elegida, que es negra, el campo va sobre `noche`: así su borde, su foco y su error se ven.
+ */
+function Metros({ id, etiqueta, m2, onChange, tema }: { id: string; etiqueta: string; m2: number; onChange: (m2: number) => void; tema?: "noche" | undefined }) {
   const [borrador, setBorrador] = useState<string | null>(null);
   const n = Number(borrador);
   const invalido = borrador !== null && (borrador.trim() === "" || !Number.isFinite(n) || n < AREA_MIN || n > AREA_MAX);
@@ -225,7 +228,7 @@ function Metros({ id, etiqueta, m2, onChange }: { id: string; etiqueta: string; 
     setBorrador(null);
   };
   return (
-    <div className="metros">
+    <div className="metros" data-tema={tema}>
       <label htmlFor={id} className="rotulo text-muted-foreground">{etiqueta}</label>
       <span className="metros-campo">
         <input
