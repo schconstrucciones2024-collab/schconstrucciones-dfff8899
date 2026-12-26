@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Reveal } from "@/lib/motion";
 import { Barras } from "@/components/sitio/Barras";
-import { TomasAereas } from "@/components/costa/TomasAereas";
 
 const obra = (slug: string, texto: string) => (
   <Link to="/proyectos/$slug" params={{ slug }} className="group enlace inline-flex min-h-11 items-center gap-2.5 font-semibold">{texto} <Barras /></Link>
@@ -54,7 +53,6 @@ export function About() {
         </li>
       </ol>
       <CoastBand />
-      <TomasAereas />
     </section>
   );
 }

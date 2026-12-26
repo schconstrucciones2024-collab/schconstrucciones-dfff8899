@@ -1,5 +1,62 @@
 /* Secciones de la home. Los colores salen siempre de los tokens de src/styles.css. */
 
+/* ---------- Bienvenida: una ventana que se abre al pueblo ---------- */
+
+.bienvenida { position: relative; display: flex; align-items: flex-end; height: clamp(20rem, 43vw, 78svh); }
+/* Mientras se baja, la ventana crece hasta ocupar todo el ancho (`--p`, de useSectionProgress). Sin JavaScript ya está abierta. */
+.bienvenida-ventana {
+  --falta: calc(1 - clamp(0, var(--p, 1) * 1.6, 1));
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  clip-path: inset(calc(var(--falta) * 18%) calc(var(--falta) * 24%));
+}
+.bienvenida-ventana :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* El velo oscurece solo donde va el texto, para que se lea también sobre la espuma, y deja libre el resto de la toma. */
+.bienvenida-ventana::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 -1px;
+  background:
+    linear-gradient(to top, color-mix(in oklab, var(--negro) 62%, transparent), transparent 46%),
+    radial-gradient(ellipse 58% 100% at 0% 100%, color-mix(in oklab, var(--negro) 64%, transparent) 30%, transparent);
+}
+.bienvenida-texto {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: clamp(0.6rem, 1vw, 1rem) 1.5rem;
+  padding-bottom: clamp(1.25rem, 3vw, 3rem);
+}
+.bienvenida-titulo { grid-column: 1 / -1; width: min(100%, 33rem, 110svh); }
+.bienvenida-pausa {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--input);
+  background: color-mix(in oklab, var(--negro) 60%, transparent);
+  cursor: pointer;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+.bienvenida-pausa > svg { width: 1.05rem; height: 0.95rem; }
+@media (hover: hover) {
+  .bienvenida-pausa:hover { background: var(--pasa); color: var(--pasa-texto); }
+}
+/* En pantallas paradas va el video vertical, con el mismo corte que usa la portada, y el texto ocupa todo el ancho. */
+@media (max-aspect-ratio: 19/20) {
+  .bienvenida { height: min(125vw, 72svh); }
+  .bienvenida-ventana::after { background: linear-gradient(to top, color-mix(in oklab, var(--negro) 80%, transparent), color-mix(in oklab, var(--negro) 60%, transparent) 26%, transparent 56%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bienvenida-pausa { transition: none; }
+}
+/* Sin JavaScript no hay video que pausar. */
+@media (scripting: none) {
+  .bienvenida-pausa { display: none; }
+}
+
 /* ---------- Nosotros: la historia, apilada sobre sus cimientos ---------- */
 
 .historia { margin-top: clamp(3rem, 6vw, 6rem); overflow: hidden; }

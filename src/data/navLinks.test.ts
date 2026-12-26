@@ -18,6 +18,7 @@ describe("navegación del sitio", () => {
   it("marca la sección activa; las herramientas cuentan como Servicios y las redes como Proyectos", () => {
     expect(activeNavId(null)).toBe(null);
     expect(activeNavId("sistemas")).toBe("sistemas");
+    expect(activeNavId("bienvenida")).toBe("inicio");
     expect(activeNavId("disenar")).toBe("servicios");
     expect(activeNavId("cotizar")).toBe("servicios");
     expect(activeNavId("pilares")).toBe("servicios");

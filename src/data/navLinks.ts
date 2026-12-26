@@ -26,7 +26,7 @@ export const TOOL_NAV: ToolLink[] = [
 
 /** Ids de las secciones de la home, en el orden en que aparecen en la página (para marcar la sección activa). */
 export const HOME_SECTION_ORDER = [
-  "inicio", "nosotros", "sistemas", "servicios", "pilares", "proyectos", "proceso",
+  "inicio", "bienvenida", "nosotros", "sistemas", "servicios", "pilares", "proyectos", "proceso",
   "disenar", "cotizar", "redes", "preguntas-frecuentes", "contacto",
 ] as const;
 
@@ -35,6 +35,7 @@ export function activeNavId(visibleSection: string | null): string | null {
   if (!visibleSection) return null;
   if (MAIN_NAV.some((l) => l.id === visibleSection)) return visibleSection;
   if (TOOL_NAV.some((l) => l.id === visibleSection)) return "servicios";
+  if (visibleSection === "bienvenida") return "inicio";
   if (visibleSection === "pilares") return "servicios";
   if (visibleSection === "redes") return "proyectos";
   return null;
