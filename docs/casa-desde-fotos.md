@@ -17,12 +17,12 @@ necesita para editar y cotizar. Por eso la IA de visión describe la casa y el s
 ## Qué falta para activarla
 
 1. **Casa editable.** Usa `LOVABLE_API_KEY`, que administra Lovable: no hay que crear ninguna clave. El proyecto tiene que tener la IA
-   de Lovable activa y con crédito.
+   de Lovable activa y con crédito. El consumo se ve en **More → AI** y el crédito, en **Workspace settings → Plans & credit usage**.
 2. **Malla 3D.** Hace falta una cuenta de [Meshy](https://www.meshy.ai) con acceso a la API (plan Pro o superior).
    - Creá una clave en la cuenta de Meshy y ponele un tope mensual de créditos.
-   - En Lovable: **More → Settings → Secrets → Add secret**, con el nombre `MESHY_API_KEY`
+   - En Lovable: **More → Secrets → Add secret**, con el nombre `MESHY_API_KEY`
      ([guía de Lovable](https://docs.lovable.dev/features/secrets)). No la escribas en el código, en `.env` ni en el chat.
-   - Publicá de nuevo si el sitio no la toma. Sin la clave, esa parte avisa que no está activada y el resto funciona igual.
+   - El sitio publicado la toma cuando publicás de nuevo. Sin la clave, esa parte avisa que no está activada y el resto funciona igual.
 3. **Privacidad.** Revisá el apartado «Privacidad» de abajo antes de publicar.
 
 ### Variables del servidor
@@ -66,8 +66,9 @@ devuelve los créditos; si ya empezó, se cobra. La pantalla lo dice.
 
 - Las fotos viven en la memoria de la página. Pasan por el servidor sin guardarse ni registrarse, y no se publican en ninguna dirección:
   viajan dentro del pedido.
-- **Lovable** conserva por defecto los pedidos y las respuestas de la IA durante 90 días para resolver fallas («AI app context») en los planes
-  Free y Pro. Conviene apagarlo si se van a recibir fotos de clientes ([documentación](https://docs.lovable.dev/integrations/ai.md)).
+- **Lovable** conserva por defecto los pedidos y las respuestas de la IA durante 180 días, para resolver fallas y mejorar sus funciones
+  («AI app context»), en los planes Free y Pro ([documentación](https://docs.lovable.dev/integrations/ai.md)). Conviene apagarlo si se van a
+  recibir fotos de clientes: está en **More → Settings**, apartado **Publishing**.
 - **Meshy** guarda los modelos 3 días ([documentación](https://docs.meshy.ai/api/v2/asset-retention.md)). No dice cuánto guarda las fotos, y su
   [política](https://www.meshy.ai/es/privacy-policy) permite usar una parte limitada de lo recibido para evaluar modelos. El sitio pide
   borrar la tarea apenas baja la malla o si se cancela. Si alguien cierra la página antes, queda hasta que vence.
