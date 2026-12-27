@@ -27,6 +27,7 @@ const CAN: string[] = [
   "Diseñar casas de hasta 500 m² y 3 plantas",
   "Elegir entre distribuciones ya armadas",
   "Dibujar tu propio plano en medidas reales y verlo en 3D",
+  "Subir fotos de una casa y armar un modelo aproximado para seguir editando",
   "Guardar tus diseños con un nombre en «Mis diseños» y abrirlos, modificarlos o borrarlos cuando quieras",
   "Cambiar el día y la noche, la hora del sol y el entorno",
   "Ver los materiales y terminaciones de cada sistema",

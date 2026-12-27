@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { floorBase, useConfigurator } from "@/store/useConfigurator";
 import { sceneGlow, skyClock, useEntorno } from "@/store/useEntorno";
 import { groundBounce, lightBalance, skyAt, transitionHour } from "@/lib/skyModel";
-import { canPlaceTree, toWorld, treeInfo, type Tree, type TreeKind } from "@/lib/vegetation";
+import { canPlaceTree, footprintWorld, houseClearance, signedDistance, toWorld, treeInfo, type Tree, type TreeKind } from "@/lib/vegetation";
 import { alMundo, escenarioDe } from "@/config/escenarios";
 import { CIELO_GLSL, NUBES_GLSL, cieloUniforms, luzDelCielo, nubesUniforms } from "./cieloUniforms";
 import type { ScenePalette } from "./House";
@@ -13,7 +13,7 @@ import { LAMPARA_ALTO, LAMPARA_LUZ, centroDeLaPlanta } from "./lampara";
 import { instalarSombraDeContacto } from "./sombraDeContacto";
 import { arribaDeSombras } from "./sombras";
 import { alrededorUniforms } from "./vidrio";
-import { useHouseVolume } from "./useHouseVolume";
+import { useHouseVolume, useVolumenDeMalla } from "./useHouseVolume";
 import {
   useDespeje,
   useDespejePlantados,
@@ -440,6 +440,9 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
   const suelo = useSuelo();
   const { despejar, transparente } = useDespeje();
   useDespejePlantados(editando);
+  // El árbol que quedaría metido en la malla hecha desde fotos espera sin dibujarse mientras ella está al lado de la casa.
+  const alLado = useVolumenDeMalla(),
+    huella = useMemo(() => alLado && footprintWorld(alLado), [alLado]);
   const geometries = useMemo(() => {
     const m = {} as Record<TreeKind, THREE.BufferGeometry>;
     (["pino", "eucalipto", "palmera", "arbusto"] as const).forEach((k) => { m[k] = buildTree(k); });
@@ -460,6 +463,7 @@ export function Trees({ shadows, palette }: { shadows: boolean; palette: ScenePa
   return (
     <group>
       {trees.map((t: Tree) => {
+        if (huella && !editando && signedDistance(t, huella).d < houseClearance(t.kind)) return null;
         const model = models[t.kind]?.[plantedVariant(t.id)],
           especie = especieDe(t.kind, deCosta),
           tronco = assets?.wood[especie],

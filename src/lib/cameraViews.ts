@@ -10,10 +10,10 @@ export type CameraPose = { position: Vec3; target: Vec3 };
 /** Vistas de la casa entera. */
 export type PresetId = "frontal" | "lateral" | "aerea" | "fachada" | "auto";
 /**
- * Todo lo que se le puede pedir a la cámara: las vistas de la casa, la del parrillero, que existe solo si el diseño lo tiene, y la que
- * pone el mar de fondo, en los entornos que lo tienen.
+ * Todo lo que se le puede pedir a la cámara: las vistas de la casa, la del parrillero, que existe solo si el diseño lo tiene, la que
+ * pone el mar de fondo, en los entornos que lo tienen, y la casa entera, con la que se abre una casa armada desde fotos.
  */
-export type VistaId = PresetId | "parrillero" | "mar";
+export type VistaId = PresetId | "parrillero" | "mar" | "entera";
 
 export const PRESETS: { id: PresetId; name: string; hint: string }[] = [
   { id: "frontal", name: "Frontal", hint: "La casa completa, de frente" },
@@ -184,6 +184,34 @@ export function marPose(mirada: Point, house: HouseVolume, aspect: number, toma:
     c = constrainCamera([ojo.x, alto, ojo.z], house, "exterior");
   // cuanto más angosto es el visor, menos baja la mirada: si no, la mitad de abajo sería todo suelo
   return { position: c.position, target: [blanco.x, alto - hasta * t.baja * Math.min(1, 0.35 + 0.65 * aspect), blanco.z] };
+}
+
+/** Desde dónde se ve la casa entera (grados, casi lo mismo que la vista de arranque) y qué parte del visor ocupa: el resto es aire para las barras. */
+const ENTERA = { giro: 39, sube: 13, ocupa: 0.8 } as const;
+/**
+ * La casa entera, del suelo a la cumbrera, lo más cerca que se puede y sin contar la vegetación: así se abre una casa armada desde
+ * fotos, que puede tener varias plantas. `techo` es cuánto sube el techo sobre los muros y `deck`, cuánto sale del frente (m).
+ */
+export function enteraPose(house: HouseVolume, techo: number, deck: number, aspect: number): CameraPose {
+  const { cx, cz, width, depth } = contourBox(house.contour),
+    alto = house.height + techo,
+    [g, e] = [(ENTERA.giro * Math.PI) / 180, (ENTERA.sube * Math.PI) / 180],
+    alzada = tan(FOV) * ENTERA.ocupa,
+    ancho = alzada * Math.max(aspect, 0.2);
+  // Cada esquina, medida desde el centro de la casa, pide una distancia: vale la mayor.
+  let d = 0;
+  for (const x of [-width / 2, width / 2])
+    for (const [z, techoAhi] of [[-depth / 2, alto], [depth / 2, alto], [depth / 2 + deck, house.height]] as const)
+      for (const y of [-alto / 2, techoAhi - alto / 2]) {
+        const hacia = x * Math.sin(g) + z * Math.cos(g),
+          cerca = hacia * Math.cos(e) + y * Math.sin(e);
+        d = Math.max(
+          d,
+          cerca + Math.abs(x * Math.cos(g) - z * Math.sin(g)) / ancho,
+          cerca + Math.abs(y * Math.cos(e) - hacia * Math.sin(e)) / alzada,
+        );
+      }
+  return pose(toWorld({ x: cx, z: cz }, house), turn({ x: Math.sin(g), z: Math.cos(g) }, house.rotation), d, e, alto / 2);
 }
 
 /** Encuadra la casa y toda la vegetación, mirando de tres cuartos. */

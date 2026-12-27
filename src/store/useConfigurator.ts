@@ -441,18 +441,25 @@ export function findStairSpot(c: HouseConfig, floor: number, prefer?: Stair, id 
   candidates.sort((p, q) => p.score - q.score);
   // Primero las que dejan un descanso libre de 1 m frente a la entrada y la salida (no sube de cara a una pared); si la casa
   // es tan chica que no hay, las de 0,85 m, y recién después cualquiera que entre.
-  const fits = candidates.filter((v) => free(v.s)).map((v) => v.s);
+  // Probar una escalera es lo caro: se prueban en orden y solo hasta dar con la que sirve, sin repetir ninguna.
+  const tested = new Map<Stair, boolean>();
+  const fits = ({ s }: { s: Stair }) => {
+    const known = tested.get(s) ?? free(s);
+    tested.set(s, known);
+    return known;
+  };
   const prev = c.stairs.find((o) => !o.exterior && o.floor === floor - 1);
   for (const need of [1, 0.85]) {
-    const found = fits.find((v) => {
-      const l = stairLanding(c, v, need);
+    const found = candidates.find((v) => {
+      if (!fits(v)) return false;
+      const l = stairLanding(c, v.s, need);
       if (l.entry < need - 1e-6 || l.exit < need - 1e-6) return false;
       // La escalera de abajo desemboca en esta planta: la nueva no puede quedar justo delante de su salida.
-      return !prev || stairLanding({ ...c, stairs: [...c.stairs, v] }, prev, need).exit >= need - 1e-6;
+      return !prev || stairLanding({ ...c, stairs: [...c.stairs, v.s] }, prev, need).exit >= need - 1e-6;
     });
-    if (found) return found;
+    if (found) return found.s;
   }
-  return fits[0] ?? null;
+  return candidates.find(fits)?.s ?? null;
 }
 /** Bedrooms/bathrooms that actually fit with the current area and floors. */
 export function placedRooms(c: HouseConfig) {

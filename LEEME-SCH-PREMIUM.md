@@ -23,7 +23,7 @@ se abre capa por capa.
 | Página | Qué tiene |
 | --- | --- |
 | `/` | Portada, Bienvenida, Nosotros, Sistemas constructivos, Servicios, Pilares, Obras, Proceso, entradas al diseñador y al cotizador, Redes, Preguntas y Contacto |
-| `/disenar` | El diseñador 3D y el plano 1:1 |
+| `/disenar` | El diseñador 3D, el plano 1:1 y la casa desde fotos (cómo activarla: `docs/casa-desde-fotos.md`) |
 | `/cotizar` | El cotizador completo. Se puede abrir ya cargado: `/cotizar?sistema=tradicional&m2=60` |
 | `/woodframe`, `/construccion-tradicional`, `/mobiliario` | Las tres páginas de servicios, con el mismo armado |
 | `/proyectos/<obra>` | Una página por cada una de las 12 obras |

@@ -80,25 +80,37 @@ float landscapeBayer( vec2 p ) {
 }`;
 
 const num = (v: number) => v.toFixed(3);
-/** La misma cuenta que `quedaALaVista`: `casa` es su centro en el espacio de la cámara y su radio. */
+/**
+ * La misma cuenta que `quedaALaVista`: `casa` es su centro en el espacio de la cámara y su radio (0 = no despejar). `uDespeje` es la
+ * casa y `uDespejeMalla`, la malla hecha desde fotos cuando se muestra al lado: cada una abre su propio hueco.
+ */
 const DESPEJE_GLSL = /* glsl */ `
 uniform vec4 uDespeje;
+uniform vec4 uDespejeMalla;
 float quedaALaVista( vec3 p, vec4 casa ) {
+  if ( casa.w <= 0.0 ) return 1.0;
   float lejos = length( casa.xyz ), hacia = dot( p, casa.xyz / lejos );
   float costado = sqrt( max( 0.0, dot( p, p ) - hacia * hacia ) );
   float fuera = smoothstep( ${num(DESPEJE.borde[0])}, ${num(DESPEJE.borde[1])}, costado / ( casa.w * max( hacia, 0.0 ) / lejos + ${num(DESPEJE.aire)} ) );
   float delante = 1.0 - smoothstep( lejos - casa.w * ${num(DESPEJE.hasta[0])}, lejos - casa.w * ${num(DESPEJE.hasta[1])}, hacia );
   return mix( 1.0, fuera, delante );
 }
+float quedaLibre( vec3 p ) {
+  return min( quedaALaVista( p, uDespeje ), quedaALaVista( p, uDespejeMalla ) );
+}
 // lo que se aparta entero (una casa, una barca): cuenta el punto de su esfera que queda más cerca de la línea de la vista
 float quedaEntera( vec3 medio, float radio, vec4 casa ) {
+  if ( casa.w <= 0.0 ) return 1.0;
   vec3 hacia = normalize( casa.xyz ), lado = medio - dot( medio, hacia ) * hacia;
   return quedaALaVista( medio - lado * min( 1.0, radio / max( length( lado ), 0.001 ) ), casa );
+}
+float quedaEntera( vec3 medio, float radio ) {
+  return min( quedaEntera( medio, radio, uDespeje ), quedaEntera( medio, radio, uDespejeMalla ) );
 }`;
 /**
  * Desvanecido tramado de lo que queda a menos de `uFadeNear` metros de la cámara y de lo que se interpone entre la cámara y la
- * casa (`uDespeje`, con radio 0 = no despejar). En el bosque, que se dibuja en instancias, se abre un hueco píxel por píxel; los
- * árboles que plantó la persona se desvanecen enteros (`vPlanta`), para que no queden puntas de ramas flotando.
+ * casa (`quedaLibre`). En el bosque, que se dibuja en instancias, se abre un hueco píxel por píxel; los árboles que plantó la
+ * persona se desvanecen enteros (`vPlanta`), para que no queden puntas de ramas flotando.
  */
 const FADE = /* glsl */ `
 #include <clipping_planes_fragment>
@@ -106,19 +118,26 @@ const FADE = /* glsl */ `
   float queda = 1.0;
   if ( uFadeNear > 0.0 ) queda = smoothstep( uFadeNear * 0.35, uFadeNear, length( vViewPosition ) );
   if ( vPlanta >= 0.0 ) queda = min( queda, vPlanta );
-  else if ( uDespeje.w > 0.0 ) queda = min( queda, quedaALaVista( - vViewPosition, uDespeje ) );
+  else queda = min( queda, quedaLibre( - vViewPosition ) );
   if ( queda < landscapeBayer( gl_FragCoord.xy ) ) discard;
 }`;
-/** La misma cuenta que `quedaDePlanta`. `uAlto`: alto de la especie (0 = no hace falta despejarla). */
+/** La misma cuenta que `quedaDePlanta`. */
+const PLANTA_GLSL = /* glsl */ `
+float quedaDePlanta( vec3 pie, vec3 eje, vec4 casa ) {
+  if ( casa.w <= 0.0 ) return 1.0;
+  vec3 hacia = normalize( casa.xyz );
+  vec3 a = pie - dot( pie, hacia ) * hacia, b = eje - dot( eje, hacia ) * hacia;
+  return quedaALaVista( pie + eje * clamp( - dot( a, b ) / max( dot( b, b ), 0.0001 ), 0.0, 1.0 ), casa );
+}`;
+/** `uAlto`: alto de la especie (0 = no hace falta despejarla). */
 const FADE_PLANTA = /* glsl */ `#include <begin_vertex>
 #ifdef USE_INSTANCING
   vPlanta = - 1.0;
 #else
   vPlanta = 1.0;
-  if ( uDespeje.w > 0.0 && uPlantados > 0.5 && uAlto > 0.0 ) {
-    vec3 pie = modelViewMatrix[ 3 ].xyz, eje = modelViewMatrix[ 1 ].xyz * uAlto, hacia = normalize( uDespeje.xyz );
-    vec3 a = pie - dot( pie, hacia ) * hacia, b = eje - dot( eje, hacia ) * hacia;
-    vPlanta = quedaALaVista( pie + eje * clamp( - dot( a, b ) / max( dot( b, b ), 0.0001 ), 0.0, 1.0 ), uDespeje );
+  if ( uPlantados > 0.5 && uAlto > 0.0 ) {
+    vec3 pie = modelViewMatrix[ 3 ].xyz, eje = modelViewMatrix[ 1 ].xyz * uAlto;
+    vPlanta = min( quedaDePlanta( pie, eje, uDespeje ), quedaDePlanta( pie, eje, uDespejeMalla ) );
   }
 #endif`;
 
@@ -130,6 +149,7 @@ export type FadeUniform = { value: number };
 export type Despeje = {
   cerca: FadeUniform;
   casa: { value: THREE.Vector4 };
+  malla: { value: THREE.Vector4 };
   plantados: FadeUniform;
 };
 
@@ -140,10 +160,11 @@ export function patchFade(
 ) {
   shader.uniforms.uFadeNear = despeje.cerca;
   shader.uniforms.uDespeje = despeje.casa;
+  shader.uniforms.uDespejeMalla = despeje.malla;
   shader.uniforms.uPlantados = despeje.plantados;
   shader.uniforms.uAlto = { value: alto };
   shader.vertexShader =
-    `uniform float uPlantados;\nuniform float uAlto;\nvarying float vPlanta;\n${DESPEJE_GLSL}\n${shader.vertexShader}`.replace(
+    `uniform float uPlantados;\nuniform float uAlto;\nvarying float vPlanta;\n${DESPEJE_GLSL}\n${PLANTA_GLSL}\n${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
       FADE_PLANTA,
     );
@@ -158,20 +179,21 @@ export function patchFade(
 export function patchHilos(shader: THREE.WebGLProgramParametersWithUniforms, despeje: Despeje) {
   shader.uniforms.uFadeNear = despeje.cerca;
   shader.uniforms.uDespeje = despeje.casa;
+  shader.uniforms.uDespejeMalla = despeje.malla;
   shader.vertexShader =
     `attribute vec4 dueno;\nvarying vec3 vVista;\nvarying float vEntero;\n${DESPEJE_GLSL}\n${shader.vertexShader}`.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
 vVista = mvPosition.xyz;
 vEntero = - 1.0;
-if ( uDespeje.w > 0.0 && dueno.w > 0.0 ) vEntero = quedaEntera( ( modelViewMatrix * vec4( dueno.xyz, 1.0 ) ).xyz, dueno.w, uDespeje );`,
+if ( uDespeje.w > 0.0 && dueno.w > 0.0 ) vEntero = quedaEntera( ( modelViewMatrix * vec4( dueno.xyz, 1.0 ) ).xyz, dueno.w );`,
     );
   shader.fragmentShader =
     `uniform float uFadeNear;\nvarying vec3 vVista;\nvarying float vEntero;\n${DESPEJE_GLSL}\n${shader.fragmentShader}`.replace(
       "#include <opaque_fragment>",
       `if ( uFadeNear > 0.0 ) diffuseColor.a *= smoothstep( uFadeNear * 0.35, uFadeNear, length( vVista ) );
 if ( vEntero >= 0.0 ) diffuseColor.a *= vEntero;
-else if ( uDespeje.w > 0.0 ) diffuseColor.a *= quedaALaVista( vVista, uDespeje );
+else diffuseColor.a *= quedaLibre( vVista );
 #include <opaque_fragment>`,
     );
 }

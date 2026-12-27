@@ -42,7 +42,7 @@ import { llanoEn } from "@/lib/apoyo";
 import { useEntorno } from "@/store/useEntorno";
 import { useRenderFx } from "@/store/useRenderFx";
 import { loadPBR, pbrProps } from "../pbr";
-import { useHouseVolume } from "../useHouseVolume";
+import { useHouseVolume, useVolumenDeMalla } from "../useHouseVolume";
 import { useMaterial } from "../useMaterial";
 import { CESPED_FILL, TEXTURE_TILE_M, type SoilTexture } from "./atlas";
 import { giroRad, useEscenarioVisto, useLandscapeLevel } from "./escenarioVisto";
@@ -95,12 +95,17 @@ const CERCA = { vista: 4.5, paseo: 1.3 } as const;
 const despeje: Despeje = {
   cerca: { value: CERCA.vista },
   casa: { value: new THREE.Vector4(0, 0, 0, 0) },
+  malla: { value: new THREE.Vector4(0, 0, 0, 0) },
   plantados: { value: 1 },
 };
 /** Las rocas también se apartan al girar alrededor de la casa, pero al caminar no: se trepan. */
 export const despejeRocas: Despeje = { ...despeje, cerca: { value: CERCA.vista } };
 /** Los pastos de médano son bajos y no llegan a tapar la casa: solo se apartan los que quedan contra la cámara. */
-const despejePastos: Despeje = { ...despeje, casa: { value: new THREE.Vector4(0, 0, 0, 0) } };
+const despejePastos: Despeje = {
+  ...despeje,
+  casa: { value: new THREE.Vector4(0, 0, 0, 0) },
+  malla: { value: new THREE.Vector4(0, 0, 0, 0) },
+};
 
 /* ------------------------------------------------------------------------------------------------ datos */
 
@@ -565,22 +570,33 @@ function casaEnPaisaje(house: HouseVolume, giro: Giro): { x: number; z: number; 
 }
 
 const TMP = new THREE.Vector3();
+type Esfera = { center: THREE.Vector3; r: number };
+/** Esfera que envuelve lo que no se tiene que tapar. */
+function esferaDe(v: HouseVolume): Esfera {
+  const c = casaEnPaisaje(v, 0);
+  return {
+    center: new THREE.Vector3(c.x, v.height * 0.42, c.z),
+    r: Math.hypot(c.r, v.height * 0.5),
+  };
+}
+/** La esfera en el espacio de la cámara, como la espera el sombreador (radio 0 = no hay nada que despejar). */
+function ponerEsfera(a: THREE.Vector4, e: Esfera | null, camera: THREE.Camera) {
+  if (!e) return a.set(0, 0, 0, 0);
+  const v = TMP.copy(e.center).applyMatrix4(camera.matrixWorldInverse);
+  return a.set(v.x, v.y, v.z, e.r);
+}
 /**
  * Deja la casa a la vista: lo que se interpone entre ella y la cámara se desvanece (salvo al caminar, que se ve como se vería
- * ahí). `despejar` va en `onBeforeRender` de cada malla con vegetación; `transparente` dice si un árbol plantado se ve
- * transparente desde esa cámara.
+ * ahí). Lo mismo con la malla hecha desde fotos, si está al lado. `despejar` va en `onBeforeRender` de cada malla con
+ * vegetación; `transparente` dice si un árbol plantado se ve transparente desde esa cámara.
  */
 export function useDespeje() {
   const house = useHouseVolume(),
+    alLado = useVolumenDeMalla(),
     paseo = useEntorno((s) => s.paseo),
     invalidate = useThree((s) => s.invalidate);
-  const casa = useMemo(() => {
-    const c = casaEnPaisaje(house, 0);
-    return {
-      center: new THREE.Vector3(c.x, house.height * 0.42, c.z),
-      r: paseo ? 0 : Math.hypot(c.r, house.height * 0.5),
-    };
-  }, [house, paseo]);
+  const casa = useMemo(() => (paseo ? null : esferaDe(house)), [house, paseo]),
+    malla = useMemo(() => (paseo || !alLado ? null : esferaDe(alLado)), [alLado, paseo]);
   useEffect(() => {
     despeje.cerca.value = paseo ? CERCA.paseo : CERCA.vista;
     despejeRocas.cerca.value = paseo ? 0 : CERCA.vista;
@@ -588,10 +604,10 @@ export function useDespeje() {
   }, [paseo, invalidate]);
   const despejar = useCallback<THREE.Object3D["onBeforeRender"]>(
     (_gl, _scene, camera) => {
-      const v = TMP.copy(casa.center).applyMatrix4(camera.matrixWorldInverse);
-      despeje.casa.value.set(v.x, v.y, v.z, casa.r);
+      ponerEsfera(despeje.casa.value, casa, camera);
+      ponerEsfera(despeje.malla.value, malla, camera);
     },
-    [casa],
+    [casa, malla],
   );
   const transparente = useCallback(
     (t: Tree, camera: THREE.Camera) => {
@@ -600,12 +616,13 @@ export function useDespeje() {
         const v = new THREE.Vector4(x, y, z, w).applyMatrix4(camera.matrixWorldInverse);
         return { x: v.x, y: v.y, z: v.z };
       };
-      const eje = ver(0, treeInfo(t.kind).height * t.scale, 0, 0);
-      return (
-        quedaDePlanta(ver(t.x, 0, t.z, 1), eje, ver(...casa.center.toArray(), 1), casa.r) < 0.5
+      const pie = ver(t.x, 0, t.z, 1),
+        eje = ver(0, treeInfo(t.kind).height * t.scale, 0, 0);
+      return [casa, malla].some(
+        (e) => e && quedaDePlanta(pie, eje, ver(...e.center.toArray(), 1), e.r) < 0.5,
       );
     },
-    [casa],
+    [casa, malla],
   );
   return { despejar, transparente };
 }

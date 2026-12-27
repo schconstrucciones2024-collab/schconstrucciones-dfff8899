@@ -114,13 +114,24 @@ describe("sombreados propios sobre three.js", () => {
         orm: new THREE.Texture(),
       },
       casa = { value: new THREE.Vector4(0, 0, -20, 6) },
-      corteza = createBarkMaterial(set, { cerca: { value: 4.5 }, casa, plantados: { value: 1 } });
+      malla = { value: new THREE.Vector4(0, 0, 0, 0) },
+      corteza = createBarkMaterial(set, {
+        cerca: { value: 4.5 },
+        casa,
+        malla,
+        plantados: { value: 1 },
+      });
     expect(corteza.userData.noAO).toBe(true);
     casa.value.w = 0; // caminando no se despeja nada
     expect(corteza.userData.noAO).toBe(false);
     const s = shaderEstandar();
     corteza.onBeforeCompile(s, null as unknown as THREE.WebGLRenderer);
     expect(s.fragmentShader).toContain("if ( queda < landscapeBayer( gl_FragCoord.xy ) ) discard;");
+    // la malla hecha desde fotos, cuando está al lado, abre su propio hueco además del de la casa
+    expect(s.uniforms.uDespeje).toBe(casa);
+    expect(s.uniforms.uDespejeMalla).toBe(malla);
+    expect(s.fragmentShader).toContain("queda = min( queda, quedaLibre( - vViewPosition ) );");
+    expect(s.vertexShader).toContain("quedaDePlanta( pie, eje, uDespejeMalla )");
     corteza.dispose();
   });
 
@@ -129,6 +140,7 @@ describe("sombreados propios sobre three.js", () => {
       hojas = createFoliageMaterial(new THREE.Texture(), {
         cerca: { value: 4.5 },
         casa: { value: new THREE.Vector4(0, 0, -20, 6) },
+        malla: { value: new THREE.Vector4(0, 0, 0, 0) },
         plantados: { value: 1 },
       });
     hojas.onBeforeCompile(s, null as unknown as THREE.WebGLRenderer);
@@ -178,6 +190,7 @@ describe("sombreados propios sobre three.js", () => {
       despeje = {
         cerca: { value: 4.5 },
         casa: { value: new THREE.Vector4(0, 0, -20, 6) },
+        malla: { value: new THREE.Vector4(0, 0, 0, 0) },
         plantados: { value: 1 },
       },
       color = new THREE.Color(0.5, 0.4, 0.3),
