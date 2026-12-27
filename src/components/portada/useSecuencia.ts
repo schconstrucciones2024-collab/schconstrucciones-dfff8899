@@ -19,7 +19,8 @@ const url = (formato: Formato, i: number) =>
 const EN_MEMORIA = 9;
 
 type Conexion = Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
-const ahorra = () => {
+/** Ahorro de datos activado o conexión muy lenta: no se baja nada que no se haya pedido. */
+export const ahorra = () => {
   const c = (navigator as Conexion).connection;
   return Boolean(c?.saveData) || /(^|-)2g$/.test(c?.effectiveType ?? "");
 };

@@ -22,7 +22,7 @@ se abre capa por capa.
 
 | Página | Qué tiene |
 | --- | --- |
-| `/` | Portada, Nosotros, Sistemas constructivos, Servicios, Pilares, Obras, Proceso, entradas al diseñador y al cotizador, Redes, Preguntas y Contacto |
+| `/` | Portada, Bienvenida, Nosotros, Sistemas constructivos, Servicios, Pilares, Obras, Proceso, entradas al diseñador y al cotizador, Redes, Preguntas y Contacto |
 | `/disenar` | El diseñador 3D y el plano 1:1 |
 | `/cotizar` | El cotizador completo. Se puede abrir ya cargado: `/cotizar?sistema=tradicional&m2=60` |
 | `/woodframe`, `/construccion-tradicional`, `/mobiliario` | Las tres páginas de servicios, con el mismo armado |
@@ -59,6 +59,13 @@ El titular, la casa y los textos no se pisan en ningún tamaño de pantalla. `po
 texto (`--bloque`), después la casa apoyada encima y el titular en lo que queda hasta la cabecera. En el celular cuenta el alto con la
 barra del navegador a la vista. Si se suma un renglón o un botón, hay que agrandar `--bloque`; donde no hay cielo para las letras, el
 titular va como texto al lado del botón.
+
+## Bienvenida
+
+Apenas termina la casa de la portada se abre una ventana a Punta del Diablo (`src/components/home/Bienvenida.tsx`): un solo video de
+diez segundos, sin sonido, con cuatro tomas aéreas que se funden una en otra y vuelven a empezar sin corte. Pesa 3,2 MB en computadora
+y 1,7 MB en celular, que tiene su propio encuadre vertical, y se descarga recién al acercarse. Se puede pausar; con movimiento reducido
+o con ahorro de datos queda la imagen fija hasta que la persona lo pone en marcha. Para rehacerlo: `tools/bienvenida/LEEME.md`.
 
 ## Obras
 
@@ -110,8 +117,8 @@ La app del celular (`expo/`) tiene su copia: después de cambiar precios u obras
 ## Imágenes y recursos
 
 - Las fotos van en WebP y en dos tamaños (`nombre.webp` y `nombre-800.webp`); `src/lib/img.ts` arma el resto.
-- Las tomas aéreas de Punta del Diablo, en Nosotros, salen de la portada de emebepropiedades.com. El dueño de SCH confirmó que son suyas.
-  Los textos y los cortes están en `src/config/tomasAereas.ts`; cómo rehacer el video, en `tools/costa/LEEME.md`.
+- Las tomas aéreas de Punta del Diablo de la bienvenida salen de la portada de emebepropiedades.com. El dueño de SCH confirmó que son
+  suyas (`tools/bienvenida/LEEME.md`).
 - Las fotos y los textos de las obras son de SCH. Todo lo que no es de SCH tiene licencia libre y está anotado:
 
 | Recurso | Licencia | Detalle |

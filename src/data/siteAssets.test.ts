@@ -26,6 +26,18 @@ function jpegSize(file: string) {
   throw new Error("JPEG sin SOF");
 }
 
+describe("video de la bienvenida", () => {
+  it("tiene las dos versiones y sus imágenes fijas, y no pesa de más", () => {
+    const codigo = read("src/components/home/Bienvenida.tsx");
+    const archivos = [...codigo.matchAll(/"(\/videos\/[^"]+)"/g)].map((m) => m[1]!);
+    expect(archivos.sort()).toEqual(["/videos/bienvenida-alto.mp4", "/videos/bienvenida-alto.webp", "/videos/bienvenida-ancho.mp4", "/videos/bienvenida-ancho.webp"]);
+    const pesa = (archivo: string) => statSync(root(`public${archivo}`)).size;
+    expect(pesa("/videos/bienvenida-ancho.mp4")).toBeLessThan(4_000_000);
+    expect(pesa("/videos/bienvenida-alto.mp4")).toBeLessThan(2_000_000);
+    for (const fija of archivos.filter((f) => f.endsWith(".webp"))) expect(pesa(fija), fija).toBeLessThan(250_000);
+  });
+});
+
 describe("imagen al compartir las páginas de servicio", () => {
   it("woodframe y tradicional tienen una imagen de 1200 × 630 que pesa poco", () => {
     expect(Object.keys(SHARE_IMAGES).sort()).toEqual(["/construccion-tradicional", "/woodframe"]);

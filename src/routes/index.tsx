@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/home/SiteFooter";
 import { SiteHeader } from "@/components/home/SiteHeader";
 import { ConversionEvents } from "@/components/home/ConversionEvents";
 import { Portada } from "@/components/portada/Portada";
+import { Bienvenida } from "@/components/home/Bienvenida";
 import { About } from "@/components/home/About";
 import { Services } from "@/components/home/Services";
 import { Sistemas } from "@/components/sistemas/Sistemas";
@@ -56,6 +57,7 @@ function Index() {
       <ConversionEvents />
       <main id="contenido">
         <Portada />
+        <Bienvenida />
         <About />
         <Sistemas />
         <Services />
