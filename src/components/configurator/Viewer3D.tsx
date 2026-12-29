@@ -52,6 +52,8 @@ import { Mar } from "./landscape/Mar";
 import { Rocas } from "./landscape/Rocas";
 import { useSuelo } from "./landscape/useApoyo";
 import { useAberturas } from "./aberturasVivas";
+import { AyudaDelPaseo, MiraDelPaseo } from "./AyudaDelPaseo";
+import { MouseDelPaseo, esTactil } from "./mouseDelPaseo";
 import { AberturasEnMarcha, PalancaPaseo, Paseo, type Palanca } from "./Paseo";
 import { PostFX, type PostApi } from "./PostFX";
 import { FixedReflections, SkyReflections } from "./Reflections";
@@ -208,10 +210,11 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     const g = goal.current,
       ctrl = controls.current;
     if (paseo) {
+      // (si la cámara venía yendo a una vista, por ejemplo a la vuelta de otro paseo, la que se guarda es esa)
       if (ctrl)
         antesDelPaseo.current = {
-          position: camera.position.toArray(),
-          target: ctrl.target.toArray(),
+          position: (g.moving ? g.position : camera.position).toArray(),
+          target: (g.moving ? g.target : ctrl.target).toArray(),
         };
       g.moving = g.tour = g.sweepNext = false;
       g.sweepT = -1;
@@ -225,8 +228,11 @@ function CameraRig({ resetKey, dragging, onCamera, onControls, nudge }: { resetK
     ctrl.target
       .copy(camera.position)
       .add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(6));
-    g.position.fromArray(antes.position);
-    g.target.fromArray(antes.target);
+    // Si en el medio se pidió otra vista (se entró desde el interior o cambió la casa), va a esa.
+    if (!g.moving) {
+      g.position.fromArray(antes.position);
+      g.target.fromArray(antes.target);
+    }
     g.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     g.moving = true;
     invalidate();
@@ -532,7 +538,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
     setPaseo = useEntorno((st) => st.setPaseo),
     palanca = useRef<Palanca>({ x: 0, y: 0 }),
     usarAbertura = useRef<(() => void) | null>(null),
-    [tactil, setTactil] = useState(false),
+    [tactil, setTactil] = useState(esTactil),
     // Pantalla completa: a pedido y, en el celular, siempre que se camina.
     [amplio, setAmplio] = useState(false),
     pleno = amplio || (paseo && tactil),
@@ -542,18 +548,21 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
   useEffect(() => {
     if (!paseo) return;
     setAyuda(true);
-    setTactil(window.matchMedia("(pointer: coarse)").matches);
+    setTactil(esTactil());
     const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     holder.current?.scrollIntoView({ block: "nearest", behavior: suave ? "smooth" : "auto" });
     holder.current?.focus({ preventScroll: true });
   }, [paseo]);
+  /** El foco vuelve al visor cuando el botón que se tocó desaparece: las teclas siguen valiendo. */
+  const alVisor = () => holder.current?.focus({ preventScroll: true });
   // El paseo es con la casa entera a la vista: cambiar de vista, mirar bajo la casa o apagar el entorno lo termina.
   useEffect(() => {
     if (paseo && (s.view !== "exterior" || s.underHouse || !landscape)) setPaseo(false);
   }, [paseo, s.view, s.underHouse, landscape, setPaseo]);
   /** Teclado con el foco en el visor: flechas para girar e inclinar, + y − para acercar y alejar, 0 o Inicio para volver. */
   const onKeyDown = (ev: KeyboardEvent<HTMLDivElement>) => {
-    if (amplio && !paseo && ev.key === "Escape") return setAmplio(false);
+    // (el Escape que termina el paseo llega acá con el paseo ya terminado, y atendido)
+    if (amplio && !paseo && !ev.defaultPrevented && ev.key === "Escape") return setAmplio(false);
     if (paseo || ev.target !== ev.currentTarget || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const step = ev.shiftKey ? 0.4 : 0.18;
     const actions: Record<string, () => void> = {
@@ -781,7 +790,8 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
         flechas para girar e inclinar la vista, más y menos para acercar y alejar, cero para volver
         a la vista inicial. Con el botón Caminar recorrés la casa y el entorno a la altura de los ojos:
         W, A, S y D para moverte, flechas izquierda y derecha para girar, E para abrir y cerrar la
-        puerta o la ventana que tengas adelante y Escape para terminar.
+        puerta o la ventana que tengas adelante y Escape para terminar. En una computadora, el mouse
+        mueve la mirada sin apretar ningún botón; el clic derecho lo suelta para usar los botones.
       </p>
       {palette && (
         <Canvas
@@ -874,6 +884,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             </SafeBoundary>
           )}
           <AberturasEnMarcha />
+          <MouseDelPaseo />
           {paseo && (
             <Paseo holder={holder} palanca={palanca} usar={usarAbertura} onAndar={() => setAyuda(false)} />
           )}
@@ -897,6 +908,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
         aria-hidden="true"
         className={`pointer-events-none absolute inset-0 bg-secondary transition-opacity duration-200 motion-reduce:transition-none ${velo ? "opacity-100" : "opacity-0"}`}
       />
+      {paseo && !tactil && <MiraDelPaseo />}
       <div className="taller-encima absolute inset-x-3 top-3 flex flex-wrap items-start gap-2">
         <div role="group" aria-label="Vistas" className="taller-vistas" data-paseo={paseo || undefined}>
           {views.map(({ id, name, Icon }) => (
@@ -909,7 +921,7 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             <button
               type="button"
               aria-pressed={paseo}
-              title="Recorré la casa y el entorno a la altura de los ojos"
+              title="Recorré la casa y el entorno a la altura de los ojos: el mouse mueve la mirada y Esc termina"
               onClick={() => {
                 if (!paseo && s.view !== "exterior") s.setView("exterior");
                 if (!paseo && s.underHouse) s.toggleUnder();
@@ -921,24 +933,32 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             </button>
           )}
           {paseo && (
-            <button type="button" onClick={() => setPaseo(false)}>
+            <button
+              type="button"
+              onClick={() => {
+                setPaseo(false);
+                alVisor();
+              }}
+            >
               <X size={16} aria-hidden="true" />
               Salir{tactil ? "" : " (Esc)"}
             </button>
           )}
         </div>
-        {paseo && (
-          <p className={`max-w-md bg-background px-3 py-2 text-xs leading-relaxed text-foreground ${ayuda ? "" : "max-sm:hidden"}`}>
-            {tactil
-              ? "Caminá con la palanca o tocando el piso. Arrastrá para mirar alrededor. Tocá una puerta o una ventana para abrirla o cerrarla."
-              : "Caminá con W A S D o las flechas (Mayús, más rápido) o con un clic en el piso. Arrastrá para mirar alrededor. Con E, o con un clic, abrís y cerrás puertas y ventanas."}
-          </p>
-        )}
+        {paseo && <AyudaDelPaseo tactil={tactil} corta={!ayuda} />}
       </div>
       {paseo && tactil && (
         <PalancaPaseo palanca={palanca} onChange={() => invalidateRef.current?.()} />
       )}
-      {paseo && <AvisoDeAbertura tactil={tactil} onUsar={() => usarAbertura.current?.()} />}
+      {paseo && (
+        <AvisoDeAbertura
+          tactil={tactil}
+          onUsar={() => {
+            usarAbertura.current?.();
+            alVisor();
+          }}
+        />
+      )}
       {(s.view === "interior" || s.view === "corte" || s.view === "planta") && s.config.floors > 1 && (
         <div className="absolute left-3 top-[4.25rem] flex gap-px">
           {Array.from({ length: s.config.floors }, (_, i) => (

@@ -19,6 +19,7 @@ import type { ForestKind } from "@/lib/landscape";
 import { solidosDelPueblo } from "@/lib/pueblo";
 import { solidosDeRocas } from "@/lib/rocas";
 import { camino, derecho } from "@/lib/caminos";
+import { MOUSE } from "@/lib/mirada";
 import {
   PASEO,
   acotarMirada,
@@ -60,16 +61,17 @@ import {
 } from "./aberturasVivas";
 import { useEscenarioVisto, useLandscapeData, useLandscapeLevel } from "./landscape/Landscape";
 import { useSuelo } from "./landscape/useApoyo";
+import { enLaVista, esTactil, mirarConMouse, useMouse } from "./mouseDelPaseo";
 import { aberturasDeLaCasa, entradaDe, solidosDeLaCasa, type DeckEnPlanta } from "./mundoDePaseo";
 import { useHouseVolume } from "./useHouseVolume";
 import { useParrilleroInfo } from "./useParrilleroInfo";
 
 /**
  * Paseo a pie por la casa y su entorno: la cámara queda a la altura de los ojos y se camina con el teclado, tocando el piso, con la
- * rueda o, en pantallas táctiles, con una palanca; arrastrando se mira alrededor. Puertas y ventanas se abren y se cierran. Las
- * reglas del cuerpo (choques, escalones, andar) están en `src/lib/paseo.ts`; las de las hojas, en `src/lib/aberturas.ts`, y qué hay
- * en la casa, en `mundoDePaseo.ts`. El componente existe solo mientras dura el paseo: al terminar, `CameraRig` vuelve a la vista
- * anterior y `AberturasEnMarcha` cierra lo que quedó abierto.
+ * rueda o, en pantallas táctiles, con una palanca. Para mirar alrededor se mueve el mouse, sin apretar nada (`mouseDelPaseo.ts`), o
+ * se arrastra el dedo. Puertas y ventanas se abren y se cierran. Las reglas del cuerpo (choques, escalones, andar) están en
+ * `src/lib/paseo.ts`; las de las hojas, en `src/lib/aberturas.ts`, y qué hay en la casa, en `mundoDePaseo.ts`. El componente existe
+ * solo mientras dura el paseo: al terminar, `CameraRig` vuelve a la vista anterior y `AberturasEnMarcha` cierra lo que quedó abierto.
  */
 
 /** Lo que pide la palanca en pantalla: al costado (x) y hacia adelante (y), de −1 a 1. */
@@ -79,6 +81,8 @@ export type Palanca = { x: number; y: number };
 const ENTRADA = 1.3;
 /** Con esta distancia caminada, la persona ya sabe cómo moverse (m). */
 const PRIMEROS_PASOS = 2;
+/** Con este giro del mouse, la persona ya está mirando hacia donde quiere: menos es el temblor de la mano (rad). */
+const MIRA_SOLA = 0.025;
 const suave = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 const menosMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -246,6 +250,11 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
     vGiro: 0,
     vMira: 0,
     arrastrando: false,
+    // cuánto movió la mirada con el mouse en este camino (rad): pasado `MIRA_SOLA`, la vista no se va sola para otro lado
+    miro: 0,
+    // con el puntero a la vista y pegado a un costado: hacia dónde sigue girando (−1 a 1) y a qué velocidad va (rad/s)
+    borde: 0,
+    vBorde: 0,
     empuje: 0,
     teclas: new Set<string>(),
     rapido: false,
@@ -269,7 +278,7 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
       ir = (x: number, z: number, y: number) => {
         s.ruta = camino(s.yo, { x, z }, y, vivo.current.mundo) ?? [];
         s.atras = s.girando = false;
-        s.trabado = 0;
+        s.trabado = s.miro = 0;
         s.abrir = s.mirarA = null;
         const fin = s.ruta.at(-1);
         s.llegada = fin
@@ -352,6 +361,8 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
     const baja = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.code === "Escape") {
+        // (atendida: con el visor en pantalla completa, el mismo Escape no lo achica también)
+        e.preventDefault();
         useEntorno.getState().setPaseo(false);
         return;
       }
@@ -378,24 +389,59 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
       s.teclas.clear();
       s.rapido = false;
     };
+    // Después de un clic en la página el foco no queda en ningún lado: Escape termina igual.
+    const escapa = (e: KeyboardEvent) => {
+      if (e.code === "Escape" && document.activeElement === document.body)
+        useEntorno.getState().setPaseo(false);
+    };
     el.addEventListener("keydown", baja);
+    window.addEventListener("keydown", escapa);
     window.addEventListener("keyup", sube);
     window.addEventListener("blur", suelta);
     el.addEventListener("focusout", suelta);
     return () => {
       el.removeEventListener("keydown", baja);
+      window.removeEventListener("keydown", escapa);
       window.removeEventListener("keyup", sube);
       window.removeEventListener("blur", suelta);
       el.removeEventListener("focusout", suelta);
     };
   }, [holder, invalidate, acciones]);
 
-  // Mouse y dedo: arrastrar mira alrededor (el paisaje acompaña al puntero), tocar el piso camina hasta ahí, tocar una puerta o una
-  // ventana la abre o la cierra, y la rueda avanza.
+  // Qué hay en un punto de la vista (de −1 a 1 en cada eje).
+  const buscar = useMemo(() => {
+    const rayo = new THREE.Raycaster(),
+      punto = new THREE.Vector2(),
+      hacia = (x: number, y: number) => {
+        rayo.setFromCamera(punto.set(x, y), camera);
+        const o = rayo.ray.origin.toArray() as [number, number, number],
+          d = rayo.ray.direction.toArray() as [number, number, number];
+        return [o, d, cortes(aberturas(), apertura, o, d)] as const;
+      };
+    return {
+      que: (x: number, y: number) => {
+        const [o, d, cortadas] = hacia(x, y);
+        return tocar(o, d, vivo.current.mundo, cortadas);
+      },
+      /** ¿Una puerta o una ventana? Se pregunta en cada cuadro: si la mirada no cruza ninguna, no hace falta recorrerla. */
+      esAbertura: (x: number, y: number) => {
+        const [o, d, cortadas] = hacia(x, y);
+        return cortadas.length > 0 && tocar(o, d, vivo.current.mundo, cortadas)?.que === "abertura";
+      },
+    };
+  }, [camera]);
+  // Mouse y dedo. Con el mouse se mira sin apretar nada (ver `mouseDelPaseo.ts`); con el dedo, arrastrando (el paisaje lo acompaña).
+  // Tocar el piso camina hasta ahí, tocar una puerta o una ventana la abre o la cierra, y la rueda avanza.
   useEffect(() => {
     const s = st.current,
-      rayo = new THREE.Raycaster(),
-      punto = new THREE.Vector2();
+      visor = holder.current,
+      tactil = esTactil(),
+      tocarEn = (x: number, y: number) => {
+        if (s.entrada < 1) return;
+        const t = buscar.que(x, y);
+        if (t?.que === "abertura" && t.id) acciones.tocarAbertura(t.id);
+        else if (t?.que === "piso") acciones.ir(t.x, t.z, t.y);
+      };
     let arrastre: {
       id: number;
       x: number;
@@ -409,16 +455,12 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
       vy: number;
       ultimo: number;
     } | null = null;
-    const apuntar = (e: PointerEvent) => {
-      const r = canvas.getBoundingClientRect();
-      punto.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
-      rayo.setFromCamera(punto, camera);
-      const o = rayo.ray.origin.toArray() as [number, number, number],
-        d = rayo.ray.direction.toArray() as [number, number, number];
-      return tocar(o, d, vivo.current.mundo, cortes(aberturas(), apertura, o, d));
+    // En un equipo táctil con mouse, el mouse también arrastra.
+    const cursor = (cual: string) => {
+      if (tactil) canvas.style.cursor = cual;
     };
     const baja = (e: PointerEvent) => {
-      if (arrastre || (e.pointerType === "mouse" && e.button !== 0)) return;
+      if (arrastre || (e.pointerType === "mouse" && (!tactil || e.button !== 0))) return;
       const t = performance.now();
       arrastre = {
         id: e.pointerId,
@@ -440,8 +482,8 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
     };
     const mueve = (e: PointerEvent) => {
       if (!arrastre) {
-        if (e.pointerType === "mouse")
-          canvas.style.cursor = apuntar(e)?.que === "abertura" ? "pointer" : "grab";
+        if (e.pointerType === "mouse" && tactil)
+          cursor(buscar.esAbertura(...enLaVista(canvas, e)) ? "pointer" : "grab");
         return;
       }
       if (e.pointerId !== arrastre.id) return;
@@ -458,7 +500,7 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
       arrastre.ultimo = ahora;
       arrastre.x = e.clientX;
       arrastre.y = e.clientY;
-      canvas.style.cursor = "grabbing";
+      cursor("grabbing");
       invalidate();
     };
     const sube = (e: PointerEvent) => {
@@ -468,16 +510,13 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
         toque = !a.movio && ahora - a.t < 450 && e.type === "pointerup";
       arrastre = null;
       s.arrastrando = false;
-      canvas.style.cursor = "grab";
+      cursor("grab");
       if (a.movio && e.pointerType !== "mouse" && ahora - a.ultimo < 60 && !menosMovimiento()) {
         s.vGiro = Math.max(-3, Math.min(3, a.vx));
         s.vMira = Math.max(-2, Math.min(2, a.vy));
         invalidate();
       }
-      if (!toque || s.entrada < 1) return;
-      const t = apuntar(e);
-      if (t?.que === "abertura" && t.id) acciones.tocarAbertura(t.id);
-      else if (t?.que === "piso") acciones.ir(t.x, t.z, t.y);
+      if (toque) tocarEn(...enLaVista(canvas, e));
     };
     const rueda = (e: WheelEvent) => {
       // Con Ctrl (o el gesto de acercar) el navegador agranda la página: no se lo pisa.
@@ -490,13 +529,36 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
       invalidate();
     };
     const antes = canvas.style.cursor;
-    canvas.style.cursor = "grab";
+    cursor("grab");
+    const dejarMouse =
+      tactil || !visor
+        ? null
+        : mirarConMouse(canvas, visor, {
+            gira: (giro, inclina) => {
+              // Mientras la cámara baja hasta los ojos, el mouse va tomando la mirada de a poco.
+              const k = suave(s.entrada);
+              s.rumboPedido += giro * k;
+              s.miraPedida = acotarMirada(s.miraPedida + inclina * k);
+              s.miro += Math.hypot(giro, inclina);
+              if (s.miro > MIRA_SOLA) s.mirarA = null;
+              invalidate();
+            },
+            inclinacion: () => s.miraPedida,
+            borde: (k) => {
+              s.borde = k;
+              if (k) invalidate();
+            },
+            toca: tocarEn,
+            hayAbertura: buscar.esAbertura,
+            avanza: rueda,
+          });
     canvas.addEventListener("pointerdown", baja);
     canvas.addEventListener("pointermove", mueve);
     canvas.addEventListener("pointerup", sube);
     canvas.addEventListener("pointercancel", sube);
     canvas.addEventListener("wheel", rueda, { passive: false });
     return () => {
+      dejarMouse?.();
       canvas.style.cursor = antes;
       canvas.removeEventListener("pointerdown", baja);
       canvas.removeEventListener("pointermove", mueve);
@@ -504,7 +566,7 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
       canvas.removeEventListener("pointercancel", sube);
       canvas.removeEventListener("wheel", rueda);
     };
-  }, [camera, canvas, holder, invalidate, acciones]);
+  }, [camera, canvas, holder, invalidate, acciones, buscar]);
 
   const tmp = useMemo(
     () => ({
@@ -540,6 +602,10 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
       s.rumboPedido += s.vGiro * dt;
       s.miraPedida = acotarMirada(s.miraPedida + s.vMira * dt);
     }
+    // Con el puntero a la vista y pegado a un costado, sigue girando hacia ahí.
+    s.vBorde += (-s.borde * MOUSE.borde - s.vBorde) * sigue(6);
+    if (!s.borde && Math.abs(s.vBorde) < 0.004) s.vBorde = 0;
+    s.rumboPedido += s.vBorde * dt;
 
     // Hacia dónde se quiere ir, y a qué velocidad
     let quiere: Point = velocidadPedida(
@@ -568,7 +634,7 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
           : Math.min(PASEO.andar * (falta > 7 ? 1.55 : 1), 0.22 + falta * 1.9);
       quiere = { x: (dx / d) * v, z: (dz / d) * v };
       // La mirada acompaña: si el camino dobla, se gira hacia donde se va.
-      if (!s.arrastrando && !s.atras && !quieto && d > 0.5) {
+      if (!s.arrastrando && s.miro < MIRA_SOLA && !s.atras && !quieto && d > 0.5) {
         const dif = anguloCerca(rumboHacia(yo, proximo), s.rumboPedido) - s.rumboPedido;
         s.girando = Math.abs(dif) > (s.girando ? 0.12 : 0.62);
         if (s.girando) s.rumboPedido += Math.max(-1.7, Math.min(1.7, dif * 2.4)) * dt;
@@ -584,8 +650,12 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
       const ab = aberturaPorId(s.abrir);
       if (!ab || Math.hypot(ab.x - yo.x, ab.z - yo.z) > PASEO.alcance + 0.3) s.abrir = null;
       else {
-        s.mirarA ??= { x: ab.x, y: ab.base + ab.antepecho + ab.alto * 0.55, z: ab.z };
-        const falta = Math.abs(anguloCerca(rumboHacia(yo, s.mirarA), s.rumbo) - s.rumbo);
+        // (si está mirando hacia otro lado con el mouse, la abre sin llevarle la vista)
+        if (s.miro < MIRA_SOLA)
+          s.mirarA ??= { x: ab.x, y: ab.base + ab.antepecho + ab.alto * 0.55, z: ab.z };
+        const falta = s.mirarA
+          ? Math.abs(anguloCerca(rumboHacia(yo, s.mirarA), s.rumbo) - s.rumbo)
+          : 0;
         if (quieto || falta < 0.4) {
           const id = s.abrir;
           s.abrir = null;
@@ -662,6 +732,10 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
         abierta = ab ? estaAbierta(ab.id) : false;
       if ((ab?.id ?? null) !== (adelante?.id ?? null) || (adelante && adelante.abierta !== abierta))
         useAberturas.setState({ adelante: ab ? { id: ab.id, nombre: ab.nombre, abierta } : null });
+      // Con el puntero capturado, el clic es en el centro: se marca cuándo da en una puerta o una ventana.
+      const { modo, apunta } = useMouse.getState(),
+        enLaMira = modo === "capturado" && buscar.esAbertura(0, 0);
+      if (enLaMira !== apunta) useMouse.setState({ apunta: enLaMira });
     }
     if (marca.current) {
       const m = s.ruta.length && !s.atras ? s.llegada : null;
@@ -679,6 +753,7 @@ export function Paseo({ holder, palanca, usar, onAndar }: PaseoProps) {
       mando.y !== 0 ||
       s.vGiro !== 0 ||
       s.vMira !== 0 ||
+      s.vBorde !== 0 ||
       enMovimiento(yo) ||
       Math.abs(s.rumboPedido - s.rumbo) + Math.abs(s.miraPedida - s.mira) > 0.0005
     )

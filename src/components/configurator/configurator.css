@@ -58,6 +58,8 @@
 /* Cómo se mira la casa: una cinta sobre el visor. */
 .taller-encima { container-type: inline-size; }
 .taller-vistas { display: flex; gap: 1px; }
+/* Si no entran con sus dibujos quedan los nombres solos: «Caminar» es la última y se cortaba en ventanas de 1024 a 1100 px. */
+@container (max-width: 39rem) { .taller-vistas:not([data-paseo]) > button > svg { display: none; } }
 /* Caminando, si no entran todas las vistas quedan solo «Caminar» y «Salir». */
 @container (max-width: 46rem) { .taller-vistas[data-paseo] > [data-vista] { display: none; } }
 .taller-vistas > button {
@@ -77,6 +79,18 @@
 .taller-vistas > button:hover { background: var(--secondary); }
 .taller-vistas > button[aria-pressed="true"] { background: var(--elegido); color: var(--elegido-texto); }
 .taller-vistas > button:focus-visible { outline-offset: -4px; }
+
+/* Caminando con el puntero capturado: un punto donde va a actuar el clic. Sobre una puerta o una ventana se abre en un aro. */
+.paseo-mira {
+  width: 0.4rem;
+  height: 0.4rem;
+  border: 0 solid var(--laton);
+  border-radius: 50%;
+  background: var(--cal);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--negro) 60%, transparent);
+  transition: width 0.15s ease, height 0.15s ease, border-width 0.15s ease;
+}
+.paseo-mira[data-apunta] { width: 1.6rem; height: 1.6rem; border-width: 0.2rem; background: transparent; }
 
 /* ---------- Riel ---------- */
 .taller-riel > button {
@@ -273,4 +287,4 @@ html:has(.config-viewer[data-pleno]) { overflow: hidden; }
 @media (min-width: 40rem) { .guia-pasos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 80rem) { .guia-pasos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
-@media (prefers-reduced-motion: reduce) { .entornos-foto > img, .entornos-foto::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .entornos-foto > img, .entornos-foto::after, .paseo-mira { transition: none; } }

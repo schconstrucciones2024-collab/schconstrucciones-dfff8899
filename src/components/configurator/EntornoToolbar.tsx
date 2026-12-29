@@ -115,6 +115,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
   };
   const caminar = (on: boolean) => {
     if (on && view !== "exterior") setView("exterior");
+    if (on && underHouse) toggleUnder();
     e.setPaseo(on);
   };
   // El panel tapa medio visor y se quedaría con el teclado: al salir a caminar, desde acá o desde el visor, se cierra.
@@ -163,7 +164,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
             {e.landscape && (
               <button
                 type="button"
-                title="Recorré el entorno a la altura de los ojos"
+                title="Recorré el entorno a la altura de los ojos: el mouse mueve la mirada y Esc termina"
                 className={chip(e.paseo)}
                 aria-pressed={e.paseo}
                 onClick={() => caminar(!e.paseo)}
@@ -175,8 +176,9 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
             <p className="basis-full text-xs text-muted-foreground">En las vistas exteriores la cámara no atraviesa el suelo ni las paredes de la casa. En la vista interior se mantiene por encima del piso.</p>
             <p className="basis-full text-xs text-muted-foreground">
               Con el teclado, con el visor seleccionado: flechas para girar e inclinar, + y − para
-              acercar y alejar, 0 para volver a la vista inicial. Caminando: W, A, S y D para
-              moverte, las flechas de los lados para girar y Escape para terminar.
+              acercar y alejar, 0 para volver a la vista inicial. Caminando: el mouse para mirar,
+              sin apretar nada; W, A, S y D para moverte, las flechas de los lados para girar y
+              Escape para terminar.
             </p>
           </div>
         );
@@ -286,7 +288,7 @@ export function EntornoToolbar({ onStep }: { onStep: (step: number) => void }) {
                 )}
                 <button
                   type="button"
-                  title="Recorré el entorno a la altura de los ojos"
+                  title="Recorré el entorno a la altura de los ojos: el mouse mueve la mirada y Esc termina"
                   className={chip(e.paseo)}
                   aria-pressed={e.paseo}
                   onClick={() => caminar(!e.paseo)}
