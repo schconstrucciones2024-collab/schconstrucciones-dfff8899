@@ -1,8 +1,6 @@
 /**
- * Cielo y luz según la hora del día (0–24). Son funciones puras: no usan Three.
- * El visor las evalúa en cada cuadro de la transición y aplica el resultado a las luces, la niebla,
- * el domo del cielo y la exposición; así las pruebas cubren los valores sin necesidad de WebGL.
- * Los colores son sRGB (#rrggbb).
+ * Hora del día (0–24): dónde están el sol y la luna, y los colores de la noche. Son funciones puras: no usan Three. De día el cielo, el sol y la
+ * luz ambiente salen de la cuenta de la atmósfera (`cieloDeLaHora.ts`). Los colores son sRGB (#rrggbb).
  */
 export type Vec3 = [number, number, number];
 
@@ -10,96 +8,26 @@ export type SkyKey = {
   hour: number;
   zenith: string;
   horizon: string;
-  fog: string;
-  light: string;
-  lightI: number;
-  ambient: string;
-  ambientI: number;
-  exposure: number;
-  env: number;
+  /** Cuán limpio se ve el aire (0–1): de noche la bruma está más cerca. */
+  air: number;
   stars: number;
   glow: number;
 };
 
 /** Cuadros clave: del amanecer al anochecer. La hora 24 repite la 0 para que el ciclo cierre. */
 export const SKY_KEYS: SkyKey[] = [
-  {
-    hour: 0,
-    zenith: "#060914",
-    horizon: "#111a30",
-    fog: "#0f172b",
-    light: "#a3b3d4",
-    lightI: 0.38,
-    ambient: "#7c8aac",
-    ambientI: 0.38,
-    exposure: 1.12,
-    env: 0.16,
-    stars: 1,
-    glow: 1,
-  },
-  {
-    hour: 5,
-    zenith: "#0d1530",
-    horizon: "#343a5a",
-    fog: "#2a2f4a",
-    light: "#a3b3d4",
-    lightI: 0.38,
-    ambient: "#7c8aac",
-    ambientI: 0.38,
-    exposure: 1.1,
-    env: 0.15,
-    stars: 0.6,
-    glow: 1,
-  },
-  { hour: 6.5, zenith: "#3d5a8c", horizon: "#f2a56a", fog: "#d9a98a", light: "#ffb27a", lightI: 1.2, ambient: "#c9b0a8", ambientI: 0.45, exposure: 1, env: 0.55, stars: 0, glow: 0.25 },
-  { hour: 9, zenith: "#3f7fc4", horizon: "#b9d7ee", fog: "#c9dcea", light: "#fff1dc", lightI: 2.2, ambient: "#dfe9f2", ambientI: 0.65, exposure: 1, env: 0.9, stars: 0, glow: 0 },
-  { hour: 13, zenith: "#2f78c4", horizon: "#cfe6f5", fog: "#d6e8f3", light: "#fffaf0", lightI: 2.5, ambient: "#eef3f7", ambientI: 0.7, exposure: 1, env: 1, stars: 0, glow: 0 },
-  { hour: 18, zenith: "#3a6fb0", horizon: "#f0c890", fog: "#e0c9a8", light: "#ffd59a", lightI: 1.8, ambient: "#f1dcc4", ambientI: 0.55, exposure: 1, env: 0.8, stars: 0, glow: 0 },
-  {
-    hour: 19.7,
-    zenith: "#3a4a7a",
-    horizon: "#ee7a50",
-    fog: "#94828c",
-    light: "#ff8f5a",
-    lightI: 0.9,
-    ambient: "#a89cae",
-    ambientI: 0.42,
-    exposure: 1.15,
-    env: 0.6,
-    stars: 0.2,
-    glow: 0.75,
-  },
-  {
-    hour: 21,
-    zenith: "#101a3a",
-    horizon: "#35395c",
-    fog: "#262b46",
-    light: "#a3b3d4",
-    lightI: 0.38,
-    ambient: "#7c8aac",
-    ambientI: 0.38,
-    exposure: 1.1,
-    env: 0.2,
-    stars: 0.6,
-    glow: 1,
-  },
-  {
-    hour: 24,
-    zenith: "#060914",
-    horizon: "#111a30",
-    fog: "#0f172b",
-    light: "#a3b3d4",
-    lightI: 0.38,
-    ambient: "#7c8aac",
-    ambientI: 0.38,
-    exposure: 1.12,
-    env: 0.16,
-    stars: 1,
-    glow: 1,
-  },
+  { hour: 0, zenith: "#060914", horizon: "#111a30", air: 0.16, stars: 1, glow: 1 },
+  { hour: 5, zenith: "#0d1530", horizon: "#27365a", air: 0.15, stars: 0.6, glow: 1 },
+  { hour: 6.5, zenith: "#3d5a8c", horizon: "#f2a56a", air: 0.55, stars: 0, glow: 0.25 },
+  { hour: 9, zenith: "#3f7fc4", horizon: "#b9d7ee", air: 0.9, stars: 0, glow: 0 },
+  { hour: 13, zenith: "#2f78c4", horizon: "#cfe6f5", air: 1, stars: 0, glow: 0 },
+  { hour: 18, zenith: "#3a6fb0", horizon: "#f0c890", air: 0.8, stars: 0, glow: 0 },
+  { hour: 19.7, zenith: "#3a4a7a", horizon: "#ee7a50", air: 0.6, stars: 0.2, glow: 0.75 },
+  { hour: 21, zenith: "#101a3a", horizon: "#27375c", air: 0.2, stars: 0.6, glow: 1 },
+  { hour: 24, zenith: "#060914", horizon: "#111a30", air: 0.16, stars: 1, glow: 1 },
 ];
 
-/** Luz de luna: la que queda como luz principal cuando el sol ya se puso. */
+/** Luz de luna: la que da sombra cuando el sol ya se puso. */
 export const MOONLIGHT = { color: "#a3b3d4", intensity: 0.38 } as const;
 
 export const HOUR_DAY = 13;
@@ -131,21 +59,10 @@ export type SkyState = {
   hour: number;
   zenith: string;
   horizon: string;
-  fog: string;
   fogNear: number;
   fogFar: number;
-  light: string;
-  lightI: number;
-  /** Posición de la luz principal (sol de día, luna de noche), a unos 22 m del origen. */
-  lightPos: Vec3;
   sunDir: Vec3;
   moonDir: Vec3;
-  /** 0 = luna, 1 = sol. */
-  sunWeight: number;
-  ambient: string;
-  ambientI: number;
-  exposure: number;
-  env: number;
   stars: number;
   glow: number;
   /** 0 = de noche, 1 = de día (sol por encima del horizonte). */
@@ -170,85 +87,19 @@ export function skyAt(hourIn: number): SkyState {
   while (i < SKY_KEYS.length - 2 && hour >= (SKY_KEYS[i + 1] as SkyKey).hour) i++;
   const a = SKY_KEYS[i] as SkyKey, b = SKY_KEYS[i + 1] as SkyKey;
   const t = easeInOut((hour - a.hour) / (b.hour - a.hour));
-  const sun = sunDirection(hour), moon = moonDirection(hour);
-  const sunWeight = smoothstep(0.02, 0.22, sun[1]);
-  const moonUp = smoothstep(0.02, 0.22, moon[1]) * (1 - sunWeight);
-  const wSun = sunWeight, wMoon = moonUp;
-  const total = wSun + wMoon || 1;
-  const dir: Vec3 = [
-    (sun[0] * wSun + moon[0] * wMoon) / total,
-    Math.max(0.12, (sun[1] * wSun + moon[1] * wMoon) / total),
-    (sun[2] * wSun + moon[2] * wMoon) / total,
-  ];
-  const n = Math.hypot(...dir) || 1;
-  const R = 22;
-  // El sol pierde fuerza al bajar y se apaga en el horizonte; después queda la luz del cielo y sube, apenas, la de la luna.
-  const sol = smoothstep(-0.02, 0.3, sun[1]),
-    luna = smoothstep(0.02, 0.3, moon[1]) * (1 - sol);
+  const sun = sunDirection(hour);
   return {
     hour,
     zenith: lerpHex(a.zenith, b.zenith, t),
     horizon: lerpHex(a.horizon, b.horizon, t),
-    fog: lerpHex(a.fog, b.fog, t),
     fogNear: 35,
-    fogFar: lerp(90, 70, 1 - smoothstep(0, 1, lerp(a.env, b.env, t))),
-    light: lerpHex(MOONLIGHT.color, lerpHex(a.light, b.light, t), sol / (sol + luna || 1)),
-    lightI: lerp(a.lightI, b.lightI, t) * sol + MOONLIGHT.intensity * luna,
-    lightPos: [(dir[0] / n) * R, (dir[1] / n) * R, (dir[2] / n) * R],
+    fogFar: lerp(70, 90, smoothstep(0, 1, lerp(a.air, b.air, t))),
     sunDir: sun,
-    moonDir: moon,
-    sunWeight,
-    ambient: lerpHex(a.ambient, b.ambient, t),
-    ambientI: lerp(a.ambientI, b.ambientI, t),
-    exposure: lerp(a.exposure, b.exposure, t),
-    env: lerp(a.env, b.env, t),
+    moonDir: moonDirection(hour),
     stars: lerp(a.stars, b.stars, t),
     glow: lerp(a.glow, b.glow, t),
     day: smoothstep(-0.05, 0.2, sun[1]),
   };
-}
-
-export type LightBalance = { sun: number; ambient: number; env: number };
-/** sRGB (0–255) a lineal (0–1). */
-const toLinear = (v: number) =>
-  v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
-/** Cuánto ilumina el cielo: el promedio, en luz lineal, del cenit y del horizonte. */
-const skyBrightness = (s: Pick<SkyState, "zenith" | "horizon">) =>
-  [s.zenith, s.horizon].reduce((sum, hex) => {
-    const [r, g, b] = hexToRgb(hex).map(toLinear) as Vec3;
-    return sum + (0.2126 * r + 0.7152 * g + 0.0722 * b) / 2;
-  }, 0);
-
-/**
- * Reparto entre el sol y la luz de relleno. El cielo ya ilumina todas las caras: de día la luz ambiente pareja casi se apaga y el
- * sol sube, como en una foto de día claro. Así las sombras tienen cuerpo y los materiales no se lavan.
- *
- * `skyLit`: los reflejos se recalculan con el cielo de cada hora (calidades Alta y Ultra). Si no, son siempre los del mediodía
- * (Económica) y lo que cambia con la hora es su intensidad: baja tanto como el cielo que se ve.
- */
-export function lightBalance(
-  s: Pick<SkyState, "lightI" | "ambientI" | "env" | "day" | "zenith" | "horizon">,
-  skyLit: boolean,
-): LightBalance {
-  return {
-    sun: s.lightI * lerp(1, 1.8, s.day),
-    ambient: s.ambientI * lerp(1, 0.1, s.day),
-    env: skyLit ? s.env : s.env * Math.min(1, skyBrightness(s) / skyBrightness(skyAt(HOUR_DAY))),
-  };
-}
-
-/**
- * Luz que devuelve el suelo hacia arriba (lineal): su color por lo que recibe del sol y del cielo. Es lo que ilumina aleros,
- * cielorrasos y la parte baja de los muros. `share` es la parte del suelo cercano que no está en sombra.
- */
-export function groundBounce(s: SkyState, groundHex: string, share = 0.55): Vec3 {
-  const sun =
-      (lightBalance(s, true).sun * Math.max(0, s.lightPos[1] / Math.hypot(...s.lightPos))) /
-      Math.PI,
-    light = hexToRgb(s.light).map(toLinear) as Vec3,
-    sky = hexToRgb(s.horizon).map(toLinear) as Vec3,
-    albedo = hexToRgb(groundHex).map(toLinear) as Vec3;
-  return albedo.map((a, i) => a * (sun * share * (light[i] ?? 0) + 0.35 * (sky[i] ?? 0))) as Vec3;
 }
 
 /**

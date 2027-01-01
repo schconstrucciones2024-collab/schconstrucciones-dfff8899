@@ -1,5 +1,17 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FINISH_MATERIALS, MATERIAL_BOARDS, MATERIAL_NAMES, MATERIAL_TILE_M, materialTextureUrl, type MaterialKind } from "./materials";
+import {
+  FINISH_MATERIALS,
+  MATERIAL_BOARDS,
+  MATERIAL_NAMES,
+  MATERIAL_TABLAS,
+  MATERIAL_TILE_M,
+  materialSwatchUrl,
+  materialTextureUrl,
+  materialTile,
+  type MaterialKind,
+} from "./materials";
 import { FINISHES_BY_SYSTEM } from "./systems";
 
 /** El revestimiento exterior es gris claro en las tres terminaciones. */
@@ -68,7 +80,7 @@ describe("texturas PBR del visor 3D", () => {
     expect(materialTextureUrl("chapa", "albedo")).toBe("/textures/chapa/albedo.webp"); // la chapa acanalada de pared no cambia
   });
 
-  it("la arena y el pasto se repiten cada 2 m, los pisos de baldosas según su tamaño, el fenólico por placas y el resto cada 1 m", () => {
+  it("la arena y el pasto se repiten cada 2 m, los pisos de baldosas según su tamaño, el fenólico por placas, los revoques y hormigones según su foto y el resto cada 1 m", () => {
     expect(MATERIAL_TILE_M.arena).toBe(2);
     expect(MATERIAL_TILE_M.pasto).toBe(2);
     expect(MATERIAL_TILE_M.ceramico).toBe(0.9); // 2 × 2 baldosas de 45 cm
@@ -77,7 +89,52 @@ describe("texturas PBR del visor 3D", () => {
     expect(MATERIAL_TILE_M.ceramicoBano).toBe(0.6); // dos hiladas de baldosas de 60 × 30 cm
     expect(MATERIAL_TILE_M.chapaTrapezoidal).toBe(0.8); // 8 nervios de 10 cm
     expect(MATERIAL_TILE_M.chapones).toBe(2.44); // dos placas de fenólico de 1,22 × 2,44 m
-    const own = new Set<MaterialKind>(["arena", "pasto", "ceramico", "porcelanato", "ceramicoAntideslizante", "ceramicoBano", "chapaTrapezoidal", "chapones"]);
+    // superficies lisas y grandes: la foto entera, para que en una pared larga no se note que se repite
+    expect(MATERIAL_TILE_M.revoque).toBe(1.6);
+    expect(MATERIAL_TILE_M.revoqueFino).toBe(2);
+    expect(MATERIAL_TILE_M.hormigon).toBe(2);
+    expect(MATERIAL_TILE_M.membrana).toBe(3);
+    const own = new Set<MaterialKind>([
+      "arena",
+      "pasto",
+      "ceramico",
+      "porcelanato",
+      "ceramicoAntideslizante",
+      "ceramicoBano",
+      "chapaTrapezoidal",
+      "chapones",
+      "revoque",
+      "revoqueFino",
+      "hormigon",
+      "membrana",
+    ]);
     for (const kind of kinds.filter((k) => !own.has(k))) expect(MATERIAL_TILE_M[kind] ?? 1).toBe(1);
+  });
+
+  it("las tablas tienen su ancho real y la muestra, el largo de la tabla: no se estiran", () => {
+    for (const [kind, { ancho, largo }] of Object.entries(MATERIAL_TABLAS) as [
+      MaterialKind,
+      { ancho: number; largo: number },
+    ][]) {
+      const b = MATERIAL_BOARDS[kind]!,
+        [x, y] = materialTile(kind),
+        [aLoLargo, aLoAncho] = b.vertical ? [y, x] : [x, y];
+      expect(aLoLargo, kind).toBe(largo);
+      expect(aLoAncho / b.boards, kind).toBeCloseTo(ancho, 6);
+      expect(ancho, kind).toBeGreaterThan(0.06);
+      expect(ancho, kind).toBeLessThan(0.16);
+      expect(largo, kind).toBeGreaterThan(1.8);
+    }
+    expect(materialTile("revoque")).toEqual([1.6, 1.6]);
+    expect(materialTile("drywall")).toEqual([1, 1]);
+  });
+
+  it("la ficha de las tablas muestra las juntas que en el visor se dibujan solas", () => {
+    for (const kind of Object.keys(MATERIAL_TABLAS) as MaterialKind[]) {
+      const url = materialSwatchUrl(kind);
+      expect(url).toBe(`/textures/${kind}/ficha.webp`);
+      expect(existsSync(join(process.cwd(), "public", url)), url).toBe(true);
+    }
+    expect(materialSwatchUrl("revoque")).toBe("/textures/revoque/albedo-512.webp");
   });
 });

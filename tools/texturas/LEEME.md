@@ -2,7 +2,7 @@
 
 Genera los mapas PBR que usa el visor 3D (`public/textures/<material>/`). No forma parte del build de la web: solo hace falta si querés cambiar o regenerar una textura.
 
-Cada material tiene `albedo` (color sRGB), `normal` (relieve, convención OpenGL) y `orm` (R = oclusión, G = rugosidad, B = metal, sin usar), en WebP de 1024 px y de 512 px (celulares). Una repetición mide 1 m salvo las que figuran en `MATERIAL_TILE_M` (`src/config/materials.ts`), y todas se repiten sin costuras.
+Cada material tiene `albedo` (color sRGB), `normal` (relieve, convención OpenGL) y `orm` (R = oclusión, G = rugosidad, B = metal, sin usar), en WebP de 1024 px y de 512 px (celulares); las de tablas enteras miden el doble de largo (2048 × 1024 px y 1024 × 512 px). Una repetición mide 1 m salvo las que figuran en `MATERIAL_TILE_M` y `MATERIAL_TABLAS` (`src/config/materials.ts`), y todas se repiten sin costuras.
 
 Requisitos: Python 3, `numpy`, `scipy`, `pillow`.
 
@@ -12,7 +12,8 @@ Casi todos los materiales salen de fotos escaneadas de materiales reales de [Pol
 
 `escaneadas.py` las adapta al visor:
 
-- **Escala real:** la muestra mide lo que dice `MATERIAL_TILE_M` y las maderas tienen la misma cantidad de tablas por muestra que `MATERIAL_BOARDS`, cortadas justo en las juntas.
+- **Escala real:** la muestra mide lo que dice `MATERIAL_TILE_M` y las maderas tienen la misma cantidad de tablas por muestra que `MATERIAL_BOARDS`. Revoques, hormigón y membrana usan la foto entera, a su tamaño: cuanto más grande la muestra, menos se nota que se repite.
+- **Tablas a tamaño real:** machimbre, lambriz, piso y siding usan tiras de las tablas de la foto con el ancho de la terminación y todo su largo (1,89 o 2,08 m), sin estirarlas. La junta no va en la imagen: el visor la calcula en cada píxel con sus medidas (bisel y luz entre tablas, o el solape del siding con la sombra que da a esa hora; `JUNTA_GLSL` en `src/components/configurator/pbr.ts`). Por eso la ficha de materiales usa `ficha.webp`, que sí las trae.
 - **Sin costuras:** donde la muestra no coincide con el tamaño de la foto, el borde se funde con la continuación de la foto, conservando el contraste.
 - **Color y rugosidad:** el color medio y la rugosidad media son los de la terminación, con las variaciones de la foto.
 - **Sin repetición a la vista:** de eso se ocupa el visor. Cada tabla, placa o baldosa toma otra parte de la muestra, girada y con su tono, y los revoques, hormigones y suelos leen la muestra desde puntos distintos que se funden (`REPARTO` en `src/components/configurator/pbr.ts`).
@@ -21,7 +22,7 @@ Casi todos los materiales salen de fotos escaneadas de materiales reales de [Pol
 | --- | --- | --- |
 | pasto | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
 | arena | [Sand 03](https://polyhaven.com/a/sand_03) | Charlotte Baglioni |
-| hormigon | [Plaster Grey 04](https://polyhaven.com/a/plaster_grey_04) | Rob Tuytel |
+| hormigon | [Concrete042A](https://ambientcg.com/a/Concrete042A) | ambientCG |
 | hormigonLiso (losa y mesada del parrillero) | [White Plaster 02](https://polyhaven.com/a/white_plaster_02) | Rob Tuytel |
 | revoque | [Plaster001](https://ambientcg.com/a/Plaster001) | ambientCG |
 | revoqueFino | [White Stucco](https://polyhaven.com/a/white_stucco) | Amal Kumar |
@@ -31,7 +32,7 @@ Casi todos los materiales salen de fotos escaneadas de materiales reales de [Pol
 | osb | [Oriented Strand Board](https://polyhaven.com/a/oriented_strand_board) | Dimitrios Savva |
 | ladrilloComun | [Red Brick 03](https://polyhaven.com/a/red_brick_03) | Rob Tuytel |
 | ladrilloHueco | [Clay Plaster](https://polyhaven.com/a/clay_plaster) | Amal Kumar |
-| sidingModerno | [White Planks Clean](https://polyhaven.com/a/white_planks_clean) | Rob Tuytel |
+| sidingModerno (fibrocemento: de la foto solo se usa el relieve de la veta, sin los nudos; el color es una pintura pareja) | [Hinoki Planks](https://polyhaven.com/a/hinoki_planks) | Charlotte Baglioni |
 | sidingRustico, sidingAllwood | [WoodSiding009](https://ambientcg.com/a/WoodSiding009) | ambientCG |
 | pisoPino | [Laminate Floor 03](https://polyhaven.com/a/laminate_floor_03) | Dario Barresi, Charlotte Baglioni |
 | machimbre, lambriz | [Hinoki Planks](https://polyhaven.com/a/hinoki_planks) | Charlotte Baglioni |
@@ -50,6 +51,12 @@ python3 -I export_webp.py /tmp/texturas_png ../../public/textures   # exporta so
 ```
 
 Los parámetros (foto, tamaño real, tablas, color, rugosidad y cuánto se suavizan las manchas grandes) están en `SPECS`, al principio de `escaneadas.py`.
+
+Si cambiás un material que también aparece en «Sistemas constructivos» o en la ficha de materiales, rehacé las muestras chicas (`muestra.webp`) y las fichas de tablas (`ficha.webp`), que salen de las mismas texturas:
+
+```sh
+python3 tools/texturas/muestras.py
+```
 
 ### Cerámicas y porcelanato
 

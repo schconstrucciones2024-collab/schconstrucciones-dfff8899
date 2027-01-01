@@ -25,6 +25,9 @@ export type AoConfig = {
   denoiseSamples: number;
 };
 
+/** Cuánto trabajo llevan las nubes: lado del mapa del cielo, pasos a lo largo de cada rayo, pasos hacia el sol y pasadas que se promedian. */
+export type CalidadDeNubes = { lado: number; pasos: number; luz: number; muestras: number };
+
 export type RenderProfile = {
   id: QualityId;
   label: string;
@@ -45,6 +48,8 @@ export type RenderProfile = {
   reflections: boolean;
   /** Resolución de cada cara del mapa de reflejos (PMREM admite 256 como mínimo). */
   reflectionRes: 256 | 512;
+  /** Nubes volumétricas: se calculan una vez por hora elegida y quedan guardadas (ver `cielo/`). */
+  nubes: CalidadDeNubes;
 };
 
 export const PROFILES: Record<QualityId, RenderProfile> = {
@@ -53,22 +58,25 @@ export const PROFILES: Record<QualityId, RenderProfile> = {
     label: "Económico",
     hint: "Render simple y liviano, con las sombras del sol. Alto y Ultra suman sombras suaves en esquinas y reflejos del cielo.",
     post: false, msaa: 0, fxaa: false, ao: null, bloom: false, shadowMap: 2048, dprMax: 1.5, reflections: false, reflectionRes: 256,
+    nubes: { lado: 1024, pasos: 48, luz: 5, muestras: 2 },
   },
   alto: {
     id: "alto",
     label: "Alto",
     hint: "Sombras del sol y suaves en esquinas, brillo de luces, reflejos del cielo y tono de cine.",
     post: true, msaa: 0, fxaa: true,
-    ao: { samples: 8, radius: 0.5, scale: 1, thickness: 1, distanceExponent: 1, intensity: 0.7, denoiseSamples: 8 },
+    ao: { samples: 8, radius: 0.35, scale: 1, thickness: 1, distanceExponent: 1, intensity: 0.55, denoiseSamples: 8 },
     bloom: true, shadowMap: 2048, dprMax: 1.75, reflections: true, reflectionRes: 256,
+    nubes: { lado: 1536, pasos: 64, luz: 6, muestras: 3 },
   },
   ultra: {
     id: "ultra",
     label: "Ultra",
     hint: "Lo más cercano a un render: bordes suaves, sombras nítidas (4096 px en compu, 2048 px en celular) y más oclusión ambiental.",
     post: true, msaa: 4, fxaa: false,
-    ao: { samples: 16, radius: 0.5, scale: 1, thickness: 1, distanceExponent: 1, intensity: 0.85, denoiseSamples: 16 },
+    ao: { samples: 16, radius: 0.35, scale: 1, thickness: 1, distanceExponent: 1, intensity: 0.65, denoiseSamples: 16 },
     bloom: true, shadowMap: 4096, dprMax: 1.75, reflections: true, reflectionRes: 512,
+    nubes: { lado: 2048, pasos: 80, luz: 6, muestras: 4 },
   },
 };
 
@@ -81,7 +89,8 @@ export type DeviceInfo = { mobile: boolean; cores: number; memoryGB?: number; sa
  *  - sin suavizado MSAA: los buffers multisample de alto rango no andan bien en muchas GPU móviles y dejaban la imagen
  *    transparente o blanquecina. Se usa FXAA, que da un resultado muy parecido y funciona en todos lados;
  *  - mapa de sombras de 2048 px como máximo (el de 4096 no entra en la memoria de muchos celulares);
- *  - oclusión ambiental con menos muestras (el cálculo de 16 muestras por píxel es muy pesado para una GPU móvil).
+ *  - oclusión ambiental con menos muestras (el cálculo de 16 muestras por píxel es muy pesado para una GPU móvil);
+ *  - nubes calculadas en un mapa más chico y con menos pasos.
  */
 export type DeviceLimits = { limited: boolean; msaa: boolean; maxShadowMap: 1024 | 2048 | 4096; maxAoSamples: number };
 
@@ -124,11 +133,15 @@ export type EffectiveFx = {
   fxaa: boolean;
   msaa: 0 | 4;
   reflections: boolean;
+  nubes: CalidadDeNubes;
   /** Sombras del sol. Se rehacen solo cuando algo cambia (ver `sombras.ts`), así que también van en Económico, con un mapa más chico. */
   shadows: { enabled: boolean; size: 1024 | 2048 | 4096 };
   /** Cambia solo cuando hay que rearmar la cadena de postproducción (no con los ajustes que varían por cuadro). */
   key: string;
 };
+
+/** Nubes para un celular o un equipo modesto, sea cual sea la calidad elegida. */
+const NUBES_LIVIANAS: CalidadDeNubes = { lado: 768, pasos: 44, luz: 4, muestras: 2 };
 
 export function effectiveFx(quality: QualityId, toggles: FxToggles, failed: boolean, limits: DeviceLimits = NO_LIMITS): EffectiveFx {
   const profile = PROFILES[failed ? "economico" : quality];
@@ -147,12 +160,15 @@ export function effectiveFx(quality: QualityId, toggles: FxToggles, failed: bool
   const shadows = { enabled: true, size: shadowSize };
   const reflections = profile.reflections && toggles.reflections;
   const key = post ? `post|${ao ? `ao${ao.samples}-${ao.denoiseSamples}-${ao.radius}` : "noao"}|${bloom ? "bl" : "nobl"}|${cine ? "ci" : "noci"}|m${msaa}|${fxaa ? "fx" : "nofx"}` : "plain";
-  return { quality: profile.id, profile, post, ao, bloom, cine, fxaa, msaa, reflections, shadows, key };
+  const nubes = limits.limited ? NUBES_LIVIANAS : profile.nubes;
+  return { quality: profile.id, profile, post, ao, bloom, cine, fxaa, msaa, reflections, nubes, shadows, key };
 }
 
 /** Ajustes que cambian con la hora del día (se recalculan solo cuando cambia el cielo). */
 export type FxParams = {
   aoIntensity: number;
+  /** La exposición con la que se va a mostrar la escena. */
+  exposure: number;
   bloomStrength: number;
   bloomRadius: number;
   bloomThreshold: number;
@@ -166,17 +182,20 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
  * `day` = 1 de día pleno, 0 de noche cerrada; `glow` = 0–1 nivel de luz de las ventanas.
- * De día solo brillan el sol y los reflejos fuertes; de noche el umbral baja para que se noten las ventanas encendidas.
+ * De día solo brillan el sol y los reflejos fuertes; de noche el umbral baja para que se noten las ventanas encendidas. `exposure`: la del cuadro.
  */
-export function fxParams(fx: Pick<EffectiveFx, "ao" | "bloom" | "cine" | "quality">, sky: { day: number; glow: number }): FxParams {
+export function fxParams(fx: Pick<EffectiveFx, "ao" | "bloom" | "cine" | "quality">, sky: { day: number; glow: number; exposure?: number }): FxParams {
   const day = clamp(Number.isFinite(sky.day) ? sky.day : 1, 0, 1);
   const glow = clamp(Number.isFinite(sky.glow) ? sky.glow : 0, 0, 1);
   const night = 1 - day;
+  const exposure = clamp(Number.isFinite(sky.exposure) ? sky.exposure! : 1, 0.2, 8);
   return {
     aoIntensity: fx.ao ? fx.ao.intensity : 0,
+    exposure,
     bloomStrength: fx.bloom ? clamp(0.1 + 0.3 * night + 0.25 * glow, 0, 0.7) : 0,
     bloomRadius: 0.55,
-    bloomThreshold: lerp(1.0, 0.72, night),
+    // el brillo se saca de la imagen antes de la exposición: una pared blanca al sol no lo alcanza; el sol, su reflejo y una lámpara, sí
+    bloomThreshold: lerp(1.7, 0.9, night) / exposure,
     vignette: fx.cine ? (fx.quality === "ultra" ? 0.26 : 0.2) : 0,
     saturation: fx.cine ? 1.05 : 1,
     contrast: fx.cine ? 1.04 : 1,

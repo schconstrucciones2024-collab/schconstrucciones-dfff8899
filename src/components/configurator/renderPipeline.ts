@@ -13,7 +13,7 @@ import { looksBlank, looksWashedOut, samplePoints, type AoConfig, type FxParams 
  *
  *   escena → oclusión ambiental → brillo (bloom) → tono de cine + sRGB → suavizado FXAA → color y viñeta
  *
- * La escena se dibuja en alto rango dinámico (HalfFloat) y el tono de cine (ACES, el mismo que ya usaba el visor)
+ * La escena se dibuja en alto rango dinámico (HalfFloat) y la curva de tono (`lib/tono.ts`, la misma que en la calidad Económica)
  * se aplica recién en `OutputPass`. Lo que viene después trabaja sobre la imagen ya lista para mostrar.
  */
 
@@ -66,14 +66,18 @@ void main() {
  * alcanzan para los 25), sin mezclar zonas de oclusión muy distinta para no correr los bordes. Un píxel que no se parece a casi
  * nada de su alrededor (el canto de una tabla o de una cenefa, más fino que un píxel) toma la oclusión del entorno, sin contar la
  * suya: es puro ruido y se veía como una línea de puntos negros.
+ *
+ * La oclusión solo tapa luz ambiente: lo que está al sol (claro en la imagen) casi no se oscurece. La penumbra de los ambientes y de los aleros
+ * sale de la cuenta de la luz (`luz/`); acá queda el contacto fino, donde una pieza apoya en otra.
  */
 const AO_MIX_SHADER = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tAO: { value: null as THREE.Texture | null }, intensity: { value: 1 } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tAO: { value: null as THREE.Texture | null }, intensity: { value: 1 }, exposure: { value: 1 } },
   vertexShader: FINISH_SHADER.vertexShader,
   fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse;
 uniform sampler2D tAO;
 uniform float intensity;
+uniform float exposure;
 varying vec2 vUv;
 void main() {
   vec4 c = texture2D(tDiffuse, vUv);
@@ -90,7 +94,8 @@ void main() {
     }
   float propia = suma / max(total, 0.0001);
   float ao = clamp(ajeno > 0.00001 ? mix(entorno / ajeno, propia, smoothstep(5.0, 11.0, total)) : propia, 0.0, 1.0);
-  gl_FragColor = vec4(c.rgb * mix(1.0, ao, intensity), 1.0);
+  float alSol = smoothstep(0.35, 1.1, dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) * exposure);
+  gl_FragColor = vec4(c.rgb * mix(1.0, ao, intensity * (1.0 - 0.65 * alSol)), 1.0);
 }`,
 };
 
@@ -193,7 +198,10 @@ export function createPipeline(options: {
   const pipeline: Pipeline = {
     setParams(p) {
       if (gtao) gtao.blendIntensity = p.aoIntensity;
-      if (aoMix) aoMix.uniforms["intensity"]!.value = p.aoIntensity;
+      if (aoMix) {
+        aoMix.uniforms["intensity"]!.value = p.aoIntensity;
+        aoMix.uniforms["exposure"]!.value = p.exposure;
+      }
       if (bloom) {
         bloom.strength = p.bloomStrength;
         bloom.radius = p.bloomRadius;

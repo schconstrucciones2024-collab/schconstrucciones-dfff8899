@@ -52,12 +52,12 @@ import {
 } from "./wallSolid";
 import { PILOTES } from "@/config/pilotes";
 import { BasePilotes } from "./BasePilotes";
-import { SIN_LAMPARA, pbrSinLampara } from "./lampara";
 import { ArtefactoModelo, BarandaModelo, EscaleraModelo, MesadaModelo } from "./Muebles";
 import { mesadaAlReves } from "./mueblesGeometria";
 import { pastoGeometry } from "./pastoGeometria";
 import { DeckModel } from "./Deck";
 import { OpeningModel, Part } from "./OpeningModel";
+import { ES_LA_CASA } from "./luz/piezas";
 import { RoofSheet } from "./RoofSheet";
 import { TRIM_COLOR, ZINGUERIA_LOOK, woodTrimColor } from "./trimLooks";
 import { baseboardGeometry, baseboards } from "./baseboards";
@@ -66,6 +66,7 @@ import { useParrilleroInfo } from "./useParrilleroInfo";
 import { PARRILLERO_PASO_GIRO } from "@/config/parrillero";
 import { parrilleroRects, toFrame, toWorld } from "@/config/parrilleroGeometry";
 import { DECK_WALL, deckPlacement, deckTopY, resolveDeck } from "@/config/deckGeometry";
+import { SOMBRA_DEL_MURO, SOMBRA_DEL_TABIQUE } from "./sombraDelMuro";
 import { bathFloorGeometry, bathSurfaces, bathWallGeometry, type BathSurfaces } from "./bathTiling";
 import {
   floorBase,
@@ -398,7 +399,13 @@ function Wall({
   };
   return (
     <group position={drag.preview ? [drag.preview.x, 0, drag.preview.z] : pos} rotation-y={angle}>
-      <mesh {...(inert ? {} : drag.handlers)} {...(solidGeometry?{geometry:solidGeometry}:{})} castShadow receiveShadow>
+      <mesh
+        {...(inert ? {} : drag.handlers)}
+        {...(solidGeometry ? { geometry: solidGeometry } : {})}
+        {...(interior ? { customDepthMaterial: SOMBRA_DEL_TABIQUE } : {})}
+        castShadow
+        receiveShadow
+      >
         <meshStandardMaterial
           key={pbrKey(interior ? interiorMap : sidingMap)}
           {...pbrProps(interior?interiorMap:sidingMap)}
@@ -415,12 +422,18 @@ function Wall({
             <meshStandardMaterial key={pbrKey(sidingMap)} {...pbrProps(sidingMap)} map={sidingMap} {...sidingLook} />
           </Part>
           <Part boxes={trims.trim}>
-            <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} {...SIN_LAMPARA} />
+            <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} />
           </Part>
         </>
       )}
       {lining && (
-        <mesh geometry={lining} {...(inert ? {} : drag.handlers)} castShadow receiveShadow>
+        <mesh
+          geometry={lining}
+          {...(inert ? {} : drag.handlers)}
+          castShadow
+          receiveShadow
+          customDepthMaterial={SOMBRA_DEL_MURO}
+        >
           <meshStandardMaterial
             key={pbrKey(interiorMap)}
             {...pbrProps(interiorMap)}
@@ -784,7 +797,7 @@ function Roof({ c, shape }: { c: HouseConfig; shape: RoofShape }) {
       <mesh geometry={geo.ends} receiveShadow>
         <meshStandardMaterial
           key={pbrKey(siding)}
-          {...pbrSinLampara(siding)}
+          {...pbrProps(siding)}
           map={siding}
           side={THREE.DoubleSide}
           {...exteriorProps(looks.exterior)}
@@ -793,16 +806,16 @@ function Roof({ c, shape }: { c: HouseConfig; shape: RoofShape }) {
       {/* Cenefa y cielorraso del alero (madera pintada); cumbrera y babetas de chapa lisa, que solo se ven de afuera: dibujar también
           el revés dejaba, de lejos, rayitas oscuras en los cantos. */}
       <mesh geometry={trim.fascia} castShadow receiveShadow>
-        <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} {...SIN_LAMPARA} />
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.62} />
       </mesh>
       <mesh geometry={trim.soffit} receiveShadow>
-        <meshStandardMaterial color={TRIM_COLOR} roughness={0.7} {...SIN_LAMPARA} />
+        <meshStandardMaterial color={TRIM_COLOR} roughness={0.7} />
       </mesh>
       <mesh geometry={trim.ridge} castShadow receiveShadow>
-        <meshStandardMaterial {...ZINGUERIA_LOOK} shadowSide={THREE.DoubleSide} {...SIN_LAMPARA} />
+        <meshStandardMaterial {...ZINGUERIA_LOOK} shadowSide={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={trim.flashing} castShadow receiveShadow>
-        <meshStandardMaterial {...ZINGUERIA_LOOK} shadowSide={THREE.DoubleSide} {...SIN_LAMPARA} />
+        <meshStandardMaterial {...ZINGUERIA_LOOK} shadowSide={THREE.DoubleSide} />
       </mesh>
     </group>
   );
@@ -980,7 +993,7 @@ export function House({
       [cut, woodframe, c.contour, c.roofType, c.roofPitch, c.roofDirection, c.overhang, c.finish],
     );
   return (
-    <group position={[c.position.x, 0, c.position.z]} rotation-y={-c.rotation}>
+    <group position={[c.position.x, 0, c.position.z]} rotation-y={-c.rotation} userData={ES_LA_CASA}>
       <Foundation c={c} />
       {drawn.map(({ floor, inert: below }) => {
         // En Interior, Corte y Planta se ve hasta la planta elegida: las de abajo siguen ahí (con su escalera, sus muros y

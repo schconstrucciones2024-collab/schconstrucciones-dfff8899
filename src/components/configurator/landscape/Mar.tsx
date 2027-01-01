@@ -4,7 +4,7 @@ import { useThree } from "@react-three/fiber";
 import type { Escenario } from "@/config/escenarios";
 import { RUMBO_MAR, desdeCosta } from "@/lib/costa";
 import type { Bioma } from "@/lib/landscape";
-import { cieloUniforms } from "../cieloUniforms";
+import { uniformsDelCielo } from "../cieloUniforms";
 import { giroRad, useEscenarioVisto } from "./escenarioVisto";
 import { MarAbierto } from "./MarAbierto";
 import { MAR_CIELO_GLSL, MAR_REFLEJO_GLSL, conLuzDeMar } from "./marComun";
@@ -162,10 +162,7 @@ function createMar(colores: NonNullable<Escenario["mar"]>): THREE.MeshStandardMa
     uHonda: { value: new THREE.Color(colores.honda) },
     uOlas: { value: colores.olas },
     uMarGiro: { value: new THREE.Matrix4() },
-    zenith: cieloUniforms.zenith,
-    horizon: cieloUniforms.horizon,
-    sunDir: cieloUniforms.sunDir,
-    day: cieloUniforms.day,
+    ...uniformsDelCielo(),
   };
   material.userData.uniforms = uniforms;
   material.onBeforeCompile = (shader) => {

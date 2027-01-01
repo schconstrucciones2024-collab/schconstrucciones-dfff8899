@@ -385,8 +385,8 @@ describe("rayas finas a través de la pared exterior cuando la cámara se alinea
 
   it("la cara interior de los muros exteriores lleva el mismo desplazamiento que lo que apoya en ella: la cerámica y los zócalos no se pierden de lejos", () => {
     const house = readFileSync(`${process.cwd()}/src/components/configurator/House.tsx`, "utf8"),
-      lining = house.match(/<mesh geometry=\{lining\}[\s\S]*?<\/mesh>/)?.[0] ?? "",
-      tiles = house.match(/<mesh geometry=\{wallGeometry\}[\s\S]*?<\/mesh>/)?.[0] ?? "";
+      lining = house.match(/<mesh\s+geometry=\{lining\}[\s\S]*?<\/mesh>/)?.[0] ?? "",
+      tiles = house.match(/<mesh\s+geometry=\{wallGeometry\}[\s\S]*?<\/mesh>/)?.[0] ?? "";
     expect(lining).toContain("{...INTERIOR_DEPTH_BIAS}");
     expect(tiles).toContain("{...INTERIOR_DEPTH_BIAS}");
   });

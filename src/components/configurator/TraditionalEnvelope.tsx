@@ -12,8 +12,7 @@ import {
   resolveWall,
   type HouseConfig,
 } from "@/store/useConfigurator";
-import { SIN_LAMPARA, pbrSinLampara } from "./lampara";
-import { pbrKey } from "./pbr";
+import { pbrKey, pbrProps } from "./pbr";
 import { exteriorProps, lookProps, type SurfaceLook } from "./paintLooks3d";
 import { RoofSheet } from "./RoofSheet";
 import { TRIM_COLOR, ZINGUERIA_LOOK } from "./trimLooks";
@@ -31,21 +30,16 @@ function Surface({
 }) {
   if (style === "metal")
     // sin el revés, que no se ve nunca: de lejos dejaba rayitas oscuras en los cantos
-    return (
-      <meshStandardMaterial {...ZINGUERIA_LOOK} shadowSide={THREE.DoubleSide} {...SIN_LAMPARA} />
-    );
-  if (style === "soffit")
-    return <meshStandardMaterial color={TRIM_COLOR} roughness={0.7} {...SIN_LAMPARA} />;
+    return <meshStandardMaterial {...ZINGUERIA_LOOK} shadowSide={THREE.DoubleSide} />;
+  if (style === "soffit") return <meshStandardMaterial color={TRIM_COLOR} roughness={0.7} />;
   if (style === "pipe")
-    return (
-      <meshStandardMaterial color="#c4c7cb" metalness={0.1} roughness={0.55} {...SIN_LAMPARA} />
-    );
+    return <meshStandardMaterial color="#c4c7cb" metalness={0.1} roughness={0.55} />;
   // Membrana asfáltica mate de la losa; la chapa de la Esencial va aparte (`RoofSheet`).
   if (style === "roof")
     return (
       <meshStandardMaterial
         key={pbrKey(maps.roof)}
-        {...pbrSinLampara(maps.roof)}
+        {...pbrProps(maps.roof)}
         map={maps.roof}
         roughness={1}
         side={THREE.DoubleSide}
@@ -57,7 +51,7 @@ function Surface({
   return (
     <meshStandardMaterial
       key={pbrKey(map)}
-      {...pbrSinLampara(map)}
+      {...pbrProps(map)}
       map={map}
       side={THREE.DoubleSide}
       {...look}

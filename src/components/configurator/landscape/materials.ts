@@ -198,6 +198,20 @@ else diffuseColor.a *= quedaLibre( vVista );
     );
 }
 
+/** ¿Se está dibujando con varias muestras por píxel? Ver `bordesDeHojas`. */
+const variasMuestras = { value: 0 };
+/**
+ * Con varias muestras por píxel, la transparencia de la hoja decide cuántas tapa (`alphaToCoverage`): los bordes quedan suaves y, de lejos, entre
+ * las hojas se ve lo de atrás. Sin ellas (calidad Alta, la captura en 4K) cada píxel es hoja o no es. El mismo material se dibuja de las dos
+ * formas, así que se mira en cada pasada.
+ */
+function bordesDeHojas(gl: THREE.WebGLRenderer) {
+  const destino = gl.getRenderTarget();
+  variasMuestras.value = (destino ? destino.samples > 0 : gl.getContextAttributes().antialias)
+    ? 1
+    : 0;
+}
+
 /** Follaje: tarjetas con hojas recortadas (atlas con transparencia). `despeje`: compartido por toda la vegetación. */
 export function createFoliageMaterial(
   map: THREE.Texture,
@@ -219,6 +233,7 @@ export function createFoliageMaterial(
     map,
     color: o.color ?? "#ffffff",
     alphaTest: 0.5,
+    alphaToCoverage: true,
     side: THREE.DoubleSide,
     roughness: o.roughness ?? 0.82,
     metalness: 0,
@@ -234,48 +249,61 @@ export function createFoliageMaterial(
   material.onBeforeCompile = (shader) => {
     patchFade(shader, despeje, o.alto ?? 0);
     shader.uniforms.uMapSize = { value: mapSize };
-    shader.fragmentShader = `uniform vec2 uMapSize;\n${shader.fragmentShader}`
-      // las normales de copa valen para las dos caras de la tarjeta
-      .replace(
-        "#include <normal_fragment_begin>",
-        THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""),
-      )
-      // a la distancia, el promedio de los mapas reduce la opacidad: se compensa para que la copa no se vacíe
-      .replace(
-        "#include <alphatest_fragment>",
-        /* glsl */ `
+    shader.uniforms.uVariasMuestras = variasMuestras;
+    shader.fragmentShader =
+      `uniform vec2 uMapSize;\nuniform float uVariasMuestras;\n${shader.fragmentShader}`
+        // las normales de copa valen para las dos caras de la tarjeta
+        .replace(
+          "#include <normal_fragment_begin>",
+          THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""),
+        )
+        // a la distancia, el promedio de los mapas reduce la opacidad: se compensa para que la copa no se vacíe
+        .replace(
+          "#include <alphatest_fragment>",
+          /* glsl */ `
         #ifdef USE_MAP
           // El recorte se lee de un nivel de detalle acotado (a lo lejos, el promedio de los mapas convertiría la tarjeta en un
           // cuadrado opaco) y se compensa un poco, para que la copa no se vacíe.
           vec2 mdx = dFdx( vMapUv * uMapSize ), mdy = dFdy( vMapUv * uMapSize );
           float cutLod = min( 3.0, max( 0.0, 0.5 * log2( max( dot( mdx, mdx ), dot( mdy, mdy ) ) ) ) );
-          diffuseColor.a = textureLod( map, vMapUv, cutLod ).a * opacity * ( 1.0 + ${lleno} * cutLod );
-        #endif
-        #include <alphatest_fragment>`,
-      )
-      // De frente al sol, el brillo de cada tarjeta entera blanquea la copa: en un árbol real lo reparten miles de hojas. Y las
-      // hojas del otro lado, que se ven por los claros de la copa, no reflejan el cielo (quedaban azules).
-      .replace(
-        "#include <lights_fragment_end>",
-        /* glsl */ `#include <lights_fragment_end>
+          float hoja = textureLod( map, vMapUv, cutLod ).a * opacity * ( 1.0 + ${lleno} * cutLod );
+          if ( uVariasMuestras > 0.5 ) {
+            // de cerca, el borde neto; de lejos, tan tupida como el promedio
+            hoja = clamp( ( hoja - alphaTest ) * mix( 3.0, 1.4, cutLod / 3.0 ) + 0.5, 0.0, 1.0 );
+            if ( hoja < 0.13 ) discard;
+            diffuseColor.a = hoja;
+          } else {
+            if ( hoja < alphaTest ) discard;
+            diffuseColor.a = 1.0;
+          }
+        #endif`,
+        )
+        // De frente al sol, el brillo de cada tarjeta entera blanquea la copa: en un árbol real lo reparten miles de hojas. Y las
+        // hojas del otro lado, que se ven por los claros de la copa, no reflejan el cielo (quedaban azules).
+        .replace(
+          "#include <lights_fragment_end>",
+          /* glsl */ `#include <lights_fragment_end>
+        // la luz del ambiente también atraviesa la hoja: le llega de los dos lados
+        reflectedLight.indirectDiffuse *= ${(1 + trans).toFixed(3)};
         reflectedLight.directSpecular *= 0.3;
         reflectedLight.indirectSpecular *= smoothstep( - 0.1, 0.5, dot( geometryNormal, geometryViewDir ) );`,
-      )
-      // Luz envolvente y algo de luz que atraviesa las hojas cuando el sol queda detrás. Solo en la parte difusa: el brillo
-      // especular sigue con la luz de siempre (si se le suma luz por detrás, se dispara y deja manchas blancas).
-      .replace(
-        "#include <lights_physical_pars_fragment>",
-        THREE.ShaderChunk.lights_physical_pars_fragment.replace(
-          "reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );",
-          `float wrapNL = saturate( ( dot( geometryNormal, directLight.direction ) + ${wrap.toFixed(3)} ) / ${(1 + wrap).toFixed(3)} );
+        )
+        // Luz envolvente y algo de luz que atraviesa las hojas cuando el sol queda detrás. Solo en la parte difusa: el brillo
+        // especular sigue con la luz de siempre (si se le suma luz por detrás, se dispara y deja manchas blancas).
+        .replace(
+          "#include <lights_physical_pars_fragment>",
+          THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+            "reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );",
+            `float wrapNL = saturate( ( dot( geometryNormal, directLight.direction ) + ${wrap.toFixed(3)} ) / ${(1 + wrap).toFixed(3)} );
           float backLit = pow( saturate( dot( geometryViewDir, - directLight.direction ) ), 3.0 );
           vec3 leafIrradiance = directLight.color * ( wrapNL + ${trans.toFixed(3)} * backLit );
           reflectedLight.directDiffuse += leafIrradiance * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - F );`,
-        ),
-      );
+          ),
+        );
     if (o.alPie) conSombraLejana(shader, { planta: true });
   };
   material.customProgramCacheKey = () => `follaje-${wrap}-${trans}-${lleno}-${!!o.alPie}`;
+  material.onBeforeRender = bordesDeHojas;
   return material;
 }
 
@@ -631,13 +659,16 @@ export function createTerrainMaterial(
       .replace(
         "#include <roughnessmap_fragment>",
         /* glsl */ `
-        float roughnessFactor = roughness;
+        float roughnessFactor = roughness, sueloTapado = 1.0;
         #ifdef USE_ROUGHNESSMAP
-          float baseRough = LEER( roughnessMap, vRoughnessMapUv ).g;
+          // oclusión y aspereza vienen en la misma imagen: se leen juntas (este suelo ya ocupa casi todas las texturas que admite una placa)
+          vec2 sueloOR = LEER( roughnessMap, vRoughnessMapUv ).rg;
           #ifdef OTRO_SUELO
-            baseRough = mix( baseRough, LEER( uLugarOrm, vRoughnessMapUv ).g, lugar );
+            sueloOR = mix( sueloOR, LEER( uLugarOrm, vRoughnessMapUv ).rg, lugar );
           #endif
-          roughnessFactor *= mix( baseRough, texture2D( uSoilOrm, soilUv ).g, litter );
+          sueloOR = mix( sueloOR, texture2D( uSoilOrm, soilUv ).rg, litter );
+          sueloTapado = sueloOR.r;
+          roughnessFactor *= sueloOR.g;
         #endif
         roughnessFactor = mix( roughnessFactor, 0.24, mojado );`,
       )
@@ -663,13 +694,9 @@ export function createTerrainMaterial(
           "directionalLightShadow.shadowIntensity * bordeSombra( vDirectionalShadowCoord[ i ] ),",
         ),
       )
-      // oclusión: la del suelo y la de la hojarasca, mezcladas igual que el color
       .replace(
         "#include <aomap_fragment>",
-        THREE.ShaderChunk.aomap_fragment.replace(
-          "float ambientOcclusion = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;",
-          "float ambientOcclusion = ( mix( texture2D( aoMap, vAoMapUv ).r, texture2D( uSoilOrm, soilUv ).r, litter ) - 1.0 ) * aoMapIntensity + 1.0;",
-        ),
+        THREE.ShaderChunk.aomap_fragment.replace("texture2D( aoMap, vAoMapUv ).r", "sueloTapado"),
       );
     conSombraLejana(shader, { suelo: true });
   };

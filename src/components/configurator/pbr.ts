@@ -3,7 +3,8 @@ import {
   drawMaterial,
   materialTextureUrl,
   MATERIAL_BOARDS,
-  MATERIAL_TILE_M,
+  MATERIAL_TABLAS,
+  materialTile,
   type MaterialKind,
   type MaterialSet,
 } from "@/config/materials";
@@ -18,7 +19,8 @@ type Bundle = {
   aoMap: THREE.Texture;
 } & PanelPatch;
 const bundles = new WeakMap<THREE.Texture, Bundle>();
-const tileRepeat = (kind: MaterialSet) => 1 / (MATERIAL_TILE_M[kind] ?? 1);
+const tileRepeat = (kind: MaterialSet) =>
+  materialTile(kind).map((lado) => 1 / lado) as [number, number];
 
 /**
  * Reparto de una muestra sobre superficies grandes, para que la repetición no se note. En vez de repetir la imagen tal cual, el
@@ -32,12 +34,28 @@ const tileRepeat = (kind: MaterialSet) => 1 / (MATERIAL_TILE_M[kind] ?? 1);
  */
 type Reparto = (
   | { tipo: "placas"; cols: number; rows: number }
-  | { tipo: "tablas"; n: number; vertical?: boolean }
+  | { tipo: "tablas"; n: number; vertical?: boolean; junta?: Junta }
   | { tipo: "suelto" }
 ) & { tono: number; calor?: number };
-const tablas = (kind: MaterialKind, tono: number): Reparto => {
+/**
+ * Encuentro entre dos tablas, con medidas en metros. No está en la imagen: se calcula en cada píxel, así el relieve sigue al sol, las líneas son
+ * netas de cerca y de lejos se funden en un tono parejo, sin titilar ni formar dibujos (moiré).
+ *  - `solapa` (siding): cada tabla apoya sobre la de abajo y su canto sobresale `alto`; le hace sombra y, desde abajo, se le ve el canto.
+ *    Cada `largo` metros, a tope con la siguiente;
+ *  - `bisel` (machimbre, lambriz, piso): los dos cantos biselados y una luz entre tablas.
+ */
+type Junta =
+  { forma: "solapa"; alto: number; largo: number } | { forma: "bisel"; bisel: number; luz: number };
+const tablas = (kind: MaterialKind, tono: number, junta?: Junta, calor?: number): Reparto => {
   const b = MATERIAL_BOARDS[kind];
-  return { tipo: "tablas", n: b?.boards ?? 1, ...(b?.vertical ? { vertical: true } : {}), tono };
+  return {
+    tipo: "tablas",
+    n: b?.boards ?? 1,
+    ...(b?.vertical ? { vertical: true } : {}),
+    ...(junta ? { junta } : {}),
+    ...(calor ? { calor } : {}),
+    tono,
+  };
 };
 const REPARTO: Partial<Record<MaterialSet, Reparto>> = {
   chapones: { tipo: "placas", cols: 2, rows: 1, tono: 0.045, calor: 1 },
@@ -45,10 +63,10 @@ const REPARTO: Partial<Record<MaterialSet, Reparto>> = {
   porcelanato: { tipo: "placas", cols: 2, rows: 2, tono: 0.008 },
   ceramicoAntideslizante: { tipo: "placas", cols: 2, rows: 2, tono: 0.025 },
   ceramicoBano: { tipo: "placas", cols: 1, rows: 2, tono: 0.006 },
-  pisoPino: tablas("pisoPino", 0.05),
-  machimbre: tablas("machimbre", 0.05),
-  lambriz: tablas("lambriz", 0.05),
-  sidingModerno: tablas("sidingModerno", 0.012),
+  pisoPino: tablas("pisoPino", 0.09, { forma: "bisel", bisel: 0.0016, luz: 0.0008 }, 1),
+  machimbre: tablas("machimbre", 0.11, { forma: "bisel", bisel: 0.005, luz: 0.0016 }, 1),
+  lambriz: tablas("lambriz", 0.11, { forma: "bisel", bisel: 0.005, luz: 0.0016 }, 1),
+  sidingModerno: tablas("sidingModerno", 0.015, { forma: "solapa", alto: 0.011, largo: 3.66 }),
   sidingRustico: tablas("sidingRustico", 0.05),
   sidingAllwood: tablas("sidingAllwood", 0.05),
   revoque: { tipo: "suelto", tono: 0.035 },
@@ -97,6 +115,59 @@ vec2 panelUv( vec2 uv, out vec2 flip, out float tone ) {${
 }
 `;
 
+/** Lo que la junta les deja a la luz del sol y a la del ambiente. */
+const JUNTA_GLSL = /* glsl */ `
+float juntaSol = 1.0, juntaAire = 1.0;
+// Cuánto de lo que abarca un píxel (w, en tablas) cae en una franja de ancho b al final de cada tabla.
+float franjaDeJunta( float x, float w, float b ) {
+  vec2 e = vec2( x - 0.5 * w, x + 0.5 * w ), c = floor( e ) * b + max( fract( e ) - 1.0 + b, 0.0 );
+  return ( c.y - c.x ) / w;
+}
+`;
+const num = (v: number) => v.toFixed(6);
+/** GLSL de la junta: inclina `mapN` y calcula `juntaSol` y `juntaAire`. `ancho` y `largo` son los de la tabla y los de la muestra (m). */
+function juntaGLSL(
+  j: Junta,
+  n: number,
+  vertical: boolean,
+  { ancho, largo }: { ancho: number; largo: number },
+): string {
+  const cruza = vertical ? "x" : "y",
+    sigue = vertical ? "y" : "x",
+    medir = `float x = vNormalMapUv.${cruza} * ${num(n)}, w = max( fwidth( x ), 0.0005 );`;
+  if (j.forma === "bisel") {
+    const b = j.bisel / ancho,
+      luz = j.luz / ancho;
+    return `{
+          ${medir}
+          vec2 e = vec2( x - 0.5 * w, x + 0.5 * w ), d = min( fract( e ), 1.0 - fract( e ) );
+          vec2 alto = ${num(-b)} * clamp( 1.0 - d / ${num(b)}, 0.0, 1.0 );
+          // de lejos los dos cantos entran en el mismo píxel y se compensan: queda solo la línea, sin chispas
+          mapN.${cruza} -= ( alto.y - alto.x ) / w * ( 1.0 - smoothstep( 0.8, 2.4, w / ${num(2 * b)} ) );
+          float luz = franjaDeJunta( x + ${num(luz / 2)}, w, ${num(luz)} ), bisel = franjaDeJunta( x + ${num(b)}, w, ${num(2 * b)} );
+          juntaSol = 1.0 - 0.9 * luz;
+          juntaAire = 1.0 - 0.6 * luz - 0.28 * bisel;
+        }`;
+  }
+  const h = num(j.alto / ancho);
+  return `{
+          ${medir}
+          vec3 ojo = normalize( vViewPosition ) * tbn;
+          float canto = clamp( ${h} * max( - ojo.${cruza}, 0.0 ) / max( ojo.z, 0.08 ), 0.0, 0.6 ), sombra = 0.0;
+          #if NUM_DIR_LIGHTS > 0
+            vec3 sol = directionalLights[ 0 ].direction * tbn;
+            sombra = ${h} * max( sol.${cruza}, 0.0 ) / max( sol.z, 0.02 );
+          #endif
+          juntaSol = 1.0 - franjaDeJunta( x, w, clamp( sombra, canto, 1.0 ) );
+          juntaAire = 1.0 - 0.45 * franjaDeJunta( x, w, max( canto, 0.01 ) ) - 0.3 * franjaDeJunta( x, w, canto + 2.0 * ${h} );
+          // a tope con la tabla siguiente, en un lugar distinto de cada fila
+          float a = vNormalMapUv.${sigue} * ${num(largo / j.largo)}, tope = franjaDeJunta( a + panelHash( vec2( floor( x ), 5.0 ) ).x, max( fwidth( a ), 0.00002 ), ${num(0.003 / j.largo)} );
+          juntaSol *= 1.0 - 0.7 * tope;
+          juntaAire *= 1.0 - 0.55 * tope;
+          mapN.${cruza} += ${h};
+        }`;
+}
+
 /** GLSL de `suelto`: dos lecturas de la muestra, corridas según un ruido suave, que se funden de una zona a la otra. */
 const SUELTO_GLSL = /* glsl */ `${HASH_GLSL}
 float sueltoRuido( vec2 p ) {
@@ -122,8 +193,8 @@ const LECTURAS = {
 type Fragmento = keyof typeof LECTURAS;
 const FRAGMENTOS = Object.keys(LECTURAS) as Fragmento[];
 
-/** Las mismas lecturas, pero con el reparto de la muestra. */
-function lecturas(r: Reparto): Record<Fragmento, string> {
+/** Las mismas lecturas, pero con el reparto de la muestra y el relieve de la junta. */
+function lecturas(r: Reparto, kind: MaterialSet): Record<Fragmento, string> {
   const tono = r.tono.toFixed(4),
     calor = r.calor ?? 0;
   if (r.tipo === "suelto")
@@ -137,7 +208,9 @@ function lecturas(r: Reparto): Record<Fragmento, string> {
         "float ambientOcclusion = ( sueltoTex( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;",
     };
   const leer = (mapa: string, uv: string, s: string) =>
-    `textureGrad( ${mapa}, panelUv( ${uv}, panelFlip${s}, panelTone${s} ), dFdx( ${uv} ), dFdy( ${uv} ) )`;
+      `textureGrad( ${mapa}, panelUv( ${uv}, panelFlip${s}, panelTone${s} ), dFdx( ${uv} ), dFdy( ${uv} ) )`,
+    junta = r.tipo === "tablas" ? r.junta : undefined,
+    medidas = MATERIAL_TABLAS[kind];
   return {
     map_fragment: `vec2 panelFlip; float panelTone;
           vec4 sampledDiffuseColor = ${leer("map", "vMapUv", "")};
@@ -145,11 +218,19 @@ function lecturas(r: Reparto): Record<Fragmento, string> {
           sampledDiffuseColor.rgb *= ( 1.0 + ${tono} * panelTone ) * vec3( 1.0 + ${(0.02 * calor).toFixed(4)} * panelTone, 1.0, 1.0 - ${(0.025 * calor).toFixed(4)} * panelTone );`,
     normal_fragment_maps: `vec2 panelFlipN; float panelToneN;
           vec3 mapN = ${leer("normalMap", "vNormalMapUv", "N")}.xyz * 2.0 - 1.0;
-          mapN.xy *= panelFlipN;`,
+          mapN.xy *= panelFlipN;${
+            junta && medidas
+              ? `
+          // en una muestra que no es cuadrada, three acorta uno de los dos ejes
+          tbn[ 0 ] /= max( length( tbn[ 0 ] ), 0.00001 );
+          tbn[ 1 ] /= max( length( tbn[ 1 ] ), 0.00001 );
+          ${juntaGLSL(junta, r.tipo === "tablas" ? r.n : 1, r.tipo === "tablas" && !!r.vertical, medidas)}`
+              : ""
+          }`,
     roughnessmap_fragment: `vec2 panelFlipR; float panelToneR;
           vec4 texelRoughness = ${leer("roughnessMap", "vRoughnessMapUv", "R")};`,
     aomap_fragment: `vec2 panelFlipA; float panelToneA;
-          float ambientOcclusion = ( ${leer("aoMap", "vAoMapUv", "A")}.r - 1.0 ) * aoMapIntensity + 1.0;`,
+          float ambientOcclusion = ( ( ${leer("aoMap", "vAoMapUv", "A")}.r - 1.0 ) * aoMapIntensity + 1.0 )${junta ? " * juntaAire" : ""};`,
   };
 }
 
@@ -159,19 +240,29 @@ const LISO: PanelPatch = { onBeforeCompile: () => {}, customProgramCacheKey: () 
 function panelPatch(kind: MaterialSet, low = false): PanelPatch {
   const r = REPARTO[kind];
   if (!r || (low && r.tipo === "suelto")) return LISO;
-  const key = `reparto-${Object.values(r).join("-")}`;
+  const key = `reparto-${JSON.stringify(r)}`,
+    junta = r.tipo === "tablas" && !!r.junta;
   return {
     customProgramCacheKey: () => key,
     onBeforeCompile: (shader) => {
-      const nuevas = lecturas(r);
+      const nuevas = lecturas(r, kind);
       // El código llega con los fragmentos todavía sin expandir (`#include <…>`): cada uno se reemplaza ya modificado.
       shader.fragmentShader = FRAGMENTOS.reduce(
         (codigo, f) =>
           codigo.replace(`#include <${f}>`, () =>
             THREE.ShaderChunk[f].replace(LECTURAS[f], () => nuevas[f]),
           ),
-        `${r.tipo === "suelto" ? SUELTO_GLSL : piezasGLSL(r)}\n${shader.fragmentShader}`,
+        `${r.tipo === "suelto" ? SUELTO_GLSL : piezasGLSL(r)}${junta ? JUNTA_GLSL : ""}\n${shader.fragmentShader}`,
       );
+      if (junta)
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <lights_fragment_begin>",
+          () =>
+            THREE.ShaderChunk.lights_fragment_begin.replace(
+              "getDirectionalLightInfo( directionalLight, directLight );",
+              "getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= juntaSol;",
+            ),
+        );
     },
   };
 }
@@ -194,7 +285,7 @@ export function createPBR(kind:MaterialKind,size:number){
  const map=new THREE.CanvasTexture(color);map.colorSpace=THREE.SRGBColorSpace;
  const normalMap=new THREE.DataTexture(normal,size,size),roughnessMap=new THREE.DataTexture(rough,size,size),aoMap=new THREE.DataTexture(ao,size,size);
  const repeat=tileRepeat(kind);
- for(const t of [map,normalMap,roughnessMap,aoMap]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat,repeat);t.anisotropy=8;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.needsUpdate=true;}
+ for(const t of [map,normalMap,roughnessMap,aoMap]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(...repeat);t.anisotropy=8;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.needsUpdate=true;}
  bundles.set(map,{normalMap,roughnessMap,aoMap,...panelPatch(kind)});
  return map;
 }
@@ -242,7 +333,7 @@ export function loadPBR(kind: MaterialSet, low: boolean): PBRHandle {
       const anisotropy = low ? 4 : 16;
       for (const t of fresh.textures) {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.repeat.set(repeat, repeat);
+          t.repeat.set(...repeat);
         t.anisotropy = anisotropy;
         t.generateMipmaps = true;
         t.minFilter = THREE.LinearMipmapLinearFilter;
