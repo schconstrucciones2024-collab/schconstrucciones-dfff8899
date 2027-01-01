@@ -99,11 +99,12 @@ function Frame({ pipeline, paramsRef }: { pipeline: Pipeline; paramsRef: Mutable
 
   useFrame((state, delta) => {
     const r = run.current;
-    // Los ajustes que dependen de la hora se recalculan solo cuando cambia el cielo.
-    const key = `${skyClock.hour.toFixed(3)}|${sceneGlow.level.toFixed(2)}`;
+    // Los ajustes que dependen de la hora y de la exposición se recalculan solo cuando cambian.
+    const exposure = gl.toneMappingExposure,
+      key = `${skyClock.hour.toFixed(3)}|${sceneGlow.level.toFixed(2)}|${exposure.toFixed(2)}`;
     if (key !== r.key) {
       r.key = key;
-      paramsRef.current = fxParams(fxRef.current, { day: skyAt(skyClock.hour).day, glow: sceneGlow.level });
+      paramsRef.current = fxParams(fxRef.current, { day: skyAt(skyClock.hour).day, glow: sceneGlow.level, exposure });
       pipeline.setParams(paramsRef.current);
     }
     try {

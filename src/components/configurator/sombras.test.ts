@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { skyAt } from "@/lib/skyModel";
+import { cieloDeLaHora } from "@/lib/cieloDeLaHora";
 import { arribaDeSombras, firmaDeSombras } from "./sombras";
 
 const escena = () => {
@@ -86,7 +86,7 @@ describe("grilla del mapa de sombras", () => {
   it("a toda hora y con la casa girada, ningún borde queda casi alineado con la grilla", () => {
     for (let hora = 0; hora < 24; hora += 0.5)
       for (const giro of [0, 0.3, Math.PI / 4, 2.2]) {
-        const sol = new THREE.Vector3(...skyAt(hora).lightPos),
+        const sol = new THREE.Vector3(...cieloDeLaHora(hora).principal.hacia),
           arriba = arribaDeSombras(sol, giro),
           c = Math.cos(giro),
           s = Math.sin(giro);

@@ -119,9 +119,15 @@ describe("ajustes según la hora", () => {
       const p = fxParams(fx, sky);
       expect(p.bloomStrength).toBeGreaterThanOrEqual(0);
       expect(p.bloomStrength).toBeLessThanOrEqual(0.7);
-      expect(p.bloomThreshold).toBeGreaterThanOrEqual(0.72);
-      expect(p.bloomThreshold).toBeLessThanOrEqual(1);
+      expect(p.bloomThreshold).toBeGreaterThanOrEqual(0.9);
+      expect(p.bloomThreshold).toBeLessThanOrEqual(1.7);
     }
+  });
+  it("el umbral del brillo sigue a la exposición: lo que encandila en la pantalla es lo mismo a cualquier hora", () => {
+    const p = (exposure: number) => fxParams(fx, { day: 1, glow: 0, exposure });
+    expect(p(2).bloomThreshold * 2).toBeCloseTo(p(1).bloomThreshold, 6);
+    expect(p(1).bloomThreshold).toBeGreaterThan(1.3); // una pared blanca al sol no brilla
+    expect(p(Number.NaN).bloomThreshold).toBe(p(1).bloomThreshold);
   });
   it("sin efecto, su valor es neutro", () => {
     const none = fxParams(effectiveFx("ultra", { ao: false, bloom: false, cine: false, reflections: true }, false), { day: 1, glow: 0 });

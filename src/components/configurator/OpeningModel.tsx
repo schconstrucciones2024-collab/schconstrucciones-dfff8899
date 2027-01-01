@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FinishId } from "@/config/materials";
 import { systemOf } from "@/config/systems";
-import { sceneGlow } from "@/store/useEntorno";
 import { useConfigurator, type Opening } from "@/store/useConfigurator";
 import { anguloDeHoja, corrimiento } from "@/lib/aberturas";
 import { enUso, useAberturas } from "./aberturasVivas";
@@ -171,15 +170,10 @@ export function OpeningModel({
     [opening.type, thickness, exterior, masonry],
   );
   const preview = useMemo(() => (ghost ? allParts(parts) : []), [ghost, parts]);
-  // Vidrio: uno para las dos hojas. De noche se ilumina con el nivel que calcula el cielo (ver Entorno.tsx).
+  // Vidrio: uno para las dos hojas. De noche se ve el ambiente iluminado del otro lado.
   const glass = useMemo(() => crearVidrio(exterior), [exterior]),
     aluminio = useMemo(() => aluminioDeAbertura(exterior), [exterior]);
   useEffect(() => () => glass.dispose(), [glass]);
-  useFrame(() => {
-    if (ghost || !parts.glass.length) return;
-    glass.luces.value = sceneGlow.level;
-    glass.emissiveIntensity = sceneGlow.level * 0.22;
-  });
   const state = invalid ? palette.invalid : ghost || selected ? palette.accent : null,
     highlight = selected ? { emissive: palette.accent, emissiveIntensity: 0.2 } : {},
     entry = opening.type === "entrada",
@@ -261,6 +255,8 @@ export function OpeningModel({
   return (
     <group
       position-x={opening.offset}
+      // para la luz, una abertura es siempre la misma, esté abierta o cerrada (ver `firmaDeLaCasa`)
+      userData={{ abertura: [opening.type, thickness, exterior, masonry, finish, ghost].join() }}
       onClick={(e) => {
         e.stopPropagation();
         if (!ghost) select(opening.id);

@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import {
   DECK_3D,
@@ -11,10 +12,28 @@ import { deckLayout, type DeckBox } from "@/config/deckLayout";
 import type { DeckPlacement } from "@/config/deckGeometry";
 import type { DeckObstacle } from "@/config/deckCutout";
 import { boxesGeometry, sheetGeometry } from "./deckMeshes";
+import { colorMedio } from "./luz/piezas";
 import { MADERA_CURADA } from "./BasePilotes";
 import { azar, maderasGeometry, rollizosGeometry } from "./maderaMeshes";
-import { pbrKey, pbrProps } from "./pbr";
+import { pbrKey, pbrProps, type PanelPatch } from "./pbr";
 import { useMaterial } from "./useMaterial";
+import { alrededorUniforms } from "./vidrio";
+
+/**
+ * Apenas uno se aleja, la cabeza de un tornillo mide menos que un píxel y las hileras titilan como líneas de puntos: se van borrando a medida que
+ * dejan de verse. `CABEZA`: cuánto mide (m, ver `deckLayout`).
+ */
+const CABEZA = 0.012;
+const TORNILLOS: PanelPatch = {
+  customProgramCacheKey: () => "tornillos",
+  onBeforeCompile: (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      diffuseColor.a *= smoothstep( 0.5, 2.2, ${CABEZA.toFixed(4)} / max( length( fwidth( vViewPosition ) ), 1e-6 ) );`,
+    );
+  },
+};
 
 /** Cajas unidas en una sola malla: madera (`map` es `tablaPino`: cada pieza con su tabla y su tono), o liso (tornillos, herrajes). */
 function Boxes({
@@ -24,6 +43,7 @@ function Boxes({
   roughness,
   metalness = 0,
   shadows = true,
+  chicas = false,
 }: {
   boxes: DeckBox[];
   map?: THREE.Texture | undefined;
@@ -32,6 +52,8 @@ function Boxes({
   roughness?: number | undefined;
   metalness?: number;
   shadows?: boolean;
+  /** Piezas de un centímetro, que de lejos se borran (ver `TORNILLOS`). */
+  chicas?: boolean;
 }) {
   const wood = !!map,
     geometry = useMemo(() => (wood ? maderasGeometry(boxes) : boxesGeometry(boxes)), [boxes, wood]);
@@ -43,6 +65,7 @@ function Boxes({
         key={pbrKey(map)}
         {...(map ? { ...pbrProps(map), map, vertexColors: true } : {})}
         {...(color ? { color } : {})}
+        {...(chicas ? { ...TORNILLOS, transparent: true, depthWrite: false } : {})}
         roughness={roughness ?? (map ? 1 : 0.8)}
         metalness={metalness}
       />
@@ -128,6 +151,41 @@ function SheetRoof({
   );
 }
 
+/** Les dice a los vidrios dónde está el deck, para que lo reflejen (ver `vidrio.ts`). Va en `ref` al grupo del deck. */
+function useDeckEnLosVidrios(
+  deck: Pick<DeckConfig, "width" | "depth">,
+  topY: number,
+  techo: number,
+  woodMap: THREE.Texture,
+  color: string,
+) {
+  const grupo = useRef<THREE.Group>(null),
+    tinte = useMemo(() => new THREE.Color(color), [color]),
+    centro = useMemo(() => new THREE.Vector3(), []);
+  useEffect(
+    () => () => {
+      alrededorUniforms.deckEn.value.set(0, 0, 0);
+      alrededorUniforms.deckTecho.value = 0;
+    },
+    [],
+  );
+  useFrame(() => {
+    const g = grupo.current;
+    if (!g) return;
+    g.updateWorldMatrix(true, false);
+    const m = g.matrixWorld.elements,
+      { deckEn, deckMide, deckTecho, deckColor } = alrededorUniforms,
+      medio = colorMedio(woodMap) ?? [0.45, 0.33, 0.2];
+    centro.set(0, topY, deck.depth / 2).applyMatrix4(g.matrixWorld);
+    deckEn.value.copy(centro);
+    // la primera columna de la matriz es la derecha del deck en el mundo: (cos, 0, -sen)
+    deckMide.value.set(deck.width / 2, deck.depth / 2, m[0]!, -m[2]!);
+    deckTecho.value = techo;
+    deckColor.value.set(medio[0] * tinte.r, medio[1] * tinte.g, medio[2] * tinte.b);
+  });
+  return grupo;
+}
+
 /**
  * Deck de madera curada sobre pilotes de madera curada, pegado al frente de la casa, con techo de chapa y barandas opcionales.
  * Hay dos líneas con la misma estructura y distinta calidad (`deck.line`, ver `DECK_LOOK`): la Esencial (madera al natural,
@@ -160,9 +218,17 @@ export function DeckModel({
   const look = DECK_LOOK[deck.line],
     wood = look.madera.color,
     rough = look.madera.rugosidad,
-    { roof } = layout;
+    { roof } = layout,
+    // a la mitad del deck: el techo tiene pendiente
+    techo =
+      roof && showRoofSheet
+        ? roof.plane.origin[1] -
+          Math.tan(roof.plane.angle) * (deck.depth / 2 - roof.plane.origin[2])
+        : 0,
+    grupo = useDeckEnLosVidrios(deck, topY, techo, woodMap, wood);
   return (
     <group
+      ref={grupo}
       position={[placement.origin.x, 0, placement.origin.z]}
       rotation-y={Math.atan2(-placement.right.z, placement.right.x)}
       name="deck"
@@ -178,6 +244,7 @@ export function DeckModel({
         color={DECK_3D_COLORES.tornillo}
         roughness={0.6}
         shadows={false}
+        chicas
       />
       {roof && (
         <>

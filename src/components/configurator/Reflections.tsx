@@ -3,45 +3,40 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Environment } from "@react-three/drei";
 import * as THREE from "three";
 import { skyClock } from "@/store/useEntorno";
-import { HOUR_DAY, groundBounce, skyAt, smoothstep } from "@/lib/skyModel";
-import { DOME_FRAGMENT, DOME_VERTEX } from "./Entorno";
+import { HOUR_DAY, smoothstep } from "@/lib/skyModel";
+import { brillo, cieloDeLaHora, reboteDelSuelo, type CieloDeLaHora } from "@/lib/cieloDeLaHora";
+import {
+  TINTE_DEL_CIELO,
+  cieloUniforms,
+  nubesUniforms,
+  tinteDelCielo,
+  versionDeNubes,
+} from "./cieloUniforms";
+import { CIELO_COMO_LUZ_FRAGMENT, DOMO_VERTEX } from "./cielo/domo";
 
 /**
  * Reflejos del cielo real. En lugar de un entorno fijo, calcula con PMREM lo que "ve" la casa a su alrededor: el mismo
- * cielo del visor (degradé, sol, luna y estrellas) a la hora que se está mostrando. Vidrios, chapa y siding reflejan
+ * cielo del visor (con su halo de sol y sus nubes) a la hora que se está mostrando. Vidrios, chapa y siding reflejan
  * ese cielo y la luz ambiente cambia con la hora, también durante la transición día/noche.
  *
  * Si algo falla, lanza el error para que `SafeBoundary` ponga el entorno fijo de antes (ver `Viewer3D`).
  */
 
-/** Brillo del cielo como fuente de luz. Con el reparto de `lightBalance`, a mediodía el sol aporta unas tres veces lo que el cielo. */
-export const SKY_ENV_GAIN = 0.95;
-/** Cuánto color del cielo llega a la luz de relleno: parte la devuelven las nubes y el entorno, casi blancas. */
-export const SKY_ENV_TINT = 0.3;
-/** En las vistas sin techo el cielo entra de lleno en los ambientes: con el color de afuera, las sombras sobre un piso blanco quedaban celestes. */
-const INTERIOR_ENV_TINT = 0.08;
-const tinte = (interior: boolean) => (interior ? INTERIOR_ENV_TINT : SKY_ENV_TINT);
 /** Cada cuánto, como máximo, se recalculan los reflejos mientras cambia la hora (milisegundos). */
 const REFRESH_MS = 180;
 /** Cambio mínimo de hora que justifica recalcularlos. */
 const REFRESH_HOURS = 0.08;
 
-/**
- * El mismo cielo del visor visto como fuente de luz y, bajo el horizonte, el suelo: la luz que rebota en la arena o en el pasto.
- * (Sin suelo, las caras que miran hacia abajo recibían la luz celeste del horizonte y todo se veía lavado.)
- */
-const ENV_FRAGMENT =
-  "uniform float envGain;\nuniform float envTint;\nuniform vec3 ground;\n" +
-  DOME_FRAGMENT.replace(
-    "gl_FragColor = vec4(col, 1.0);",
-    `vec3 lit = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, envTint) * envGain;
-  gl_FragColor = vec4(mix(ground, lit, smoothstep(-0.06, 0.03, d.y)), 1.0);`,
-  );
+/** Cuánto alumbra el cielo a esa hora comparado con el mediodía. */
+const comoDeDia = (c: CieloDeLaHora, mediodia: CieloDeLaHora) => {
+  const luz = (x: CieloDeLaHora) => brillo(x.luz) + Math.PI * brillo(x.relleno);
+  return Math.min(1, luz(c) / luz(mediodia));
+};
 
 /**
  * Lo que reflejan los materiales cuando no se calculan los reflejos de cada hora (calidad Económica, o si fallan): el mismo cielo y
- * el mismo suelo, fijos en la luz del mediodía y pintados en una esfera. Sin focos ni bordes duros, para que los vidrios y los
- * cantos no muestren brillos de estudio. `interior`: la casa se muestra sin techo.
+ * el mismo suelo, fijos en la luz del mediodía y pintados en una esfera; con la hora cambia su intensidad. Sin focos ni bordes duros, para
+ * que los vidrios y los cantos no muestren brillos de estudio. `interior`: la casa se muestra sin techo.
  */
 export function FixedReflections({
   ground,
@@ -50,18 +45,18 @@ export function FixedReflections({
   ground: string;
   interior?: boolean;
 }) {
+  const scene = useThree((s) => s.scene),
+    mediodia = useMemo(() => cieloDeLaHora(HOUR_DAY), []),
+    hora = useRef(Number.NaN);
   const domo = useMemo(() => {
-    const s = skyAt(HOUR_DAY),
-      luz = (hex: string) => {
-        const c = new THREE.Color(hex),
-          gris = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-        return new THREE.Vector3(gris, gris, gris)
-          .lerp(new THREE.Vector3(c.r, c.g, c.b), tinte(interior))
-          .multiplyScalar(SKY_ENV_GAIN);
+    const tinte = tinteDelCielo(interior),
+      luz = (c: readonly [number, number, number]) => {
+        const gris = brillo(c);
+        return new THREE.Vector3(gris, gris, gris).lerp(new THREE.Vector3(...c), tinte);
       },
-      cenit = luz(s.zenith),
-      horizonte = luz(s.horizon),
-      suelo = new THREE.Vector3(...groundBounce(s, ground)),
+      cenit = luz(mediodia.cenit),
+      horizonte = luz(mediodia.horizonte),
+      suelo = new THREE.Vector3(...reboteDelSuelo(mediodia, ground)),
       g = new THREE.SphereGeometry(20, 32, 32),
       pos = g.getAttribute("position"),
       color = new THREE.Float32BufferAttribute(new Float32Array(pos.count * 3), 3),
@@ -76,8 +71,19 @@ export function FixedReflections({
     }
     g.setAttribute("color", color);
     return g;
-  }, [ground, interior]);
+  }, [ground, interior, mediodia]);
   useEffect(() => () => domo.dispose(), [domo]);
+  useEffect(
+    () => () => {
+      scene.environmentIntensity = 1;
+    },
+    [scene],
+  );
+  useFrame(() => {
+    if (Math.abs(skyClock.hour - hora.current) < REFRESH_HOURS / 2) return;
+    hora.current = skyClock.hour;
+    scene.environmentIntensity = comoDeDia(cieloDeLaHora(hora.current), mediodia);
+  });
   return (
     <Suspense fallback={null}>
       <Environment key={`${ground}-${interior}`} resolution={256}>
@@ -115,20 +121,14 @@ export function SkyReflections({
 
   const rig = useMemo(() => {
     const uniforms = {
-      zenith: { value: new THREE.Color() },
-      horizon: { value: new THREE.Color() },
-      sunDir: { value: new THREE.Vector3(0, 1, 0) },
-      moonDir: { value: new THREE.Vector3(0, -1, 0) },
-      stars: { value: 0 },
-      day: { value: 1 },
-      envGain: { value: SKY_ENV_GAIN },
-      envTint: { value: SKY_ENV_TINT },
-      ground: { value: new THREE.Vector3() },
+      suelo: { value: new THREE.Vector3() },
+      relleno: { value: new THREE.Vector3() },
+      tinte: { value: TINTE_DEL_CIELO.afuera as number },
     };
     const material = new THREE.ShaderMaterial({
-      uniforms,
-      vertexShader: DOME_VERTEX,
-      fragmentShader: ENV_FRAGMENT,
+      uniforms: { ...cieloUniforms, ...nubesUniforms, ...uniforms },
+      vertexShader: DOMO_VERTEX,
+      fragmentShader: CIELO_COMO_LUZ_FRAGMENT,
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
@@ -146,6 +146,7 @@ export function SkyReflections({
       pmrem: new THREE.PMREMGenerator(gl),
       target: null as THREE.WebGLRenderTarget | null,
       hour: Number.NaN,
+      nubes: -1,
       at: 0,
     };
     // Al cambiar la resolución se arma todo de nuevo: el generador anterior se libera en la limpieza del efecto de abajo.
@@ -153,16 +154,12 @@ export function SkyReflections({
 
   const refresh = useRef<(hour: number) => void>(() => {});
   refresh.current = (hour: number) => {
-    const s = skyAt(hour),
+    // el cielo y las nubes son los que ya puso `Atmosphere` en los uniforms compartidos
+    const cielo = cieloDeLaHora(hour),
       u = rig.uniforms;
-    u.zenith.value.set(s.zenith);
-    u.horizon.value.set(s.horizon);
-    u.sunDir.value.set(s.sunDir[0], s.sunDir[1], s.sunDir[2]);
-    u.moonDir.value.set(s.moonDir[0], s.moonDir[1], s.moonDir[2]);
-    u.stars.value = s.stars;
-    u.day.value = s.day;
-    u.ground.value.set(...groundBounce(s, ground));
-    u.envTint.value = tinte(interior);
+    u.suelo.value.set(...reboteDelSuelo(cielo, ground));
+    u.relleno.value.set(...cielo.relleno);
+    u.tinte.value = tinteDelCielo(interior);
     const next = (rig.pmrem as unknown as { fromScene: FromScene }).fromScene(
       rig.envScene,
       0,
@@ -173,19 +170,17 @@ export function SkyReflections({
     const previous = rig.target;
     rig.target = next;
     scene.environment = next.texture;
+    scene.environmentIntensity = 1;
     previous?.dispose();
     rig.hour = hour;
+    rig.nubes = versionDeNubes.valor;
     rig.at = performance.now();
     invalidate();
   };
 
   useEffect(() => {
-    try {
-      refresh.current(skyClock.hour);
-    } catch (error) {
-      console.warn("[render] Reflejos del cielo:", error);
-      setFailed(true);
-    }
+    // se calculan en el primer cuadro, cuando `Atmosphere` ya puso el cielo de la hora
+    invalidate();
     return () => {
       if (rig.target && scene.environment === rig.target.texture) scene.environment = null;
       rig.target?.dispose();
@@ -194,7 +189,7 @@ export function SkyReflections({
       rig.material.dispose();
       rig.geometry.dispose();
     };
-  }, [rig, scene]);
+  }, [rig, scene, invalidate]);
 
   // Otro suelo (arena o pasto) u otra vista (con o sin techo): cambia la luz que llega.
   const caso = `${ground}-${interior}`,
@@ -209,7 +204,12 @@ export function SkyReflections({
 
   useFrame(() => {
     const hour = skyClock.hour;
-    if (Number.isFinite(rig.hour) && Math.abs(hour - rig.hour) < REFRESH_HOURS) return;
+    if (
+      Number.isFinite(rig.hour) &&
+      Math.abs(hour - rig.hour) < REFRESH_HOURS &&
+      rig.nubes === versionDeNubes.valor
+    )
+      return;
     if (performance.now() - rig.at < REFRESH_MS) return;
     try {
       refresh.current(hour);

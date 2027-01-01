@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { BATHROOM_MATERIALS, drawMaterial, FINISH_MATERIALS, FINISH_SHEET_TEXT, MATERIAL_NAMES, materialTextureUrl, type FinishId, type MaterialKind } from '@/config/materials';
+import { BATHROOM_MATERIALS, drawMaterial, FINISH_MATERIALS, FINISH_SHEET_TEXT, MATERIAL_NAMES, materialSwatchUrl, type FinishId, type MaterialKind } from '@/config/materials';
 function Swatch({ kind, label, name }: { kind: MaterialKind; label: string; name?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const text = name ?? MATERIAL_NAMES[kind];
@@ -8,7 +8,7 @@ function Swatch({ kind, label, name }: { kind: MaterialKind; label: string; name
     ctx.drawImage(drawMaterial(kind, 128), 0, 0, 128, 128); // provisorio hasta que llega la textura real
     let alive = true; const img = new Image();
     img.onload = () => { if (alive) ctx.drawImage(img, 0, 0, 128, 128); };
-    img.src = materialTextureUrl(kind, 'albedo', true);
+    img.src = materialSwatchUrl(kind);
     return () => { alive = false; };
   }, [kind]);
   return <div className="min-w-0"><canvas ref={ref} width={128} height={128} className="mb-2 aspect-square w-full border border-border" aria-label={text} /><span className="block text-xs font-semibold">{label}</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{text}</span></div>;

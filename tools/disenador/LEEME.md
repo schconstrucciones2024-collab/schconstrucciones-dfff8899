@@ -11,13 +11,18 @@ visor lo aclara. Los materiales y el paisaje son los de `tools/texturas/LEEME.md
 
 ## Cómo rehacerlas
 
-Conviene rehacerlas si cambian los materiales o la forma de las casas:
+Conviene rehacerlas si cambian los materiales, la luz, el cielo o la forma de las casas (las últimas son de enero de 2027, con las nubes
+volumétricas y la luz que rebota):
 
 1. Abrí el diseñador en una compu con calidad **Alta** o **Ultra** y elegí la terminación, con el parrillero activado y el resto
    como viene.
 2. Con el botón **Día y noche**, poné las 9:00: el sol da en el frente y deja el costado con menos luz.
 3. Encuadrá la casa de tres cuartos, desde el frente y a la derecha, en la mitad de arriba de la imagen: abajo va el cartel.
-4. Sacá la imagen con el botón de la cámara y guardala en WebP, en los dos tamaños, con el mismo nombre.
+4. Esperá a que terminen de aparecer las nubes y la luz de la casa (unos segundos después de cada cambio).
+5. Sacá la imagen con el botón de la cámara y guardala en WebP, en los dos tamaños, con el mismo nombre.
+
+Para repetir el mismo encuadre: cámara en 13,67 · 2,36 · 17,83, mirando a 5,95 · 1,75 · 8,66, con un ángulo de 31,9°, la casa de 48 m² y el
+parrillero de ladrillo a la izquierda.
 
 ## Las cinco vistas de la home y los interiores del cotizador
 
@@ -45,9 +50,8 @@ Todas salen del mismo diseño de ejemplo, en calidad **Alta**, con paisaje y sue
 (`EntornoToolbar.tsx`) y lo que se puede mirar cuando no hay 3D (`VisorAlternativo.tsx`). `entorno-liso-288.webp` es la del terreno
 liso, que solo va en el selector. Las rutas las arma `fotoDeEntorno` en `src/config/escenarios.ts`.
 
-Salen del mismo diseño de ejemplo de arriba, con el deck y el parrillero y sin las dos ventanas del costado, en calidad **Alta**, con un
-ángulo de 42° y, en el panel **Visualización**, con las sombras suaves en las esquinas, el brillo de luces y «Color y viñeta de cine»
-apagados. El entorno de Punta del Diablo es una interpretación: no copia una foto ni un lugar puntual.
+Salen del mismo diseño de ejemplo de arriba, con el deck y el parrillero y sin las dos ventanas del costado, en calidad **Alta** y con un
+ángulo de 42°. El entorno de Punta del Diablo es una interpretación: no copia una foto ni un lugar puntual.
 
 | Entorno | Hora | Cámara (x, y, z) | Mira a |
 | --- | --- | --- | --- |

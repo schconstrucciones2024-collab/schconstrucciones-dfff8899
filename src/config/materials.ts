@@ -95,9 +95,9 @@ type Boards = { base: [number, number, number]; boards: number; gap: number; gra
 export const MATERIAL_BOARDS: Partial<Record<MaterialKind, Boards>> = {
   // Rústica: fenólico de eucalipto cepillado en placas de 1,22 × 2,44 m (dos placas por muestra de 2,44 m, ver MATERIAL_TILE_M)
   chapones: { base: [178, 126, 102], boards: 2, gap: 1, grain: 0.45, vary: 10, vertical: true, seed: 3 },
-  machimbre: { base: [214, 170, 112], boards: 10, gap: 2, grain: 0.35, vary: 16, vertical: true, seed: 5 },
-  lambriz: { base: [222, 182, 124], boards: 14, gap: 2, grain: 0.3, vary: 12, seed: 7 },
-  pisoPino: { base: [190, 142, 90], boards: 8, gap: 2, grain: 0.45, vary: 20, seed: 9 },
+  machimbre: { base: [214, 180, 136], boards: 13, gap: 2, grain: 0.35, vary: 16, vertical: true, seed: 5 },
+  lambriz: { base: [221, 189, 146], boards: 14, gap: 2, grain: 0.3, vary: 12, seed: 7 },
+  pisoPino: { base: [189, 152, 112], boards: 11, gap: 2, grain: 0.45, vary: 20, seed: 9 },
   sidingRustico: { base: [128, 92, 62], boards: 7, gap: 4, grain: 0.4, vary: 14, seed: 11 },
   sidingModerno: { base: [206, 209, 212], boards: 7, gap: 4, grain: 0.16, vary: 5, tone: "mineral", seed: 13 },
   sidingAllwood: { base: [196, 146, 84], boards: 7, gap: 4, grain: 0.4, vary: 14, seed: 15 },
@@ -282,6 +282,11 @@ export const MATERIAL_TILE_M: Partial<Record<MaterialSet, number>> = {
   chapaTrapezoidal: 0.8,
   // fenólico de eucalipto (Rústica): dos placas de 1,22 × 2,44 m, verticales (ver tools/texturas/fenolico.py)
   chapones: 2.44,
+  // revoques, hormigón y membrana: la foto entera, para que en una pared larga no se note la repetición
+  revoque: 1.6,
+  revoqueFino: 2,
+  hormigon: 2,
+  membrana: 3,
   hormigonLiso: 1.5,
   chapaGalvanizada: 2,
   tablaPino: 2,
@@ -292,6 +297,29 @@ export const MATERIAL_TILE_M: Partial<Record<MaterialSet, number>> = {
   // pilotes redondos: una muestra por vuelta (ver maderaMeshes.ts)
   rollizo: 1,
 };
+
+/**
+ * Materiales de tablas cuya muestra no es cuadrada: el ancho a la vista de cada tabla y el largo de la muestra (m). De lado a lado entran las
+ * tablas de `MATERIAL_BOARDS`. En la imagen las tablas van sin junta: la dibuja el visor, con su relieve (ver `JUNTAS` en pbr.ts).
+ */
+export const MATERIAL_TABLAS: Partial<Record<MaterialSet, { ancho: number; largo: number }>> = {
+  machimbre: { ancho: 0.1, largo: 1.89 },
+  lambriz: { ancho: 1 / 14, largo: 1.89 },
+  pisoPino: { ancho: 0.125, largo: 2.08 },
+  sidingModerno: { ancho: 1 / 7, largo: 1.89 },
+};
+
+/** Ancho y alto, en metros, de la muestra de un material. */
+export function materialTile(kind: MaterialSet): [number, number] {
+  const t = MATERIAL_TABLAS[kind],
+    b = MATERIAL_BOARDS[kind as MaterialKind];
+  if (t && b) {
+    const ancho = t.ancho * b.boards;
+    return b.vertical ? [ancho, t.largo] : [t.largo, ancho];
+  }
+  const lado = MATERIAL_TILE_M[kind] ?? 1;
+  return [lado, lado];
+}
 
 /** Tablas de `tablaPino`: cuántas trae la muestra (una por fila) y el ancho real de cada una (m). */
 export const TABLA_PINO = { filas: 8, ancho: 0.154 } as const;
@@ -324,3 +352,7 @@ export function materialTextureUrl(kind: MaterialSet, map: MaterialMapId, low = 
     prefix = kind === "chapaTrapezoidal" ? "trap-" : "";
   return `/textures/${folder}/${prefix}${map}${low ? "-512" : ""}.webp`;
 }
+
+/** Imagen del material para la ficha: 1 m de pared o de piso. En las tablas, con las juntas que los mapas del visor no traen. */
+export const materialSwatchUrl = (kind: MaterialKind): string =>
+  MATERIAL_TABLAS[kind] ? `/textures/${kind}/ficha.webp` : materialTextureUrl(kind, "albedo", true);

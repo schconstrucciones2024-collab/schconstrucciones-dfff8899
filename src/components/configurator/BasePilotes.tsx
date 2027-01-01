@@ -1,16 +1,7 @@
-import { useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { basePilotes, PILOTES, tirantesPiso, type Base } from "@/config/pilotes";
 import type { Point } from "@/config/geometry";
-import { sceneGlow } from "@/store/useEntorno";
-import {
-  LAMPARA_ALTO,
-  centroDeLaPlanta,
-  crearSombraDelPiso,
-  pbrSinLampara,
-  sombraDelPisoGeometry,
-} from "./lampara";
 import {
   maderasGeometry,
   mineralGeometry,
@@ -18,7 +9,7 @@ import {
   unir,
   type Caja,
 } from "./maderaMeshes";
-import { pbrKey } from "./pbr";
+import { pbrKey, pbrProps } from "./pbr";
 import { useMaterial } from "./useMaterial";
 
 /** Alto de las vigas para una base de esta altura: en una base muy baja dejan a la vista al menos la mitad del pilote. */
@@ -86,38 +77,9 @@ export function BasePilotes({
         <Hormigon base={base} top={top} woodframe={woodframe} />
       )}
       {woodframe && <Tirantes base={base} contour={contour} top={top} />}
-      <SombraDelPiso contour={contour} top={top} />
     </group>
   );
 }
-
-/** De noche, con las luces prendidas, el piso tapa la lámpara: debajo de la casa queda oscuro y la luz cae más allá de los muros. */
-function SombraDelPiso({ contour, top }: { contour: Point[]; top: number }) {
-  const mesh = useRef<THREE.Mesh>(null),
-    geometry = useMemo(() => sombraDelPisoGeometry(contour, top), [contour, top]),
-    material = useMemo(crearSombraDelPiso, []),
-    pie = useMemo(() => centroDeLaPlanta(contour), [contour]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
-  useFrame(() => {
-    if (!mesh.current) return;
-    mesh.current.visible = sceneGlow.level > 0.01;
-    material.uniforms["nivel"]!.value = sceneGlow.level;
-    material.uniforms["alto"]!.value = top + LAMPARA_ALTO;
-  });
-  return (
-    <mesh
-      ref={mesh}
-      geometry={geometry}
-      material={material}
-      position={[pie.x, 0.012, pie.z]}
-      visible={false}
-      raycast={() => null}
-      userData={SIN_OCLUSION}
-    />
-  );
-}
-const SIN_OCLUSION = { noAO: true };
 
 /** Entramado del piso: tirantes de canto sobre las vigas, con las tablas del piso apoyadas arriba (se ven desde abajo de la casa). */
 function Tirantes({ base, contour, top }: { base: Base; contour: Point[]; top: number }) {
@@ -159,7 +121,7 @@ function Rollizos({ base, top }: { base: Base; top: number }) {
         <mesh geometry={geometry} castShadow receiveShadow>
           <meshStandardMaterial
             key={pbrKey(map)}
-            {...pbrSinLampara(map)}
+            {...pbrProps(map)}
             map={map}
             vertexColors
             roughness={1}
@@ -185,7 +147,7 @@ function Maderas({ cajas }: { cajas: Caja[] }) {
     <mesh geometry={geometry} castShadow receiveShadow>
       <meshStandardMaterial
         key={pbrKey(map)}
-        {...pbrSinLampara(map)}
+        {...pbrProps(map)}
         map={map}
         vertexColors
         color={MADERA_CURADA}
@@ -223,7 +185,7 @@ function Hormigon({ base, top, woodframe }: { base: Base; top: number; woodframe
     <group name="pilotes">
       {geometry && (
         <mesh geometry={geometry} castShadow receiveShadow>
-          <meshStandardMaterial key={pbrKey(map)} {...pbrSinLampara(map)} map={map} roughness={1} />
+          <meshStandardMaterial key={pbrKey(map)} {...pbrProps(map)} map={map} roughness={1} />
         </mesh>
       )}
       {woodframe && <Vigas base={base} top={top} separa={0} />}

@@ -1,89 +1,61 @@
 import { describe, expect, it } from "vitest";
-import * as THREE from "three";
-import { inside, presetPolygon } from "@/config/geometry";
-import {
-  LAMPARA_ALTO,
-  SIN_LAMPARA,
-  centroDeLaPlanta,
-  crearSombraDelPiso,
-  sombraDelPisoGeometry,
-} from "./lampara";
+import { detectRooms, distance, inside, presetPolygon, project } from "@/config/geometry";
+import { FLOOR_STEP, floorBase, initialConfig, resizeConfig } from "@/store/useConfigurator";
+import { lamparasDeLaCasa, lugaresDeLampara } from "./lampara";
 
 const FORMAS = ["rectangular", "L", "U", "T", "escalonada"] as const;
 
-describe("sombra del piso bajo la lámpara", () => {
-  it("tapa toda la planta y crece con la altura de la casa, en todas las formas", () => {
+describe("las luces de la casa", () => {
+  it("quedan adentro y lejos de las paredes, también en las plantas con entrantes", () => {
     for (const forma of FORMAS)
-      for (const alto of [0.25, 0.6, 2]) {
-        const contour = presetPolygon(forma, 72),
-          pie = centroDeLaPlanta(contour),
-          g = sombraDelPisoGeometry(contour, alto),
-          pos = g.getAttribute("position"),
-          borde = g.getAttribute("borde"),
-          n = contour.length;
-        expect(pos.count, `${forma} ${alto}`).toBe(2 * n);
-        // el límite real de la sombra (a mitad del borde difuso) es la planta proyectada desde la lámpara
-        const escala = (alto + LAMPARA_ALTO) / LAMPARA_ALTO;
-        for (let i = 0; i < n; i++) {
-          const esperado = {
-              x: (contour[i]!.x - pie.x) * escala,
-              z: (contour[i]!.z - pie.z) * escala,
-            },
-            lejos = (k: number) => Math.hypot(pos.getX(k) - esperado.x, pos.getZ(k) - esperado.z);
-          expect(borde.getX(i)).toBe(1);
-          expect(borde.getX(n + i)).toBe(0);
-          expect(lejos(i)).toBeLessThan(0.8);
-          expect(lejos(n + i)).toBeLessThan(1.4);
+      for (const cuantas of [1, 2, 3]) {
+        const polygon = presetPolygon(forma, 72),
+          lugares = lugaresDeLampara({ polygon }, cuantas);
+        expect(lugares.length, `${forma} ${cuantas}`).toBe(cuantas);
+        for (const p of lugares) {
+          expect(inside(p, polygon), `${forma} ${cuantas}`).toBe(true);
+          const pared = Math.min(
+            ...polygon.map((a, i) =>
+              distance(project(p, a, polygon[(i + 1) % polygon.length]!).point, p),
+            ),
+          );
+          expect(pared, `${forma} ${cuantas}`).toBeGreaterThan(0.6);
         }
       }
   });
 
-  it("mira hacia arriba y no deja huecos adentro", () => {
-    for (const forma of FORMAS) {
-      const contour = presetPolygon(forma, 72),
-        g = sombraDelPisoGeometry(contour, 0.6),
-        pos = g.getAttribute("position"),
-        index = g.getIndex()!,
-        a = new THREE.Vector3(),
-        b = new THREE.Vector3(),
-        c = new THREE.Vector3(),
-        p = new THREE.Vector3();
-      const caras: [THREE.Vector3, THREE.Vector3, THREE.Vector3][] = [];
-      for (let i = 0; i < index.count; i += 3) {
-        a.fromBufferAttribute(pos, index.getX(i));
-        b.fromBufferAttribute(pos, index.getX(i + 1));
-        c.fromBufferAttribute(pos, index.getX(i + 2));
-        expect(b.clone().sub(a).cross(c.clone().sub(a)).y, forma).toBeGreaterThanOrEqual(0);
-        caras.push([a.clone(), b.clone(), c.clone()]);
-      }
-      const pie = centroDeLaPlanta(contour),
-        escala = (0.6 + LAMPARA_ALTO) / LAMPARA_ALTO,
-        planta = contour.map((q) => ({ x: (q.x - pie.x) * escala, z: (q.z - pie.z) * escala }));
-      // grilla corrida, para que ningún punto caiga justo sobre el borde de una cara
-      for (let x = -9.0137; x <= 9; x += 0.6113)
-        for (let z = -9.0271; z <= 9; z += 0.6091)
-          if (inside({ x, z }, planta))
-            expect(
-              caras.some(([q, r, s]) => THREE.Triangle.containsPoint(p.set(x, 0, z), q, r, s)),
-              `${forma} ${x} ${z}`,
-            ).toBe(true);
+  it("hay al menos una en cada ambiente de cada planta, a la altura de un cielorraso", () => {
+    const c = resizeConfig(initialConfig(), { m2: 110, floors: 2 }),
+      luces = lamparasDeLaCasa(c);
+    for (let planta = 0; planta < c.floors; planta++) {
+      const piso = floorBase(c) + planta * FLOOR_STEP,
+        deLaPlanta = luces.filter((l) => l.en[1] > piso && l.en[1] < piso + FLOOR_STEP);
+      for (const r of detectRooms(c.contour, c.walls[planta] ?? []))
+        expect(
+          deLaPlanta.some((l) => inside({ x: l.en[0], z: l.en[2] }, r.polygon)),
+          `${planta} ${r.id}`,
+        ).toBe(true);
+      for (const l of deLaPlanta) expect(l.en[1] - piso).toBeCloseTo(2.15, 5);
     }
+    // con la casa cortada, las de las plantas que no se dibujan quedan apagadas
+    expect(lamparasDeLaCasa(c, 0).every((l) => l.en[1] < floorBase(c) + FLOOR_STEP)).toBe(true);
   });
 
-  it("los materiales de afuera dejan de recibir la luz de la lámpara y conservan las demás", () => {
-    const shader = {
-      fragmentShader: THREE.ShaderLib.physical.fragmentShader,
-      vertexShader: "",
-      uniforms: {},
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
-    SIN_LAMPARA.onBeforeCompile(shader);
-    expect(shader.fragmentShader).not.toContain("#include <lights_fragment_begin>");
-    expect(shader.fragmentShader).toContain("NUM_DIR_LIGHTS > 0");
-    expect(shader.fragmentShader).not.toContain(
-      "#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )",
-    );
-    const m = crearSombraDelPiso();
-    expect(m.transparent && !m.depthWrite).toBe(true);
-    m.dispose();
+  it("un ambiente grande se reparte entre varias y uno chico no encandila", () => {
+    const c = resizeConfig(initialConfig(), { m2: 60, floors: 1 }),
+      luces = lamparasDeLaCasa(c),
+      ambientes = detectRooms(c.contour, c.walls[0] ?? []),
+      en = (r: (typeof ambientes)[number]) =>
+        luces.filter((l) => inside({ x: l.en[0], z: l.en[2] }, r.polygon)),
+      porTamano = [...ambientes].sort((a, b) => a.area - b.area),
+      chico = en(porTamano[0]!),
+      grande = en(porTamano.at(-1)!);
+    expect(grande.length).toBeGreaterThanOrEqual(chico.length);
+    const suma = (l: typeof luces) => l.reduce((s, v) => s + v.color[0], 0);
+    expect(suma(grande)).toBeGreaterThan(suma(chico));
+    // cálidas, sin llegar al naranja
+    const [r, , b] = luces[0]!.color;
+    expect(r / b).toBeGreaterThan(1.5);
+    expect(r / b).toBeLessThan(4);
   });
 });

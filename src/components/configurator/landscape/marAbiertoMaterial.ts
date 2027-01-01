@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Escenario } from "@/config/escenarios";
 import { RUMBO_MAR } from "@/lib/costa";
 import { OLA, PIE, type PieDePiedra } from "@/lib/olas";
-import { cieloUniforms } from "../cieloUniforms";
+import { uniformsDelCielo } from "../cieloUniforms";
 import { MAR_CIELO_GLSL, MAR_REFLEJO_GLSL, conLuzDeMar } from "./marComun";
 
 /**
@@ -218,10 +218,7 @@ export function createMarAbierto(
       uPie: { value: pie },
       uPieEn: { value: new THREE.Vector4(zona.s, zona.t, zona.largoS, zona.largoT) },
       uMarGiro: { value: new THREE.Matrix4() },
-      zenith: cieloUniforms.zenith,
-      horizon: cieloUniforms.horizon,
-      sunDir: cieloUniforms.sunDir,
-      day: cieloUniforms.day,
+      ...uniformsDelCielo(),
     };
   if (simple) material.defines = { ...material.defines, SIMPLE: "" };
   material.onBeforeCompile = (shader) => {

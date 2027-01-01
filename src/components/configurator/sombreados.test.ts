@@ -45,6 +45,8 @@ describe("sombreados propios sobre three.js", () => {
           expect(s.vertexShader, usa).toContain(usa);
         for (const usa of [
           "areaNervio( x + ancho )",
+          "float solape = ",
+          "flancosNervio( vFase + 0.5 * abarca )",
           "normal = normalize( llana - vCruce * pendiente );",
         ])
           expect(s.fragmentShader, usa).toContain(usa);
@@ -74,19 +76,33 @@ describe("sombreados propios sobre three.js", () => {
     expect(area(1 - 1e-9)).toBeCloseTo(area(1), 6);
   });
 
-  it("el vidrio refleja el cielo del visor de afuera y se aclara cuando se prenden las luces", () => {
+  it("el vidrio suma el reflejo del cielo del visor a lo que se ve del otro lado", () => {
     const s = shaderEstandar(),
       vidrio = crearVidrio(1);
     vidrio.onBeforeCompile(s, undefined as unknown as THREE.WebGLRenderer);
     // comparte los colores del cielo: cambian con la hora sin volver a compilar
     expect(s.uniforms.zenith).toBe(cieloUniforms.zenith);
-    expect(s.uniforms.suelo).toBe(alrededorUniforms.suelo);
-    expect(s.uniforms.vidrioLuces).toBe(vidrio.luces);
+    expect(s.uniforms.sueloColor).toBe(alrededorUniforms.sueloColor);
+    expect(s.uniforms.cieloTabla).toBe(cieloUniforms.cieloTabla);
     expect(s.uniforms.vidrioAfuera!.value).toBe(1);
     expect(s.vertexShader).toContain("vVidrioLado = objectNormal.z;");
     expect(s.fragmentShader).not.toContain("#include <opaque_fragment>");
-    expect(s.fragmentShader).toContain("vidrioAlrededor( reflect(");
+    expect(s.fragmentShader).toContain("vidrioAlrededor( vVidrioMundo, reflect(");
+    // refleja el suelo con sus sombras: las funciones van después de las de three que usan
+    const three = s.fragmentShader.indexOf("#include <shadowmap_pars_fragment>");
+    expect(three).toBeGreaterThan(0);
+    expect(s.fragmentShader.indexOf("vec3 vidrioSuelo(")).toBeGreaterThan(three);
     expect(vidrio.transparent && !vidrio.depthWrite).toBe(true);
+    // lo reflejado se suma entero: si se mezclara por el alfa, el cielo casi no se vería en el vidrio
+    expect([vidrio.blending, vidrio.blendSrc, vidrio.blendDst]).toEqual([
+      THREE.CustomBlending,
+      THREE.OneFactor,
+      THREE.OneMinusSrcAlphaFactor,
+    ]);
+    // y sin postproducción se corrige después de pasar a los colores de la pantalla
+    expect(s.fragmentShader.indexOf("quedaFondo")).toBeGreaterThan(
+      s.fragmentShader.indexOf("#include <colorspace_fragment>"),
+    );
     vidrio.dispose();
   });
 
@@ -147,10 +163,39 @@ describe("sombreados propios sobre three.js", () => {
     for (const usa of [
       "reflectedLight.directDiffuse += leafIrradiance",
       "reflectedLight.indirectSpecular *= smoothstep( - 0.1, 0.5, dot( geometryNormal, geometryViewDir ) );",
-      "diffuseColor.a = textureLod( map, vMapUv, cutLod ).a",
+      "float hoja = textureLod( map, vMapUv, cutLod ).a",
+      "reflectedLight.indirectDiffuse *= 1.320;",
     ])
       expect(s.fragmentShader, usa).toContain(usa);
     expect(s.fragmentShader).not.toContain("normal *= faceDirection;");
+    hojas.dispose();
+  });
+
+  it("los bordes de las hojas son suaves solo donde hay varias muestras por píxel", () => {
+    const s = shaderEstandar(),
+      nada = { value: new THREE.Vector4() },
+      hojas = createFoliageMaterial(new THREE.Texture(), {
+        cerca: { value: 4.5 },
+        casa: nada,
+        malla: nada,
+        plantados: { value: 0 },
+      });
+    hojas.onBeforeCompile(s, null as unknown as THREE.WebGLRenderer);
+    const con = (destino: { samples: number } | null, antialias: boolean) => {
+      const gl = {
+        getRenderTarget: () => destino,
+        getContextAttributes: () => ({ antialias }),
+      } as unknown as THREE.WebGLRenderer;
+      (hojas.onBeforeRender as (gl: THREE.WebGLRenderer) => void)(gl);
+      return s.uniforms.uVariasMuestras!.value;
+    };
+    expect(con({ samples: 4 }, false)).toBe(1); // Ultra
+    expect(con({ samples: 0 }, true)).toBe(0); // Alto y la captura en 4K
+    expect(con(null, true)).toBe(1); // Económico, directo a la pantalla
+    expect(con(null, false)).toBe(0);
+    expect(hojas.alphaToCoverage).toBe(true);
+    // (la postproducción reconoce por `alphaTest` lo que no tiene que entrar en la oclusión)
+    expect(hojas.alphaTest).toBeGreaterThan(0);
     hojas.dispose();
   });
 
@@ -264,7 +309,9 @@ describe("sombreados propios sobre three.js", () => {
     terreno.onBeforeCompile(s, null as unknown as THREE.WebGLRenderer);
     expect(s.fragmentShader).not.toContain("#include <map_fragment>");
     expect(s.fragmentShader).toContain("* bordeSombra( vDirectionalShadowCoord[ i ] ),");
-    expect(s.fragmentShader).toContain("texture2D( uSoilOrm, soilUv ).r, litter ) - 1.0 )");
+    // la oclusión y la aspereza del suelo salen de una sola lectura
+    expect(s.fragmentShader).toContain("texture2D( uSoilOrm, soilUv ).rg, litter )");
+    expect(s.fragmentShader).toContain("sueloTapado = sueloOR.r;");
     // cada uno se compila por separado
     const claves = [lajas, bochas, pueblo, terreno, pastos].map((m) => m.customProgramCacheKey());
     expect(new Set(claves).size).toBe(claves.length);

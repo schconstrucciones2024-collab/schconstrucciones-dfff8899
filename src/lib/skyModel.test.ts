@@ -4,11 +4,9 @@ import {
   HOUR_NIGHT,
   SKY_KEYS,
   formatHour,
-  groundBounce,
   hexToRgb,
   isDay,
   lerpHex,
-  lightBalance,
   moonDirection,
   rakingHour,
   rgbToHex,
@@ -46,33 +44,21 @@ describe("hora del día", () => {
 });
 
 describe("estado del cielo", () => {
-  it("modo día: luz fuerte, sin estrellas, ventanas apagadas", () => {
+  it("modo día: sin estrellas, ventanas apagadas", () => {
     const d = skyAt(HOUR_DAY);
-    expect(d.lightI).toBeGreaterThanOrEqual(2.4);
     expect(d.stars).toBe(0);
     expect(d.glow).toBe(0);
     expect(d.day).toBeGreaterThan(0.95);
-    expect(d.sunWeight).toBeGreaterThan(0.95);
   });
-  it("modo noche: luz tenue de luna, estrellas, ventanas encendidas", () => {
+  it("modo noche: estrellas, ventanas encendidas", () => {
     const n = skyAt(HOUR_NIGHT);
-    expect(n.lightI).toBeLessThan(0.4);
     expect(n.stars).toBeGreaterThan(0.5);
     expect(n.glow).toBe(1);
     expect(n.day).toBeLessThan(0.01);
-    expect(n.sunWeight).toBeLessThan(0.01);
   });
-  it("la luz principal siempre queda por encima del horizonte (las sombras no se invierten)", () => {
-    for (let h = 0; h < 24; h += 0.25) expect(skyAt(h).lightPos[1]).toBeGreaterThan(0);
-  });
-  it("las transiciones son continuas: no hay saltos de intensidad entre cuartos de hora", () => {
-    let prev = skyAt(0);
-    for (let h = 0.25; h <= 24; h += 0.25) {
-      const s = skyAt(h);
-      expect(Math.abs(s.lightI - prev.lightI)).toBeLessThan(0.7);
-      expect(Math.abs(s.ambientI - prev.ambientI)).toBeLessThan(0.2);
-      prev = s;
-    }
+  it("la bruma nunca se acerca tanto como para tapar la casa, y de día está más lejos", () => {
+    for (let h = 0; h < 24; h += 0.25) expect(skyAt(h).fogFar).toBeGreaterThanOrEqual(70);
+    expect(skyAt(13).fogFar).toBeGreaterThan(skyAt(23).fogFar);
   });
   it("el ciclo cierra: 0 h y 24 h son iguales", () => {
     expect(skyAt(24)).toEqual(skyAt(0));
@@ -111,37 +97,7 @@ describe("transición", () => {
   });
 });
 
-describe("reparto de la luz", () => {
-  it("de día manda el sol; de noche queda la luz de la luna y casi nada de los reflejos", () => {
-    const dia = lightBalance(skyAt(13), true),
-      noche = lightBalance(skyAt(23), true);
-    expect(dia.sun).toBeGreaterThan(dia.ambient * 10);
-    expect(noche.sun).toBeLessThan(dia.sun / 5);
-    expect(noche.env).toBeLessThan(dia.env / 4);
-  });
-  it("cuando el sol se pone, su luz se apaga y no vuelve hasta el amanecer", () => {
-    for (const h of [19, 20, 21, 23, 1, 3, 5])
-      expect(lightBalance(skyAt(h), true).sun, `${h} h`).toBeLessThan(1);
-    for (const h of [9, 12, 15])
-      expect(lightBalance(skyAt(h), true).sun, `${h} h`).toBeGreaterThan(3);
-  });
-  it("con reflejos fijos (calidad Económica) el mediodía es igual y de noche bajan tanto como el cielo", () => {
-    expect(lightBalance(skyAt(13), false)).toEqual(lightBalance(skyAt(13), true));
-    const noche = skyAt(23);
-    expect(lightBalance(noche, false).env).toBeLessThan(lightBalance(noche, true).env * 0.1);
-    for (let h = 0; h < 24; h += 0.5)
-      expect(lightBalance(skyAt(h), false).env).toBeLessThanOrEqual(
-        lightBalance(skyAt(h), true).env + 1e-9,
-      );
-  });
-  it("el suelo devuelve luz de su color: la arena, más que el pasto, y casi nada de noche", () => {
-    const suma = (v: number[]) => v.reduce((a, b) => a + b, 0),
-      arena = groundBounce(skyAt(13), "#cabfa5"),
-      pasto = groundBounce(skyAt(13), "#4c5e2b");
-    expect(suma(arena)).toBeGreaterThan(suma(pasto) * 2);
-    expect(pasto[1]).toBeGreaterThan(pasto[2] * 2);
-    expect(suma(groundBounce(skyAt(23), "#cabfa5"))).toBeLessThan(suma(arena) / 10);
-  });
+describe("hora del parrillero", () => {
   it("la hora del parrillero es de día y el sol le da de costado, mire hacia donde mire", () => {
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
       const cara = { x: Math.cos(a), z: Math.sin(a) },

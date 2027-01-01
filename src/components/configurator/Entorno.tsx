@@ -4,12 +4,21 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { floorBase, useConfigurator } from "@/store/useConfigurator";
 import { sceneGlow, skyClock, useEntorno } from "@/store/useEntorno";
-import { groundBounce, lightBalance, skyAt, transitionHour } from "@/lib/skyModel";
+import { transitionHour } from "@/lib/skyModel";
+import {
+  cieloDeLaHora,
+  horizonteHacia,
+  linealDe,
+  sueloBlanco,
+  type CieloDeLaHora,
+} from "@/lib/cieloDeLaHora";
+import { tono } from "@/lib/tono";
 import { canPlaceTree, footprintWorld, houseClearance, signedDistance, toWorld, treeInfo, type Tree, type TreeKind } from "@/lib/vegetation";
 import { alMundo, escenarioDe } from "@/config/escenarios";
-import { CIELO_GLSL, NUBES_GLSL, cieloUniforms, luzDelCielo, nubesUniforms } from "./cieloUniforms";
+import { ponerCielo } from "./cieloUniforms";
+import { crearDomo } from "./cielo/domo";
 import type { ScenePalette } from "./House";
-import { LAMPARA_ALTO, LAMPARA_LUZ, centroDeLaPlanta } from "./lampara";
+import { ojo } from "./luz/ojo";
 import { instalarSombraDeContacto } from "./sombraDeContacto";
 import { arribaDeSombras } from "./sombras";
 import { alrededorUniforms } from "./vidrio";
@@ -27,9 +36,9 @@ import { rayoAlSuelo } from "@/lib/apoyo";
 import { generateTree, type TreeModel } from "./landscape/treeGeometry";
 
 /**
- * Entorno 3D del visor: cielo (domo con sol, luna y estrellas), nubes, luces que siguen la hora del día,
- * ventanas encendidas de noche y vegetación interactiva. La lógica (colores, horas, reglas) está en
- * `src/lib/skyModel.ts`, `vegetation.ts` y `cameraViews.ts`, que se prueban sin WebGL.
+ * Entorno 3D del visor: cielo (domo con sol, luna y estrellas), luces que siguen la hora del día, ventanas encendidas
+ * de noche y vegetación interactiva. Las nubes están en `cielo/`. La lógica (colores, horas, reglas) está en
+ * `src/lib/atmosfera.ts`, `cieloDeLaHora.ts`, `skyModel.ts`, `vegetation.ts` y `cameraViews.ts`, que se prueban sin WebGL.
  */
 
 instalarSombraDeContacto();
@@ -72,210 +81,131 @@ export function StaticLights({ palette, shadows }: { palette: ScenePalette; shad
 }
 
 const DURATION = 2.4;
-/** La luz del sol se ubica a esta escala de `lightPos`: así también dan sombra los árboles altos que quedan entre el sol y la casa. */
-const SUN_REACH = 3;
+/** A cuánto queda la luz del sol (m): así también dan sombra los árboles altos que quedan entre el sol y la casa. */
+const SUN_REACH = 66;
 /**
  * Tramo que abarca la sombra del sol, medido desde la luz (m). La holgura de la sombra es proporcional a este tramo: con el que
  * trae three.js (500 m) eran 15 cm y el sol se colaba por detrás de molduras y cenefas; con este son 2 cm.
  */
 const SUN_NEAR = 18;
 const SUN_FAR = 118;
-/** Los reflejos del cielo (`Reflections.tsx`) usan el mismo domo para calcular lo que se refleja en vidrios y superficies. */
-export const DOME_VERTEX = /* glsl */ `
-varying vec3 vDir;
-void main() {
-  vDir = normalize(position);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
-export const DOME_FRAGMENT = /* glsl */ `
-uniform vec3 zenith;
-uniform vec3 horizon;
-uniform vec3 sunDir;
-uniform vec3 moonDir;
-uniform float stars;
-uniform float day;
-varying vec3 vDir;
-${CIELO_GLSL}
-float hash(vec3 p) {
-  p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
-  p *= 17.0;
-  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-// Estrellas redondas, de brillo distinto: un punto por celda, en unas pocas celdas.
-float estrella(vec3 d) {
-  vec3 p = d * 190.0, celda = floor(p);
-  float h = hash(celda);
-  if (h < 0.993) return 0.0;
-  float brillo = fract(h * 977.0);
-  vec3 o = fract(p) - 0.5 - 0.5 * (vec3(hash(celda + 1.0), hash(celda + 2.0), hash(celda + 3.0)) - 0.5);
-  return (1.0 - smoothstep(0.08, 0.2 + 0.12 * brillo, length(o))) * (0.35 + 0.9 * brillo * brillo);
-}
-void main() {
-  vec3 d = normalize(vDir);
-  vec3 col = cieloBase(d);
-  float s = max(dot(d, normalize(sunDir)), 0.0);
-  vec3 sunCol = mix(vec3(1.0, 0.82, 0.55), vec3(1.0, 0.97, 0.9), day);
-  col += sunCol * (pow(s, 700.0) * 1.8 + pow(s, 9.0) * 0.22 + pow(s, 3.0) * 0.1) * smoothstep(-0.12, 0.12, sunDir.y);
-  float m = max(dot(d, normalize(moonDir)), 0.0);
-  col += vec3(0.85, 0.9, 1.0) * (pow(m, 1800.0) * 1.3 + pow(m, 40.0) * 0.1) * (1.0 - day) * smoothstep(-0.05, 0.2, moonDir.y);
-  // con el cielo todavía claro no se ven
-  col += estrella(d) * stars * smoothstep(0.03, 0.25, d.y) * (1.0 - smoothstep(0.02, 0.16, dot(col, vec3(0.2126, 0.7152, 0.0722))));
-  gl_FragColor = vec4(col, 1.0);
-  #include <colorspace_fragment>
-}`;
-
-const nubesCargadas = new Map<string, Promise<THREE.Texture | null>>();
-/** Imagen de las nubes (gris, un solo canal), una vez por tamaño. En equipos limitados, la mitad de grande. */
-function cargarNubes(chica: boolean): Promise<THREE.Texture | null> {
-  const url = `/paisaje/nubes${chica ? "-2k" : ""}.webp`;
-  let p = nubesCargadas.get(url);
-  if (!p) {
-    p = new THREE.TextureLoader().loadAsync(url).then(
-      (t) => {
-        t.format = THREE.RedFormat;
-        t.colorSpace = THREE.NoColorSpace;
-        t.wrapS = THREE.RepeatWrapping;
-        t.generateMipmaps = false;
-        t.minFilter = THREE.LinearFilter;
-        return t;
-      },
-      (error: unknown) => {
-        console.warn("[entorno] No se pudieron cargar las nubes; el cielo queda despejado.", error);
-        nubesCargadas.delete(url);
-        return null;
-      },
-    );
-    nubesCargadas.set(url, p);
-  }
-  return p;
-}
-
-/** El domo que se ve: el mismo cielo, con las nubes por delante. */
-const DOMO_FRAGMENT = DOME_FRAGMENT.replace(
-  "void main() {",
-  `${NUBES_GLSL}\nvoid main() {`,
-).replace("gl_FragColor = vec4(col, 1.0);", "gl_FragColor = vec4(conNubes(col, d), 1.0);");
-/** Cuánto giran las nubes por segundo, en vueltas: se nota que se mueven, pero no distrae. */
-const DERIVA = 0.0005;
+/** Cada cuánto, como mucho, cambia el cielo mientras pasa la hora en un equipo limitado (ms): calcularlo lleva su tiempo. */
+const PASO_LIMITADO = 90;
+/** Cuánto tiene que girar la cámara para que la bruma tome el color de otro lado del horizonte (coseno). */
+const GIRO_BRUMA = Math.cos(0.035);
 
 /**
  * Cielo y luces que siguen la hora del día, con transición progresiva. Reemplaza a las luces fijas de antes.
- * `low`: equipo limitado (nubes más livianas y sin deriva). `shadows`: si el sol proyecta sombras (lo decide la calidad de
- * render). `skyLit`: los reflejos se recalculan con el cielo de cada hora (ver `SkyReflections`) y no son siempre los del mediodía.
- * `ground`: color sRGB del suelo que rodea a la casa.
+ * `low`: equipo limitado. `shadows`: si el sol proyecta sombras (lo decide la calidad de render). `post`: la imagen pasa por la
+ * postproducción, que es la que aplica la curva de tono. `ground`: color sRGB del suelo que rodea a la casa.
  */
 export function Atmosphere({
   low,
-  active,
   shadows,
   ground,
+  post,
   shadowSize = 2048,
-  skyLit = false,
 }: {
   low: boolean;
-  active: boolean;
   shadows: boolean;
   ground: string;
+  post: boolean;
   shadowSize?: number;
-  skyLit?: boolean;
 }) {
   const { scene, gl, invalidate } = useThree();
   const c = useConfigurator((s) => s.config);
-  const clouds = useEntorno((s) => s.clouds);
-  const animateSky = useEntorno((s) => s.animateSky);
-  const ambient = useRef<THREE.AmbientLight>(null);
   const sun = useRef<THREE.DirectionalLight>(null);
-  const lamp = useRef<THREE.PointLight>(null);
   const dome = useRef<THREE.Mesh>(null);
   const hour0 = useEntorno.getState().hour;
-  const run = useRef({ shown: hour0, from: hour0, to: hour0, t: 0, active: false, key: "", reduced: false, drift: false });
+  const run = useRef({
+    shown: hour0,
+    from: hour0,
+    to: hour0,
+    t: 0,
+    active: false,
+    key: "",
+    reduced: false,
+    at: 0,
+    cielo: null as CieloDeLaHora | null,
+    horaDelCielo: Number.NaN,
+    /** Hacia dónde miraba la cámara cuando se eligió el color de la bruma. */
+    mira: new THREE.Vector2(),
+  });
 
   const bg = useMemo(() => new THREE.Color(), []);
   const fog = useMemo(() => new THREE.Fog("#ffffff", 35, 90), []);
   // Con el paisaje, bruma exponencial: la casa queda nítida y el bosque y los cerros se van fundiendo con el cielo.
   const haze = useMemo(() => new THREE.FogExp2("#ffffff", 0.0036), []);
-  const uniforms = cieloUniforms;
-  const domeMaterial = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: { ...cieloUniforms, ...nubesUniforms },
-        vertexShader: DOME_VERTEX,
-        fragmentShader: DOMO_FRAGMENT,
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-      }),
-    [],
-  );
+  const domeMaterial = useMemo(crearDomo, []);
   useEffect(() => () => domeMaterial.dispose(), [domeMaterial]);
-  // Las nubes se descargan cuando el cielo ya está a la vista; si no se pueden cargar, queda despejado.
-  useEffect(() => {
-    if (!clouds) {
-      nubesUniforms.nubesHay.value = 0;
-      return;
-    }
-    let vigente = true;
-    void cargarNubes(low).then((t) => {
-      if (!vigente || !t) return;
-      nubesUniforms.nubes.value = t;
-      nubesUniforms.nubesHay.value = 1;
-      invalidate();
-    });
-    return () => {
-      vigente = false;
-    };
-  }, [clouds, low, invalidate]);
 
   const applySky = (hour: number) => {
     const e = useEntorno.getState(),
-      s = skyAt(hour),
-      balance = lightBalance(s, skyLit);
+      r = run.current;
+    if (!r.cielo || hour !== r.horaDelCielo) {
+      r.cielo = cieloDeLaHora(hour);
+      r.horaDelCielo = hour;
+      ponerCielo(r.cielo);
+    }
+    const { cielo } = r,
+      { estado, principal } = cielo;
     skyClock.hour = hour;
-    bg.set(s.horizon);
-    scene.background = bg;
+    r.mira.set(0, 0);
     if (e.landscape) {
-      haze.color.set(s.fog);
       // cada entorno tiene la suya; de noche y al amanecer es algo más densa (como la niebla lineal de siempre)
-      haze.density = escenarioDe(e.escenarioVisto).bruma * (90 / s.fogFar);
+      haze.density = escenarioDe(e.escenarioVisto).bruma * (90 / estado.fogFar);
       scene.fog = haze;
     } else {
-      fog.color.set(s.fog);
-      fog.near = s.fogNear;
-      fog.far = s.fogFar;
+      fog.near = estado.fogNear;
+      fog.far = estado.fogFar;
       scene.fog = fog;
     }
-    if (ambient.current) {
-      ambient.current.color.set(s.ambient);
-      ambient.current.intensity = balance.ambient;
-    }
+    scene.background = bg;
     if (sun.current) {
-      sun.current.color.set(s.light);
-      sun.current.intensity = balance.sun;
-      sun.current.position
-        .set(s.lightPos[0], s.lightPos[1], s.lightPos[2])
-        .multiplyScalar(SUN_REACH);
+      const pico = Math.max(...principal.color, 1e-6);
+      sun.current.color.setRGB(
+        principal.color[0] / pico,
+        principal.color[1] / pico,
+        principal.color[2] / pico,
+      );
+      sun.current.intensity = pico;
+      sun.current.position.set(...principal.hacia).multiplyScalar(SUN_REACH);
       arribaDeSombras(sun.current.position, c.rotation, sun.current.shadow.camera.up);
-      luzDelCielo.copy(sun.current.position).normalize();
     }
-    gl.toneMappingExposure = s.exposure * e.exposure;
-    scene.environmentIntensity = balance.env;
-    sceneGlow.level = s.glow * (e.houseLights ? 1 : 0);
-    if (lamp.current) lamp.current.intensity = sceneGlow.level * LAMPARA_LUZ;
-    uniforms.zenith.value.set(s.zenith);
-    uniforms.horizon.value.set(s.horizon);
-    uniforms.sunDir.value.set(s.sunDir[0], s.sunDir[1], s.sunDir[2]);
-    uniforms.moonDir.value.set(s.moonDir[0], s.moonDir[1], s.moonDir[2]);
-    uniforms.stars.value = s.stars;
-    uniforms.day.value = s.day;
+    sceneGlow.level = estado.glow * (e.houseLights ? 1 : 0);
     // Lo que reflejan los vidrios además del cielo.
     const lugar = e.landscape ? escenarioDe(e.escenarioVisto) : null,
       mar = lugar?.mar ? alMundo(0, -1, e.escenarioGiro) : { x: 0, z: 0 };
     alrededorUniforms.copas.value = lugar?.copas ?? 0;
     alrededorUniforms.haciaMar.value.set(mar.x, mar.z);
-    alrededorUniforms.suelo.value.set(...groundBounce(s, ground));
+    const blanco = sueloBlanco(cielo);
+    alrededorUniforms.sueloColor.value.set(...linealDe(ground));
+    alrededorUniforms.sueloCielo.value.set(...blanco.cielo);
+    alrededorUniforms.sueloSol.value.set(...blanco.sol);
   };
 
-  useEffect(() => invalidate(), [skyLit, ground, invalidate]);
+  /** La bruma toma el color del horizonte que hay detrás: no es el mismo del lado del sol que del otro. */
+  const mirada = useMemo(() => new THREE.Vector3(), []);
+  const pintarBruma = (camera: THREE.Camera) => {
+    const r = run.current;
+    if (!r.cielo) return;
+    camera.getWorldDirection(mirada);
+    const largo = Math.hypot(mirada.x, mirada.z);
+    if (largo < 1e-3) mirada.set(1, 0, 0);
+    else mirada.set(mirada.x / largo, 0, mirada.z / largo);
+    if (r.mira.x * mirada.x + r.mira.y * mirada.z > GIRO_BRUMA) return;
+    r.mira.set(mirada.x, mirada.z);
+    const color = horizonteHacia(r.cielo, mirada.x, mirada.z),
+      // sin postproducción la bruma se mezcla sobre la imagen que ya pasó por la curva de tono
+      k = gl.toneMappingExposure,
+      visto = post ? color : tono([color[0] * k, color[1] * k, color[2] * k]);
+    for (const destino of [haze.color, fog.color, bg]) destino.setRGB(...visto);
+  };
+
+  useEffect(() => {
+    run.current.key = "";
+    invalidate();
+  }, [ground, post, invalidate]);
   useEffect(() => {
     run.current.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     run.current.key = "";
@@ -294,14 +224,6 @@ export function Atmosphere({
     invalidate();
   }, [shadowSize, invalidate]);
 
-  const drift = animateSky && clouds && !low && active;
-  useEffect(() => {
-    run.current.drift = drift && !run.current.reduced;
-    if (!run.current.drift) return;
-    const id = window.setInterval(() => invalidate(), 1000 / 15);
-    return () => window.clearInterval(id);
-  }, [drift, invalidate]);
-
   useFrame((state, delta) => {
     const e = useEntorno.getState(), r = run.current, dt = Math.min(delta, 0.1);
     if (e.hour !== r.to) {
@@ -316,21 +238,26 @@ export function Atmosphere({
       r.shown = transitionHour(r.from, r.to, r.t, DURATION);
       if (r.t >= DURATION) { r.shown = r.to; r.active = false; }
     }
-    const key = `${r.shown.toFixed(4)}|${e.exposure}|${e.houseLights}|${e.landscape}|${e.escenarioVisto}|${e.escenarioGiro}|${ground}|${skyLit}|${c.rotation}`;
-    if (key !== r.key) { r.key = key; applySky(r.shown); }
+    const key = `${r.shown.toFixed(4)}|${e.exposure}|${e.houseLights}|${e.landscape}|${e.escenarioVisto}|${e.escenarioGiro}|${ground}|${post}|${c.rotation}`,
+      ahora = performance.now();
+    if (key !== r.key && !(low && r.active && ahora - r.at < PASO_LIMITADO)) {
+      r.key = key;
+      r.at = ahora;
+      applySky(r.shown);
+    }
+    // la de la hora, la que eligió la persona y lo que el ojo se acostumbró al lugar
+    if (r.cielo) {
+      const exposicion = r.cielo.exposicion * e.exposure * ojo.factor;
+      if (!post && Math.abs(exposicion / gl.toneMappingExposure - 1) > 0.01) r.mira.set(0, 0);
+      gl.toneMappingExposure = exposicion;
+    }
+    pintarBruma(state.camera);
     if (dome.current) dome.current.position.copy(state.camera.position);
-    if (r.drift) nubesUniforms.nubesGiro.value = (nubesUniforms.nubesGiro.value + dt * DERIVA) % 1;
     if (r.active) invalidate();
   });
 
-  const home = useMemo(
-    () => toWorld(centroDeLaPlanta(c.contour), c),
-    [c.contour, c.position, c.rotation],
-  );
-
   return (
     <>
-      <ambientLight ref={ambient} intensity={0.7} />
       <directionalLight
         ref={sun}
         position={[-12, 18, 10]}
@@ -346,14 +273,6 @@ export function Atmosphere({
         shadow-camera-near={SUN_NEAR}
         shadow-camera-far={SUN_FAR}
         shadow-bias={-0.02 / (SUN_FAR - SUN_NEAR)}
-      />
-      <pointLight
-        ref={lamp}
-        position={[home.x, floorBase(c) + LAMPARA_ALTO, home.z]}
-        color="#ffcf86"
-        intensity={0}
-        distance={16}
-        decay={2}
       />
       <mesh ref={dome} material={domeMaterial} renderOrder={-2} frustumCulled={false} raycast={() => null}>
         <sphereGeometry args={[150, 32, 16]} />

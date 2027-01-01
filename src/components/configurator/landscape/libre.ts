@@ -21,15 +21,24 @@ export const idle = (timeout?: number) =>
 
 /** Cuánto dura cada tanda (ms): menos que un cuadro. */
 const TANDA = 11;
+/**
+ * En un equipo lento, que tarda mucho en cada cuadro, con tandas tan cortas la tarea no terminaría nunca: ahí se toma esta parte del tiempo, hasta
+ * un máximo (ms).
+ */
+const PARTE = 0.25;
+const TANDA_LENTA = 120;
 /** Corre una tarea en tandas. Devuelve `null` si en el medio dejó de hacer falta (`sigue`). */
 export async function enTandas<T>(tarea: Tarea<T>, sigue: () => boolean): Promise<T | null> {
+  let dura = TANDA;
   for (;;) {
-    const hasta = performance.now() + TANDA;
+    const hasta = performance.now() + dura;
     do {
       const r = tarea.next();
       if (r.done) return r.value;
     } while (performance.now() < hasta);
+    const solto = performance.now();
     await idle(50);
     if (!sigue()) return null;
+    dura = Math.min(TANDA_LENTA, Math.max(TANDA, (performance.now() - solto) * PARTE));
   }
 }

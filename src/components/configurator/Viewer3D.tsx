@@ -45,6 +45,12 @@ import {
   useEscenarioVisto,
   useLandscapeLevel,
 } from "./landscape/Landscape";
+import { instalarBruma } from "./cielo/bruma";
+import { Nubes } from "./cielo/Nubes";
+import { instalarTono } from "./cielo/tonoDelVisor";
+import { LuzDeLaCasa } from "./luz/LuzDeLaCasa";
+import { instalarPenumbra } from "./luz/penumbra";
+import { instalarVolumen } from "./luz/sombreado";
 import { Granito } from "./landscape/Granito";
 import { Pueblo } from "./landscape/Pueblo";
 import { SombraLejana } from "./landscape/SombraLejana";
@@ -83,6 +89,13 @@ import {
   startRecording,
   type RecorderHandle,
 } from "@/lib/mediaCapture";
+
+/** La curva de tono del visor. Si three cambió por dentro y no se pudo instalar, queda la de siempre (ACES). */
+const CON_TONO_PROPIO = instalarTono();
+/** La luz ambiente calculada para la casa. Sin ella, la da el mapa de reflejos, pareja en toda la escena. */
+const CON_LUZ_PROPIA = instalarVolumen();
+instalarBruma();
+instalarPenumbra();
 
 /** Si la postproducción lanza un error al dibujarse, lo registra en el estado para que la barra lo explique y el visor siga con el render simple. */
 function ReportPostFailure() {
@@ -810,7 +823,9 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
             renderer.current = gl;
             scene.current = sc;
             camera.current = cam;
-            gl.toneMapping = THREE.ACESFilmicToneMapping;
+            gl.toneMapping = CON_TONO_PROPIO
+              ? THREE.CustomToneMapping
+              : THREE.ACESFilmicToneMapping;
             stopContextWatch.current?.();
             stopContextWatch.current = watchViewerContext(gl.domElement, onFail);
           }}
@@ -826,14 +841,26 @@ export default function Viewer3D({ onFail }: { onFail: () => void }) {
           >
             <Atmosphere
               low={low}
-              active={visible}
               shadows={fx.shadows.enabled}
               shadowSize={fx.shadows.size}
-              skyLit={fx.reflections}
+              post={fx.post}
               ground={rebote}
             />
           </SafeBoundary>
+          <SafeBoundary label="Las nubes" fallback={null}>
+            <Nubes calidad={fx.nubes} low={low} active={visible} />
+          </SafeBoundary>
           <SombrasAlCambiar />
+          {CON_LUZ_PROPIA && (
+            <SafeBoundary label="La luz de los ambientes" fallback={null}>
+              <LuzDeLaCasa
+                ground={rebote}
+                mirada={!sinTecho ? "caminando" : s.view === "interior" ? "adentro" : "deArriba"}
+                low={low}
+                active={visible}
+              />
+            </SafeBoundary>
+          )}
           {fx.reflections ? (
             <SafeBoundary
               label="Los reflejos del cielo"
