@@ -3,7 +3,7 @@ import { texturaDeMar } from "@/components/configurator/landscape/marTextura";
 import { BIOMAS } from "./biomas";
 import { desdeCosta, enCosta, marAdentro } from "./costa";
 import { aLaOrilla } from "./litoral";
-import { PIE, oleajeDe, pieDePiedra, rapidezDeOla } from "./olas";
+import { OLA, PIE, oleajeDe, pieDePiedra, rapidezDeOla } from "./olas";
 import { cimaDe, repartirRocas } from "./rocas";
 import { deUna, type Tarea } from "./tandas";
 
@@ -22,7 +22,7 @@ describe("olas de la ensenada", () => {
       expect(hondos[i]).toBeGreaterThan(hondos[i - 1] as number);
     // en lo playo, la raíz de g·h; en lo hondo, g·T/2π
     expect(rapidezDeOla(0.5)).toBeCloseTo(Math.sqrt(9.81 * 0.5), 1);
-    expect(rapidezDeOla(200)).toBeCloseTo((9.81 * 7.5) / (2 * Math.PI), 1);
+    expect(rapidezDeOla(200)).toBeCloseTo((9.81 * OLA.periodo) / (2 * Math.PI), 1);
   });
 
   it("se curvan hasta llegar paralelas a la playa, vengan de donde vengan", () => {

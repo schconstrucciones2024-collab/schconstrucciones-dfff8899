@@ -11,6 +11,7 @@ import {
   type Pueblo,
 } from "@/lib/pueblo";
 import type { Tarea } from "@/lib/tandas";
+import { armarAuto } from "./autosGeometria";
 import { armarBarca, armarBulto, armarGuinche } from "./barcasGeometria";
 import { armarPlanta } from "./jardinGeometria";
 import { Hilos } from "./puebloHilos";
@@ -1141,8 +1142,10 @@ function armarCerco(m: Malla, c: Cerco, suelo: Suelo, fino: boolean, hilos: Hilo
 /** En cuántas mallas se reparte, según hacia dónde queda del lote: lo que no entra en la vista no se dibuja. */
 const SECTORES = 6;
 /** Hasta dónde llega el detalle completo y el mediano (m desde el lote): más allá no se puede caminar. */
-const CERCA = 150,
-  MEDIO = 215;
+const CERCA = 105,
+  MEDIO = 175,
+  /** En un equipo modesto, las casas de más allá no se dibujan (m): ocuparían unos pocos píxeles. */
+  FONDO = 290;
 
 export type MallasDelPueblo = { mallas: THREE.BufferGeometry[]; hilos: THREE.BufferGeometry };
 /** Arma el pueblo, casa por casa. `suelo`: altura del terreno o de la piedra. */
@@ -1155,6 +1158,7 @@ export function* mallasDelPueblo(p: Pueblo, suelo: Suelo, fino: boolean): Tarea<
     hilos = new Hilos();
   for (const c of p.casas) {
     const lejos = Math.hypot(c.x, c.z);
+    if (!fino && lejos > FONDO) continue;
     armarCasa(en(c.x, c.z), c, suelo, !fino ? 0 : lejos < CERCA ? 2 : lejos < MEDIO ? 1 : 0);
     yield;
   }
@@ -1164,6 +1168,8 @@ export function* mallasDelPueblo(p: Pueblo, suelo: Suelo, fino: boolean): Tarea<
     const { x, z } = c.puntos[0] as { x: number; z: number };
     if (Math.hypot(x, z) < (fino ? MEDIO : 110)) armarCerco(en(x, z), c, suelo, fino, hilos);
   }
+  yield;
+  for (const c of p.autos) armarAuto(en(c.x, c.z), c, fino && Math.hypot(c.x, c.z) < CERCA);
   yield;
   for (const b of p.barcas) armarBarca(en(b.x, b.z), b, fino, hilos);
   for (const g of p.guinches) armarGuinche(en(g.x, g.z), g, fino);

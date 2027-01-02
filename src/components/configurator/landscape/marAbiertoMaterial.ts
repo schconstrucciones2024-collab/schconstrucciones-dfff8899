@@ -3,7 +3,8 @@ import type { Escenario } from "@/config/escenarios";
 import { RUMBO_MAR } from "@/lib/costa";
 import { OLA, PIE, type PieDePiedra } from "@/lib/olas";
 import { uniformsDelCielo } from "../cieloUniforms";
-import { MAR_CIELO_GLSL, MAR_REFLEJO_GLSL, conLuzDeMar } from "./marComun";
+import { ALTO_DEL_HORIZONTE_GLSL } from "./horizonte";
+import { MAR_CIELO_GLSL, conLuzDeMar, marReflejo } from "./marComun";
 
 /**
  * Material del mar abierto. Cada ola llega cuando dice la malla (`onda`, ver `src/lib/olas.ts`): levanta el agua, se empina donde hay
@@ -54,17 +55,18 @@ Ola olaEn( float fase, float hondo, float fuerza, float lado ) {
 }`;
 
 const VERTICE = /* glsl */ `
-attribute vec3 mar;
+attribute vec4 mar;
 attribute vec4 onda;
 attribute float alza;
-varying vec3 vMar;
+varying vec4 vMar;
 varying vec4 vOnda;
 varying vec3 vMarLocal;
 varying vec3 vMarMundo;
+${ALTO_DEL_HORIZONTE_GLSL}
 ${OLA_GLSL}`;
 
 const CABECERA = /* glsl */ `
-varying vec3 vMar;      // metros mar adentro, lugar a lo largo de la costa y profundidad
+varying vec4 vMar;      // metros mar adentro, lugar a lo largo de la costa, profundidad y cuánta roca hay en la orilla
 varying vec4 vOnda;     // cuándo llega cada ola (s), con cuánta fuerza y cuántas entran por metro (x, z del paisaje)
 varying vec3 vMarLocal;
 varying vec3 vMarMundo;
@@ -90,12 +92,15 @@ float grandes = texture2D( uAgua, aca / 210.0 ).a;
 vec2 deriva = vec2( 0.011, - 0.007 ) * uTiempo;
 vec4 fina = texture2D( uAgua, aca / 6.3 + deriva );
 #ifdef SIMPLE
-float trama = smoothstep( 0.05, 0.95, fina.r );
+float trama = smoothstep( 0.05, 0.95, mix( fina.r, texture2D( uAgua, aca / 31.0 ).r, 0.65 * smoothstep( 20.0, 120.0, lejos ) ) );
 float media = grandes;
 #else
 vec4 gruesa = texture2D( uAgua, CRUZADA * aca / 17.0 + 0.4 * deriva );
-float trama = smoothstep( 0.16, 0.84, 0.56 * fina.r + 0.44 * gruesa.r );
-float media = gruesa.a;
+// de lejos se lee el encaje grande, que es el que se ve en las tomas aéreas
+vec4 ancha = texture2D( uAgua, aca / 47.0 + 0.16 * deriva + 0.05 * ( gruesa.gb - 0.5 ) );
+float trama = mix( 0.56 * fina.r + 0.44 * gruesa.r, 0.16 * fina.r + 0.38 * gruesa.r + 0.46 * ancha.r, smoothstep( 15.0, 110.0, lejos ) );
+trama = smoothstep( 0.16, 0.84, trama );
+float media = mix( gruesa.a, ancha.a, 0.5 );
 #endif
 
 // la ola que vuelca: un labio que va por delante de la cresta y, detrás, la estela que se deshace
@@ -103,12 +108,16 @@ float viene = step( ola.valle, ola.u );
 float labio = 0.7 + 3.0 * texture2D( uAgua, vec2( lado / 17.0, ola.cual * 0.37 ) ).a;
 float rolo = viene * ( 1.0 - smoothstep( labio - 0.55, labio + 0.2, ( 1.0 - ola.u ) / porMetro ) );
 float detras = ola.u / porMetro;
-float estela = ( 1.0 - viene ) * ( 0.66 * exp( - detras / 2.4 ) + 0.34 * exp( - detras / 8.0 ) ) * ( 1.0 - smoothstep( ola.valle - 0.12, ola.valle, ola.u ) );
-float rompe = ola.rota * max( rolo, estela );
+float estela = ( 1.0 - viene ) * ( 0.5 * exp( - detras / 2.6 ) + 0.5 * exp( - detras / 12.0 ) ) * ( 1.0 - smoothstep( ola.valle - 0.12, ola.valle, ola.u ) );
 
 // espuma vieja que queda flotando donde rompen casi todas
 float zona = smoothstep( 0.7, 1.5, 1.25 * ALTO_OLA * fuerza / ( 0.6 * max( hondo, 0.0 ) + 0.06 ) );
-float vieja = 0.24 * zona * smoothstep( 0.34, 0.72, media );
+// frente a las rocas el agua es honda enseguida: el encaje queda contra la piedra y mar adentro se ve el agua oscura
+float abierta = vMar.w * smoothstep( 8.0, 44.0, off );
+float vieja = zona * ( 0.07 + 0.36 * smoothstep( 0.34, 0.68, media ) ) * ( 1.0 - 0.96 * abierta );
+estela *= 1.0 - 0.88 * abierta;
+// ahí tampoco hay rompientes largas: la ola llega entera hasta la piedra
+float rompe = ola.rota * max( rolo * ( 1.0 - 0.9 * abierta ), estela );
 
 // contra la piedra bulle, más con cada golpe
 vec2 st = vec2( aca.x * ${N(RUMBO_MAR.x)} + aca.y * ${N(RUMBO_MAR.z)}, - aca.x * ${N(RUMBO_MAR.z)} + aca.y * ${N(RUMBO_MAR.x)} );
@@ -116,7 +125,9 @@ vec2 enPie = vec2( ( st.y - uPieEn.y ) / uPieEn.w, ( st.x - uPieEn.x ) / uPieEn.
 float piedra = ${N(PIE.hasta)};
 if ( enPie.x > 0.0 && enPie.x < 1.0 && enPie.y > 0.0 && enPie.y < 1.0 ) piedra *= texture2D( uPie, enPie ).r;
 float bate = fuerza * ( 0.4 + 0.6 * exp( - 4.0 * ola.u ) * porteDeOla( ola.cual, lado ) );
-float contra = max( 1.0 - smoothstep( 0.2, 0.8 + 3.6 * bate, piedra ), 0.6 * bate * ( 1.0 - smoothstep( 1.5, 10.0, piedra ) ) );
+float contra = 1.0 - smoothstep( 0.2, 0.8 + 3.6 * bate + 9.0 * bate * fuerza * smoothstep( 0.3, 0.7, media ), piedra );
+// el encaje que la corriente se lleva mar adentro
+contra = max( contra, 0.56 * bate * ( 1.0 - smoothstep( 2.0, 8.0 + 20.0 * fuerza, piedra ) ) * smoothstep( 0.34, 0.64, 0.6 * media + 0.4 * grandes ) );
 
 // el agua que sube por la arena después de cada ola, y vuelve
 float tierra = max( - off, 0.0 );
@@ -129,7 +140,7 @@ float subiendo = 1.0 - smoothstep( 0.3, 0.52, uo );
 float orla = max( 1.0 - smoothstep( 0.1, mix( 0.55, 1.7, subiendo ), desde ), ( 1.0 - smoothstep( 0.6, 5.0, desde ) ) * mix( 0.2, 0.5, subiendo ) ) * ( 1.0 - smoothstep( 1.0, 5.0, off ) );
 
 float hay = 1.0 - ( 1.0 - rompe ) * ( 1.0 - vieja ) * ( 1.0 - min( contra, 1.0 ) ) * ( 1.0 - orla );
-float ancho = mix( 0.08, 0.5, smoothstep( 40.0, 260.0, lejos ) );
+float ancho = mix( 0.08, 0.3, smoothstep( 60.0, 420.0, lejos ) );
 // espuma cerrada y, alrededor, el velo fino que deja al deshacerse
 float cerrada = smoothstep( 1.0 - ancho - hay, 1.0 + ancho - hay, trama );
 float velo = smoothstep( 0.9 - ancho - 1.3 * hay, 1.05 + ancho - 1.3 * hay, trama );
@@ -140,12 +151,15 @@ float burbuja = mix( 1.0, 0.74 + 0.4 * texture2D( uAgua, aca / 1.7 ).r, 1.0 - sm
 float burbuja = 1.0;
 #endif
 
-// color del agua: arena en suspensión en la orilla, verde con poco fondo y azul gris mar adentro
-vec3 agua = mix( uHonda, uSomera, exp( - max( hondo, 0.0 ) * 0.34 ) );
-agua = mix( agua, uTurbia, 0.55 * exp( - max( hondo, 0.0 ) * 1.1 ) * ( 0.6 + 0.8 * media ) );
-agua *= 0.86 + 0.28 * grandes;
+// color del agua: arena en suspensión en la orilla, oliva con poco fondo y azul tinta mar adentro
+vec3 agua = mix( uHonda, uSomera, exp( - max( hondo, 0.0 ) * 0.42 ) );
+agua = mix( agua, uTurbia, 0.6 * exp( - max( hondo, 0.0 ) * 0.9 ) * ( 0.6 + 0.8 * media ) );
+// las plumas de arena que el oleaje arranca del fondo y estira mar adentro
+float pluma = smoothstep( 0.44, 0.66, 0.65 * grandes + 0.35 * media ) * exp( - max( off, 0.0 ) / 70.0 );
+agua = mix( agua, mix( uSomera, uTurbia, 0.5 ), 0.5 * pluma );
+agua *= 0.8 + 0.4 * grandes;
 // donde la ola se afina, arriba, la luz la atraviesa
-agua += uSomera * 0.42 * smoothstep( 0.35, 1.0, ola.h ) * smoothstep( 0.15, 0.7, ola.alto ) * smoothstep( 7.0, 2.0, hondo );
+agua += uSomera * 0.3 * smoothstep( 0.35, 1.0, ola.h ) * smoothstep( 0.3, 0.9, ola.alto ) * smoothstep( 5.0, 1.6, hondo );
 diffuseColor.rgb = mix( agua, vec3( 0.6, 0.63, 0.63 ) * ( 0.76 + 0.24 * trama ) * burbuja, espuma );
 diffuseColor.a = smoothstep( 0.0, 0.28, desde ) * mix( 0.2 + 0.8 * ( 1.0 - exp( - max( hondo, 0.0 ) * 1.5 ) ), 0.97, espuma );
 if ( diffuseColor.a < 0.004 ) discard;`;
@@ -172,7 +186,7 @@ const NORMAL = /* glsl */ `
 const REFLEJO = /* glsl */ `
 #include <emissivemap_fragment>
 {
-${MAR_REFLEJO_GLSL}
+${marReflejo({ cielo: 0.62, tope: 0.5, desde: 0.14, hasta: 260 })}
   // una lámina fina de agua sobre la arena también refleja
   diffuseColor.a = max( diffuseColor.a, smoothstep( 0.0, 0.28, desde ) * fresnel );
 }`;
@@ -236,6 +250,7 @@ if ( alza > 0.0 ) {
   Ola ola = olaEn( ( uTiempo - onda.x ) / PERIODO, mar.z, onda.y, mar.y );
   transformed.y += alza * ( ola.alto * ola.h - 0.3 * min( ALTO_OLA * 0.75 * onda.y, 0.6 * max( mar.z, 0.0 ) ) );
 }
+transformed.y += haciaElHorizonte( ( modelMatrix * vec4( transformed, 1.0 ) ).xyz );
 vMarMundo = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`,
       );
     shader.fragmentShader = conLuzDeMar(

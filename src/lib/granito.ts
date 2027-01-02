@@ -34,10 +34,10 @@ export function piedraEn(s: number, t: number): number {
     k =
       smoothstep(0.25, 0.75, o.roca) *
       smoothstep(-24, -5, d) *
-      // tierra adentro la piedra queda en manchas, entre la arena y el pasto
+      // una franja de ancho desparejo contra el mar; tierra adentro queda en manchas, entre la arena y el pasto
       Math.max(
-        1 - smoothstep(19, 34, d),
-        smoothstep(0.53, 0.64, mancha) * (1 - smoothstep(46, 74, d)),
+        1 - smoothstep(13, 25, d + 26 * (0.5 - mancha)),
+        smoothstep(0.57, 0.67, mancha) * (1 - smoothstep(34, 58, d)),
       );
   }
   for (const a of AFLORAMIENTOS) {
@@ -67,7 +67,7 @@ const corte = (i: number, fila: number, paso: number) =>
 const COS_G = Math.cos(RUMBO_GRIETAS),
   SEN_G = Math.sin(RUMBO_GRIETAS);
 /** Ancho de las fajas y largo de los bloques (m), cuánto se corre cada junta y qué parte de las cortas no llegó a abrirse. */
-export const JUNTAS = { ancho: 5.2, largo: 8.5, corrida: 0.62, cerradas: 0.42 } as const;
+export const JUNTAS = { ancho: 4.6, largo: 8.2, corrida: 0.66, cerradas: 0.36 } as const;
 
 export type Junta = {
   /** Distancia a la junta más cercana (m), con las esquinas de los bloques redondeadas. */
@@ -106,15 +106,15 @@ function nivelDeBloque(i: number, j: number, b: number): number {
   for (let k = 0; k < 3 && cerrada(i, cual); k++) cual--;
   const medio = (corte(i, 0, JUNTAS.ancho) + corte(i + 1, 0, JUNTAS.ancho)) / 2;
   return (
-    0.75 * (azarDe(i, 3, 19) - 0.5) +
-    0.7 * (azarDe(i, cual, 23) - 0.5) +
-    0.2 * (azarDe(i, cual, 29) - 0.5) * (b - medio)
+    1 * (azarDe(i, 3, 19) - 0.5) +
+    0.95 * (azarDe(i, cual, 23) - 0.5) +
+    0.24 * (azarDe(i, cual, 29) - 0.5) * (b - medio)
   );
 }
 /** A cuántos metros de la junta empieza a bajar un bloque hasta el nivel del vecino, si está más alto. */
-const VUELCO = 1.35;
-const bajada = (salto: number, d: number) =>
-  salto > 0 && d < VUELCO ? salto * (1 - d / VUELCO) ** 2 : 0;
+const VUELCO = 1.2;
+const bajada = (salto: number, d: number, vuelco: number = VUELCO) =>
+  salto > 0 && d < vuelco ? salto * (1 - d / vuelco) ** 2 : 0;
 /** El nivel de una faja en un punto, ya con la bajada hacia el bloque de al lado en la misma faja. */
 function nivelEnFaja(i: number, a: number, b: number): number {
   const { j, izq, der } = enLaFaja(i, a),
@@ -148,22 +148,19 @@ export function juntaEn(s: number, t: number): Junta {
       db < da
         ? 0.5 + 0.5 * azarDe(abajo ? i : i + 1, Math.floor(a / 26), 13)
         : 0.35 + 0.65 * azarDe(izq < der ? j : j + 1, i, 31),
-    propio = nivelDeBloque(i, j, b),
     borde = abajo ? b0 : b1,
-    punta = Math.min(aIzq, aDer);
+    vecina = abajo ? i - 1 : i + 1,
+    // en una faja angosta las dos bajadas se encuentran justo en el medio
+    vuelco = Math.min(VUELCO, (b1 - b0) / 2);
   return {
     d: Math.max(0, d),
     abierta,
+    // primero baja hacia el bloque de al lado en su faja y recién después hacia la faja vecina: en la esquina de tres bloques no salta
     bloque:
-      propio -
-      Math.max(
-        db < VUELCO
-          ? bajada(nivelDeBloque(i, j, borde) - nivelEnFaja(abajo ? i - 1 : i + 1, a, borde), db)
-          : 0,
-        punta < VUELCO
-          ? bajada(propio - nivelDeBloque(i, aIzq < aDer ? j - 1 : j + 1, b), punta)
-          : 0,
-      ),
+      nivelEnFaja(i, a, b) -
+      (db < vuelco
+        ? bajada(nivelEnFaja(i, a, borde) - nivelEnFaja(vecina, a, borde), db, vuelco)
+        : 0),
   };
 }
 /**
@@ -171,7 +168,7 @@ export function juntaEn(s: number, t: number): Junta {
  * la malla lo pueda seguir; el tajo fino lo dibuja el material.
  */
 function canto(d: number, abierta: number): number {
-  const R = 0.95;
+  const R = 0.8;
   if (d >= R) return 0;
   const q = Math.min(0.82, 1 - d / R);
   return 0.9 * abierta * (1 - Math.sqrt(1 - q * q));
@@ -238,18 +235,20 @@ function repartir(suelo: (s: number, t: number) => number): Map<number, Domo[]> 
           else out.set(clave(i, j), [o]);
         }
     };
-  // Tres pasadas: lomos de ballena, piedras medianas y bochas que salpican las lajas y el borde del agua.
+  // Cuatro pasadas: lajas anchas y chatas, casi todas para el mismo lado; piedras medianas; bochas que salpican las lajas, y las grandes
+  // y redondas que el mar fue separando de la punta.
   const PASADAS = [
-    { celda: 14, a: [5.5, 10.5], b: [3.2, 5.6], alto: [0.8, 1.9], hay: 0.62, semilla: 1 },
-    { celda: 7, a: [2.2, 4.6], b: [1.6, 3], alto: [0.5, 1.5], hay: 0.3, semilla: 2 },
-    { celda: 4.2, a: [0.7, 1.8], b: [0.6, 1.3], alto: [0.35, 1.1], hay: 0.2, semilla: 3 },
+    { celda: 13, a: [5, 10.5], b: [3.4, 7], alto: [0.4, 1.3], hay: 0.5, semilla: 1 },
+    { celda: 7, a: [2.2, 4.8], b: [1.4, 2.7], alto: [0.45, 1.3], hay: 0.26, semilla: 2 },
+    { celda: 3.8, a: [1.1, 2.1], b: [0.9, 1.5], alto: [0.3, 0.95], hay: 0.17, semilla: 3 },
+    { celda: 10.5, a: [2.6, 4.8], b: [2.2, 3.7], alto: [1.9, 3.1], hay: 0.5, semilla: 4 },
   ] as const;
   const hechas = new Set<number>();
   for (const [z, [s0, s1, t0, t1]] of ZONAS.entries())
     for (const { celda, a, b, alto, hay, semilla } of PASADAS)
       for (let i = Math.floor(s0 / celda); i <= Math.floor(s1 / celda); i++)
         for (let j = Math.floor(t0 / celda); j <= Math.floor(t1 / celda); j++) {
-          const id = clave(i, j) * 4 + semilla;
+          const id = clave(i, j) * 5 + semilla;
           if (hechas.has(id)) continue;
           hechas.add(id);
           const azar = rng(id * 7 + 20261225),
@@ -259,26 +258,37 @@ function repartir(suelo: (s: number, t: number) => number): Map<number, Domo[]> 
             suerte = azar();
           if (suerte > hay * Math.pow(hayPiedra, 0.7)) continue;
           const o = aLaOrilla(s, t),
-            d = -o.afuera,
-            entre = ([p, q]: readonly [number, number], k: number) => p + (q - p) * k,
+            d = -o.afuera;
+          // las bochas grandes, solo entre la rompiente y el pie de las lajas
+          if (semilla === 4 && (o.roca < 0.6 || d > 1 || d < -15)) continue;
+          const entre = ([p, q]: readonly [number, number], k: number) => p + (q - p) * k,
             grande = azar(),
             ang =
               RUMBO_GRIETAS +
-              (azar() - 0.5) * (semilla === 3 ? 3 : 0.9) +
+              (azar() - 0.5) * (semilla > 2 ? 3 : semilla === 1 ? 0.42 : 0.8) +
               (semilla === 2 && azar() < 0.3 ? Math.PI / 2 : 0),
             af = z >= 2 ? AFLORAMIENTOS[z - 2] : undefined,
             // al pie del agua las piedras van más bajas y separadas; en el lomo de la punta, más altas
             borde = smoothstep(-20, 6, d),
             enCosta = o.roca > 0.4 && d < 40,
-            apoyo = enCosta ? plataforma(d) - 0.25 : suelo(s, t) - 0.35 - 0.25 * azar(),
+            apoyo =
+              semilla === 4
+                ? -1.5
+                : enCosta
+                  ? plataforma(d) - 0.25
+                  : suelo(s, t) - 0.35 - 0.25 * azar(),
             sube =
               entre(alto, Math.pow(azar(), 1.3)) *
-              (enCosta ? 0.62 + 0.55 * smoothstep(2, 16, d) : (af?.alto ?? 1) * 0.72 + 0.1) *
+              (semilla === 4
+                ? 1
+                : enCosta
+                  ? 0.62 + 0.55 * smoothstep(2, 16, d)
+                  : (af?.alto ?? 1) * 0.72 + 0.1) *
               (semilla === 1 && azar() < 0.24 ? 1.55 : 1);
-          const la = entre(a, grande) * (af && semilla === 1 ? 0.62 : 1),
+          const la = entre(a, grande) * (af && semilla === 1 ? 0.42 : 1),
             lb = Math.min(
               la,
-              entre(b, 0.35 * grande + 0.65 * azar()) * (af && semilla === 1 ? 0.8 : 1),
+              entre(b, 0.35 * grande + 0.65 * azar()) * (af && semilla === 1 ? 0.6 : 1),
             );
           poner({
             s,
@@ -291,8 +301,9 @@ function repartir(suelo: (s: number, t: number) => number): Map<number, Domo[]> 
             alto: sube + 0.35 + 0.3 * borde,
             ia: (azar() - 0.5) * 0.09 * la,
             ib: (azar() - 0.5) * 0.12 * lb,
-            p: 2.1 + azar() * 1.3,
-            chato: 2.1 + azar() * 1.8,
+            // las lajas son más cuadradas y chatas; las bochas, redondas
+            p: (semilla < 3 ? 2.4 : 2.1) + azar() * 1.4,
+            chato: (semilla < 3 ? 2.7 : 2.1) + azar() * 2,
           });
         }
   return out;
@@ -328,7 +339,11 @@ function lajas(s: number, t: number, suelo: (s: number, t: number) => number): n
       );
   }
   if (base === -Infinity) return base;
-  const alto = base + j.bloque * smoothstep(-6, 3, d) - 2.6 * (1 - smoothstep(0, 0.75, hay));
+  // los afloramientos de tierra adentro están más enterrados: sus bloques casi no sobresalen uno del otro
+  const alto =
+    base +
+    j.bloque * smoothstep(-6, 3, d) * (1 - 0.5 * smoothstep(32, 48, d)) -
+    2.6 * (1 - smoothstep(0, 0.75, hay));
   // al borde de la laja la arena ya rellenó las juntas
   return alto - canto(j.d, j.abierta) * smoothstep(0.25, 0.95, alto - suelo(s, t));
 }

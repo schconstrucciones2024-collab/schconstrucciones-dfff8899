@@ -3,12 +3,14 @@ import { aLaLinea } from "./litoral";
 
 /**
  * Calles y sendas del entorno Punta del Diablo, en las coordenadas de la costa (`s`, hacia el mar; `t`, hacia la derecha). El trazado es
- * inventado. De las fotos de 2025 y 2026 toma que las calles son de balasto rojizo, sin cordón ni vereda; que forman manzanas sobre la
- * ladera y corren largas hacia la punta, y que cerca de la playa las tapa la arena.
+ * inventado. De las fotos de 2025 y 2026 y de las tomas del drone toma que hay una sola avenida asfaltada, que llega de tierra adentro, dobla al
+ * pie del médano grande y baja hasta la playa de las barcas; que las demás calles son de balasto rojizo, sin cordón ni vereda; que forman
+ * manzanas sobre la ladera y corren largas hacia la punta; que una termina en una explanada sobre las rocas, y que cerca de la playa las tapa
+ * la arena.
  */
 type Linea = readonly (readonly [number, number])[];
 /** Las calles del pueblo, con su ancho (m). La primera pasa por detrás del lote y baja a la playa de las barcas. */
-export const CALLES: readonly { ancho: number; puntos: Linea }[] = [
+export const CALLES: readonly { ancho: number; puntos: Linea; asfalto?: boolean }[] = [
   {
     ancho: 7,
     puntos: [
@@ -29,7 +31,8 @@ export const CALLES: readonly { ancho: number; puntos: Linea }[] = [
   {
     ancho: 6.4,
     puntos: [
-      [-196, -268],
+      [-213, -296],
+      [-190, -256],
       [-152, -192],
       [-124, -134],
       [-109, -79.4],
@@ -57,8 +60,7 @@ export const CALLES: readonly { ancho: number; puntos: Linea }[] = [
       [-48, 22],
       [-84, 34],
       [-130, 44],
-      [-200, 52],
-      [-300, 60],
+      [-189, 50],
     ],
   },
   {
@@ -67,7 +69,7 @@ export const CALLES: readonly { ancho: number; puntos: Linea }[] = [
       [-52, -70],
       [-96, -78],
       [-150, -84],
-      [-230, -88],
+      [-202, -90],
     ],
   },
   // hacia la costa de piedra del otro lado
@@ -78,7 +80,7 @@ export const CALLES: readonly { ancho: number; puntos: Linea }[] = [
       [-34, 104],
       [-58, 132],
       [-84, 158],
-      [-104, 186],
+      [-92, 178],
     ],
   },
   // baja a la playa por el otro extremo de la ensenada
@@ -91,7 +93,90 @@ export const CALLES: readonly { ancho: number; puntos: Linea }[] = [
       [30, -144],
     ],
   },
+  // la avenida: llega de tierra adentro, dobla junto al médano y se junta con la primera
+  {
+    ancho: 7.6,
+    asfalto: true,
+    puntos: [
+      [-236, -440],
+      [-219, -290],
+      [-208, -160],
+      [-201, -60],
+      [-195, 10],
+      [-186, 54],
+      [-167, 80],
+      [-138, 91],
+      [-98, 88],
+      [-54, 80],
+      [-16, 76],
+      [14, 90],
+      [36, 95],
+    ],
+  },
+  // al pie del médano grande
+  {
+    ancho: 5.6,
+    puntos: [
+      [-142, 91],
+      [-180, 101],
+      [-224, 106],
+      [-270, 122],
+      [-322, 156],
+      [-380, 206],
+    ],
+  },
+  // entre la paralela y la avenida
+  {
+    ancho: 5.4,
+    puntos: [
+      [-152, 46],
+      [-154, -20],
+      [-158, -84],
+      [-176, -140],
+      [-207, -176],
+    ],
+  },
+  // del otro lado de la avenida, tierra adentro
+  {
+    ancho: 5.4,
+    puntos: [
+      [-226, 106],
+      [-242, 60],
+      [-248, -10],
+      [-252, -90],
+      [-262, -190],
+    ],
+  },
+  {
+    ancho: 5.2,
+    puntos: [
+      [-194, 14],
+      [-248, 10],
+      [-310, 2],
+    ],
+  },
+  // la costanera de la ensenada, detrás del médano bajo
+  {
+    ancho: 5.2,
+    puntos: [
+      [-14, -139],
+      [-18, -178],
+      [-36, -222],
+      [-62, -262],
+      [-104, -272],
+    ],
+  },
+  // la explanada sobre las rocas, donde termina la calle
+  {
+    ancho: 25,
+    puntos: [
+      [-90, 176],
+      [-102, 190],
+    ],
+  },
 ];
+/** La explanada, sin la calle que llega a ella: centro y medio ancho. Ahí se deja el auto para mirar el mar. */
+export const EXPLANADA = { s: -96, t: 183, radio: 12 } as const;
 /** Senda de arena de la casa a la playa, por el abra del médano. */
 export const SENDA: Linea = [
   [13, 3],
@@ -145,6 +230,16 @@ export function calleEn(s: number, t: number): number {
   let k = 0;
   for (let i = 0; i < d.length; i++)
     k = Math.max(k, 1 - (CAE * (d[i] as number)) / (CALLES[i] as (typeof CALLES)[number]).ancho);
+  return k;
+}
+/** Lo mismo, solo con las calles asfaltadas. */
+export function asfaltoEn(s: number, t: number): number {
+  const d = aLosEjes(s, t);
+  let k = 0;
+  for (let i = 0; i < d.length; i++) {
+    const c = CALLES[i] as (typeof CALLES)[number];
+    if (c.asfalto) k = Math.max(k, 1 - (CAE * (d[i] as number)) / c.ancho);
+  }
   return k;
 }
 /** Metros desde el borde de la calle más cercana; negativo adentro de la calzada. */

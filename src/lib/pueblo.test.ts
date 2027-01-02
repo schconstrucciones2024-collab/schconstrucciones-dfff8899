@@ -86,7 +86,7 @@ describe("pueblo del entorno Punta del Diablo", () => {
         .join();
       iguales.set(clave, [...(iguales.get(clave) ?? []), c]);
     }
-    expect(iguales.size).toBeGreaterThan(pueblo.casas.length * 0.9);
+    expect(iguales.size).toBeGreaterThan(pueblo.casas.length * 0.88);
     for (const fila of iguales.values())
       fila.slice(1).forEach((c, i) => {
         const vecina = fila[i] as Casa;
@@ -264,8 +264,8 @@ describe("pueblo del entorno Punta del Diablo", () => {
   });
 
   it.each([
-    ["liviano", false, 90_000],
-    ["fino", true, 190_000],
+    ["liviano", false, 110_000],
+    ["fino", true, 220_000],
   ] as const)("las mallas del nivel %s son sanas y entran en su presupuesto", (_, fino, tope) => {
     const { mallas, hilos } = deUna(
       mallasDelPueblo(pueblo, (x, z) => Math.max(tierraDePunta(x, z), piedraDePunta(x, z)), fino),

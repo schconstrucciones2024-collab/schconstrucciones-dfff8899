@@ -1,16 +1,16 @@
 import type { Point } from "@/config/geometry";
-import { CALLES, aLaCalle, calleEn } from "./calles";
+import { CALLES, EXPLANADA, aLaCalle, calleEn } from "./calles";
 import { desdeCosta, enCosta } from "./costa";
 import { fbm, rng, smoothstep } from "./landscape";
 import { aLaOrilla } from "./litoral";
 import { rectangulo, type Solido } from "./solidos";
 
 /**
- * El pueblo del entorno Punta del Diablo: casas bajas sobre la ladera y entre las piedras de la punta, calles de balasto con postes de
- * luz, cercos y barcas en la playa. Las casas son inventadas y sirven solo de fondo. Del lugar toman la altura, que no pasa de los
- * 7,50 m que pide la ordenanza, y la mezcla que se ve en las fotos de 2025 y 2026: mitad blancas y el resto de colores, techos de chapa
- * gris, roja, verde, azul o naranja, quinchas ya grises, cajas de techo plano, casas a un agua y cabañas de a tres, iguales y en fila.
- * No copian ninguna casa real ni son obras de SCH.
+ * El pueblo del entorno Punta del Diablo: casas bajas sobre la ladera y entre las piedras de la punta, una avenida y calles de balasto con
+ * postes de luz, cercos, autos estacionados y barcas en la playa. Las casas son inventadas y sirven solo de fondo. Del lugar toman la altura,
+ * que no pasa de los 7,50 m que pide la ordenanza, lo chicas y juntas que están, y la mezcla que se ve en las fotos y en las tomas aéreas de
+ * 2025 y 2026: una parte blancas y el resto de colores, techos de chapa roja, gris oscura, verde, azul o naranja, quinchas ya grises, cajas
+ * de techo plano, casas a un agua y cabañas de a tres, iguales y en fila. No copian ninguna casa real ni son obras de SCH.
  *
  * Acá está el reparto, como funciones puras; las mallas se arman en `landscape/puebloGeometria.ts`.
  */
@@ -114,8 +114,20 @@ export type Planta = {
   flor: boolean;
   semilla: number;
 };
+/** Lo que queda estacionado al costado de las calles y en la explanada. */
+export type Auto = {
+  que: "auto" | "camioneta" | "rodante";
+  x: number;
+  z: number;
+  y: number;
+  /** Hacia dónde apunta el frente: (sen giro, cos giro). */
+  giro: number;
+  color: Color;
+  semilla: number;
+};
 export type Pueblo = {
   casas: Casa[];
+  autos: Auto[];
   postes: Poste[];
   cables: Cable[];
   /** Los cables que bajan de un poste a cada casa. */
@@ -143,34 +155,35 @@ export const LEJOS_DEL_LOTE = 58;
 
 /* ------------------------------------------------------------------------------------------------ casas */
 
-const BLANCO: Color = [0.88, 0.87, 0.84],
-  CAL: Color = [0.82, 0.77, 0.67],
-  CEMENTO: Color = [0.42, 0.42, 0.42],
+// los blancos, ya curtidos por el sol y la sal
+const BLANCO: Color = [0.68, 0.66, 0.62],
+  CAL: Color = [0.58, 0.52, 0.43],
+  CEMENTO: Color = [0.34, 0.335, 0.325],
   TERRACOTA: Color = [0.52, 0.2, 0.12],
-  NARANJA: Color = [0.68, 0.27, 0.1],
-  AMARILLO: Color = [0.82, 0.61, 0.25],
-  OCRE: Color = [0.62, 0.44, 0.24],
-  TURQUESA: Color = [0.24, 0.56, 0.53],
+  NARANJA: Color = [0.56, 0.23, 0.1],
+  AMARILLO: Color = [0.68, 0.49, 0.2],
+  OCRE: Color = [0.5, 0.35, 0.2],
+  TURQUESA: Color = [0.2, 0.43, 0.41],
   AZULADO: Color = [0.15, 0.27, 0.45],
-  ROSADO: Color = [0.76, 0.39, 0.42],
-  LIMA: Color = [0.34, 0.64, 0.12],
+  ROSADO: Color = [0.6, 0.33, 0.34],
+  LIMA: Color = [0.3, 0.5, 0.14],
   VERDE: Color = [0.12, 0.27, 0.18],
   AZUL: Color = [0.08, 0.2, 0.42],
   LADRILLO: Color = [0.98, 1, 0.86];
 /** Elige entre opciones con peso. */
 type Pesadas<T> = readonly (readonly [number, T])[];
 const PAREDES: Pesadas<Color> = [
-  [40, BLANCO],
-  [14, CAL],
-  [9, CEMENTO],
-  [7, TURQUESA],
-  [5, AZULADO],
-  [6, ROSADO],
-  [5, TERRACOTA],
-  [4, NARANJA],
-  [4, AMARILLO],
+  [30, BLANCO],
+  [17, CAL],
+  [17, CEMENTO],
+  [6, TURQUESA],
+  [6, AZULADO],
+  [5, ROSADO],
+  [6, TERRACOTA],
+  [5, NARANJA],
+  [5, AMARILLO],
   [3, OCRE],
-  [1, LIMA],
+  [2, LIMA],
 ];
 /** Tintes de las tablas: la foto es gris. Al natural, lavadas por el sol o pintadas. */
 const TABLAS: Pesadas<Color> = [
@@ -194,29 +207,30 @@ const CARPINTERIAS: readonly Color[] = [
   [0.45, 0.1, 0.07],
 ];
 const CHAPAS: Pesadas<Color> = [
-  // galvanizadas, blancas y grises
-  [16, [0.56, 0.56, 0.55]],
-  [10, [0.44, 0.45, 0.46]],
-  [7, [0.2, 0.21, 0.24]],
-  [6, [0.86, 0.86, 0.84]],
-  // coloradas y bordó
-  [12, [0.5, 0.055, 0.07]],
-  [10, [0.31, 0.04, 0.06]],
-  // verdes, azules y naranjas
-  [8, [0.1, 0.27, 0.19]],
-  [5, [0.06, 0.18, 0.1]],
-  [7, [0.07, 0.17, 0.33]],
-  [5, [0.13, 0.27, 0.38]],
-  [9, [0.6, 0.19, 0.08]],
-  [5, [0.42, 0.16, 0.09]],
+  // galvanizadas ya opacas, grises oscuras y alguna blanca
+  [12, [0.43, 0.43, 0.42]],
+  [10, [0.3, 0.31, 0.32]],
+  [14, [0.15, 0.155, 0.17]],
+  [3, [0.72, 0.72, 0.7]],
+  // coloradas, terracota y bordó
+  [14, [0.5, 0.06, 0.055]],
+  [9, [0.5, 0.17, 0.09]],
+  [7, [0.29, 0.045, 0.055]],
+  // naranjas, verdes y azules
+  [6, [0.62, 0.22, 0.07]],
+  [6, [0.09, 0.28, 0.17]],
+  [4, [0.06, 0.18, 0.1]],
+  [7, [0.06, 0.17, 0.37]],
+  [4, [0.12, 0.3, 0.43]],
+  [4, [0.3, 0.17, 0.1]],
 ];
 /** La paja nueva es rubia; con los años se pone gris y junta verdín. */
 const QUINCHAS: readonly Color[] = [
-  [0.52, 0.49, 0.5],
-  [0.43, 0.41, 0.43],
-  [0.6, 0.55, 0.52],
-  [0.5, 0.53, 0.38],
-  [0.84, 0.76, 0.64],
+  [0.46, 0.42, 0.41],
+  [0.37, 0.34, 0.34],
+  [0.52, 0.46, 0.42],
+  [0.43, 0.44, 0.31],
+  [0.7, 0.61, 0.49],
 ];
 
 type Modelo = Omit<Casa, "x" | "z" | "giro" | "piso" | "pie">;
@@ -224,11 +238,11 @@ type Tipo =
   "rancho" | "alpina" | "dosAguas" | "dosPlantas" | "unAgua" | "caja" | "cajaAlta" | "cuatroAguas";
 /** Cuántas hay de cada tipo, contadas a ojo en las vistas aéreas de julio de 2025. */
 const TIPOS: Pesadas<Tipo> = [
-  [16, "rancho"],
+  [22, "rancho"],
   [6, "alpina"],
-  [20, "dosAguas"],
+  [18, "dosAguas"],
   [14, "dosPlantas"],
-  [17, "unAgua"],
+  [13, "unAgua"],
   [11, "caja"],
   [11, "cajaAlta"],
   [6, "cuatroAguas"],
@@ -508,10 +522,10 @@ const esquinas = (c: Pick<Casa, "x" | "z" | "giro" | "ancho" | "fondo">, margen 
 /** Profundidad de la galería, delante del frente (m). */
 export const GALERIA = 2.6;
 
+/** Un lugar de una calle y el rumbo que lleva ahí. */
+type EnLaCalle = { s: number; t: number; ds: number; dt: number };
 /** Metros a lo largo de una calle, con el lugar y el rumbo en cada uno. */
-function alLargo(
-  puntos: readonly (readonly [number, number])[],
-): (m: number) => { s: number; t: number; ds: number; dt: number } | null {
+function alLargo(puntos: readonly (readonly [number, number])[]): (m: number) => EnLaCalle | null {
   return (m) => {
     let resta = m;
     for (let i = 1; i < puntos.length; i++) {
@@ -562,11 +576,13 @@ const SUELTAS: { cuantas: number; zona: readonly [number, number, number, number
   // sobre la punta, entre las piedras
   { cuantas: 15, zona: [22, 128, 92, 160] },
   // en la ladera que mira a la ensenada
-  { cuantas: 14, zona: [-60, 40, -260, -60] },
+  { cuantas: 22, zona: [-60, 46, -290, -60] },
   // detrás de la costa de piedra del otro lado
-  { cuantas: 15, zona: [-116, 14, 104, 226] },
-  // loma arriba
-  { cuantas: 10, zona: [-200, -112, -130, 130] },
+  { cuantas: 24, zona: [-116, 20, 104, 226] },
+  // loma arriba, adentro de las manzanas
+  { cuantas: 26, zona: [-200, -112, -150, 80] },
+  // las que se animaron a la ladera del médano grande
+  { cuantas: 4, zona: [-250, -166, 112, 140] },
 ];
 
 function repartirCasas(lugar: Lugar): Casa[] {
@@ -599,11 +615,13 @@ function repartirCasas(lugar: Lugar): Casa[] {
     }
     const { afuera, roca } = aLaOrilla(s, t);
     if (-afuera < (roca > 0.6 ? 17 : 54)) return false;
-    const pies = [
-      ...cuerpos.flatMap((q) => esquinas(q, 0.3)),
-      enLaCasa(c, 0, c.fondo / 2 + (c.galeria ? GALERIA : 1.2)),
-      c,
-    ];
+    const delante = c.fondo / 2 + (c.galeria ? GALERIA : 1.2),
+      pies = [
+        ...cuerpos.flatMap((q) => esquinas(q, 0.3)),
+        // la galería entera, o la vereda de la entrada
+        ...[-0.5, 0, 0.5].map((k) => enLaCasa(c, k * c.ancho, delante)),
+        c,
+      ];
     let bajo = Infinity,
       alto = -Infinity;
     for (const p of pies) {
@@ -625,26 +643,64 @@ function repartirCasas(lugar: Lugar): Casa[] {
     return true;
   };
   const azar = rng(20261225);
+  // los dos paradores de la explanada, con su galería hacia el medio
+  for (const desde of [0.35, 2.6]) {
+    const parador: Modelo = {
+      ...modelo(++semilla, [[1, "cuatroAguas"]]),
+      ancho: 9.6,
+      fondo: 7.4,
+      muro: 2.75,
+      pisos: 1,
+      galeria: "techada",
+      techo: { tipo: "chapa", sube: 0.46, aguas: 4, alero: 0.8, color: [0.36, 0.36, 0.34] },
+      pared: { capa: "madera", color: [0.62, 0.38, 0.22] },
+    };
+    for (let a = desde; a < desde + 2.2; a += 0.15) {
+      const c = Math.cos(a),
+        n = Math.sin(a),
+        r = EXPLANADA.radio + 2.6 + parador.fondo / 2 + GALERIA;
+      if (probar(EXPLANADA.s + c * r, EXPLANADA.t + n * r, mirando(-c, -n), parador)) break;
+    }
+  }
   for (const { ancho, puntos } of CALLES) {
+    // la explanada queda despejada
+    if (ancho > 20) continue;
     const lugarEn = alLargo(puntos);
     for (const lado of [1, -1]) {
-      let fila: { casa: Modelo; retiro: number; faltan: number } | null = null;
+      /** Una fila sigue derecho desde donde empezó, aunque la calle doble. */
+      let fila: {
+        casa: Modelo;
+        retiro: number;
+        faltan: number;
+        recta: (m: number) => EnLaCalle;
+      } | null = null;
       for (let m = 5 + azar() * 5; ;) {
-        const p = lugarEn(m);
-        if (!p) break;
+        const enLaCalle = lugarEn(m);
+        if (!enLaCalle) break;
+        const p: EnLaCalle = fila ? fila.recta(m) : enLaCalle;
         // al costado de la calle: la normal del rumbo
         const ns = -p.dt * lado,
           nt = p.ds * lado,
           lejos = Math.hypot(p.s, p.t);
-        if (!fila && azar() < 0.14 + Math.max(0, (lejos - 160) / 210)) {
+        if (!fila && azar() < 0.08 + Math.max(0, (lejos - 190) / 290)) {
           // un terreno sin construir
           m += 9 + azar() * 7;
           continue;
         }
         const enFila = !!fila;
-        if (!fila && lejos < 200 && azar() < 0.09) {
-          const casa = cabana(++semilla);
-          fila = { casa, retiro: ancho / 2 + 3 + azar() * 3, faltan: 3 };
+        if (!fila && lejos < 290 && azar() < 0.12) {
+          const casa = cabana(++semilla),
+            desde = m;
+          fila = {
+            casa,
+            retiro: ancho / 2 + 3 + azar() * 3,
+            faltan: 3,
+            recta: (hasta) => ({
+              ...p,
+              s: p.s + p.ds * (hasta - desde),
+              t: p.t + p.dt * (hasta - desde),
+            }),
+          };
         }
         const casa: Modelo = fila
             ? { ...fila.casa, semilla: ++semilla, muro: fila.casa.muro + fila.faltan * 0.004 }
@@ -661,13 +717,13 @@ function repartirCasas(lugar: Lugar): Casa[] {
             ),
           puesta = poner(retiro, casa, fila ? 0 : 0.12);
         // muchos terrenos llevan otra casa al fondo
-        if (!fila && azar() < 0.42 - lejos / 700) {
+        if (!fila && azar() < 0.62 - lejos / 900) {
           const otra = modelo(++semilla);
           poner(
             retiro +
               casa.fondo / 2 +
-              3.4 +
-              azar() * 6 +
+              2.6 +
+              azar() * 5 +
               otra.fondo / 2 +
               (otra.galeria ? GALERIA : 0),
             otra,
@@ -679,7 +735,7 @@ function repartirCasas(lugar: Lugar): Casa[] {
           fila.faltan--;
           if (!fila.faltan || (!puesta && !enFila)) fila = null;
           m += casa.ancho + 1.8;
-        } else m += puesta ? casa.ancho + (casa.ala?.ancho ?? 0) + 2.8 + azar() * 5 : 2.6;
+        } else m += puesta ? casa.ancho + (casa.ala?.ancho ?? 0) + 1.9 + azar() * 3.8 : 2.2;
       }
     }
   }
@@ -696,6 +752,100 @@ function repartirCasas(lugar: Lugar): Casa[] {
       semilla++;
       hechas++;
     }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------------ autos */
+
+/** Pinturas de auto: casi todos blancos, grises o negros. */
+const PINTURAS: Pesadas<Color> = [
+  [9, [0.74, 0.74, 0.72]],
+  [7, [0.38, 0.39, 0.4]],
+  [5, [0.16, 0.165, 0.18]],
+  [4, [0.035, 0.035, 0.04]],
+  [4, [0.42, 0.035, 0.03]],
+  [3, [0.05, 0.12, 0.28]],
+  [2, [0.12, 0.2, 0.15]],
+  [1, [0.55, 0.42, 0.2]],
+];
+/** Medio ancho y medio largo de cada uno (m). */
+export const MEDIDA_AUTO = {
+  auto: [0.86, 2.05],
+  camioneta: [0.93, 2.6],
+  rodante: [1.12, 3],
+} as const satisfies Record<Auto["que"], readonly [number, number]>;
+
+/** Autos arrimados al costado de las calles, medio subidos al pasto, y los que quedaron en la explanada mirando el mar. */
+function estacionar(
+  casas: readonly Casa[],
+  cercos: readonly Cerco[],
+  postes: readonly Poste[],
+  lugar: Lugar,
+): Auto[] {
+  const out: Auto[] = [],
+    azar = rng(90127),
+    dejar = (s: number, t: number, giro: number, que: Auto["que"], color?: Color): boolean => {
+      const { x, z } = desdeCosta(s, t),
+        [a, b] = MEDIDA_AUTO[que],
+        planta = esquinas({ x, z, giro, ancho: a * 2, fondo: b * 2 }, 0.25),
+        cerca = (o: Point, r: number) => Math.hypot(o.x - x, o.z - z) < r;
+      // frente al lote no: la entrada queda libre
+      if (Math.hypot(x, z) < 36 || -aLaOrilla(s, t).afuera < 24) return false;
+      if (planta.some((p) => lugar.piedra(p.x, p.z) > lugar.tierra(p.x, p.z) - 0.05)) return false;
+      if (out.some((o) => cerca(o, 6.5)) || postes.some((o) => cerca(o, b + 0.6))) return false;
+      if (
+        casas.some(
+          (c) =>
+            cerca(c, 18) &&
+            cuerposDe(c).some((q) => seTocan(planta, esquinas(q, c.galeria ? GALERIA : 0.4))),
+        ) ||
+        cercos.some(({ puntos }) =>
+          puntos.some(
+            (p, i) => i > 0 && cerca(p, 14) && seTocan(planta, [puntos[i - 1] as Point, p]),
+          ),
+        )
+      )
+        return false;
+      let suma = PINTURAS.reduce((k, [p]) => k + p, 0) * azar();
+      const pintura = PINTURAS.find(([p]) => (suma -= p) < 0) ?? PINTURAS[0];
+      out.push({
+        que,
+        x,
+        z,
+        y: planta.reduce((k, p) => k + lugar.tierra(p.x, p.z) / 4, 0),
+        giro,
+        color: color ?? (pintura as readonly [number, Color])[1],
+        semilla: out.length + 1,
+      });
+      return true;
+    };
+  const { s, t, radio } = EXPLANADA;
+  dejar(s + 2, t + 5, mirando(0.2, 1), "rodante", [0.74, 0.73, 0.69]);
+  for (const k of [-1, 0.1, 0.9])
+    dejar(
+      s + k * radio * 0.55,
+      t - radio * 0.3 + azar() * 3,
+      mirando(0.4, 1) + azar() - 0.5,
+      "auto",
+    );
+  for (const { ancho, puntos } of CALLES) {
+    if (ancho > 20) continue;
+    const lugarEn = alLargo(puntos);
+    for (let m = 9 + azar() * 20; ; m += 15 + azar() * 46) {
+      const p = lugarEn(m);
+      if (!p) break;
+      const lado = azar() < 0.5 ? 1 : -1,
+        d = lado * (ancho / 2 + 0.55);
+      // en las esquinas no se deja
+      if (calleEn(p.s - p.dt * d, p.t + p.ds * d) > 0.42) continue;
+      dejar(
+        p.s - p.dt * d,
+        p.t + p.ds * d,
+        mirando(p.ds * lado, p.dt * lado) + (azar() - 0.5) * 0.14,
+        azar() < 0.24 ? "camioneta" : "auto",
+      );
+    }
+  }
   return out;
 }
 
@@ -1081,6 +1231,7 @@ export function crearPueblo(lugar: Lugar): Pueblo {
     { postes, cables } = repartirPostes(lugar),
     cercos = repartirCercos(casas),
     { barcas, guinches, bultos } = ponerBarcas(lugar),
+    autos = estacionar(casas, cercos, postes, lugar),
     { plantas, palmas } = plantarJardines(casas, cercos, lugar),
     grilla = new Map<
       string,
@@ -1102,11 +1253,16 @@ export function crearPueblo(lugar: Lugar): Pueblo {
       p = enLaCasa(c, 0, g / 2);
     anotar(p.x, p.z, c.giro, c.ancho / 2 + 0.9, (c.fondo + g) / 2 + 0.9);
   }
+  for (const c of autos) {
+    const [a, b] = MEDIDA_AUTO[c.que];
+    anotar(c.x, c.z, c.giro, a + 0.3, b + 0.3);
+  }
   for (const b of barcas) anotar(b.x, b.z, b.giro, 1.8, b.eslora / 2 + 1);
   for (const g of guinches) anotar(g.x, g.z, g.giro, 1, 1.6);
   for (const p of [...plantas, ...palmas]) anotar(p.x, p.z, 0, 0.5, 0.5);
   return {
     casas,
+    autos,
     postes,
     cables,
     acometidas: repartirAcometidas(casas, postes),
@@ -1153,6 +1309,14 @@ export function solidosDelPueblo(p: Pueblo): Solido[] {
         y1: tipo === "tablas" ? 40 : 39,
       });
     }
+  for (const c of p.autos) {
+    const [a, b] = MEDIDA_AUTO[c.que];
+    out.push({
+      ring: esquinas({ ...c, ancho: a * 2, fondo: b * 2 }),
+      y0: c.y - 1,
+      y1: c.y + (c.que === "rodante" ? 2.7 : 1.45),
+    });
+  }
   for (const b of p.barcas) {
     const s = Math.sin(b.giro),
       c = Math.cos(b.giro),

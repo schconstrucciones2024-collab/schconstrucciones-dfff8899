@@ -61,17 +61,24 @@ El entorno `punta` se armó mirando referencias del lugar, y es una **interpreta
 ubica la casa en un punto real, y no usa fotos de Punta del Diablo ni como fondo ni como textura.
 
 La primera versión se había guiado por fotos de 2005 a 2013. En diciembre de 2026 se comparó con fotos de 2024 a 2026 y se corrigió lo
-que ya no coincidía: las calles, la mezcla de casas, el verde entre ellas, las barcas y las rocas del borde.
+que ya no coincidía: las calles, la mezcla de casas, el verde entre ellas, las barcas y las rocas del borde. En enero de 2027 se comparó
+de nuevo, esta vez con las tomas del drone que se ven en la bienvenida de la web: 29 cuadros del video y tres fotos aéreas, puestos al
+lado de ocho vistas del entorno. De ahí salieron el color del agua, el médano grande, la avenida, la explanada, el verde de la punta y el
+tamaño del pueblo.
 
 **Lo que se ve en las referencias y está en la escena**
 
 - Una ensenada en medialuna, de casi un kilómetro entre dos puntas de roca, con playa ancha y el reparo de la punta de un lado
   (imágenes satelitales Sentinel-2 y mapas).
-- Granito gris pardo en lajas anchas y bochas redondeadas, con juntas largas, pasto en las grietas y charcos (Goso; fotos). En la
-  línea del agua, una franja negra de mejillones y manchones chicos de algas verdes (fotos de enero de 2025).
+- Granito gris pardo en lajas anchas y chatas que bajan en escalones, con juntas largas, pasto en las grietas y charcos, y bochas
+  sueltas en la rompiente (Goso; fotos; tomas del drone). La piedra queda contra el mar: atrás la punta es verde. En la línea del agua, una franja negra de mejillones y manchones chicos de algas verdes (fotos de enero de 2025).
 - Médanos con pastos ralos, yucas al ras del suelo, varias en flor (fotos de febrero de 2026), y manchones de acacias, pinos y
   eucaliptos plantados (Alonso; ficha 12; fotos).
 - Una ladera que sube unos 16 m en los primeros 150 m (modelo de elevación); en la escena, unos 14.
+- Un médano grande y blanco en forma de U, abierto hacia el mar, con crestas filosas y lomos bajos adentro, pegado al pueblo (tomas del
+  drone).
+- Una sola avenida asfaltada que llega de tierra adentro, dobla al pie del médano y baja a la playa de las barcas, y una explanada donde se
+  deja el auto para mirar el mar (tomas del drone).
 - Calles de balasto rojizo, con huellas de autos, que forman manzanas y se hacen de arena al llegar a la playa. Postes de madera gris,
   con cables que bajan a las casas (vistas aéreas de julio de 2025; fotos de la calle de 2025 y 2026).
 - Casas bajas, de no más de 7,5 m de alto (ordenanza de edificación), con la mezcla de techos que se contó a ojo en unas cien casas de
@@ -82,7 +89,10 @@ que ya no coincidía: las calles, la mezcla de casas, el verde entre ellas, las 
 - Barcas de pesca sobre la arena, con la proa alta, la cabina atrás, una franja blanca en la borda y una rueda para las redes, y
   guinches de hierro oxidado que las suben. Las fotos que las muestran así **no tienen fecha**: el portal las subió en enero de 2026.
   Que las barcas siguen varadas en la arena lo cuenta una nota de noviembre de 2026.
-- Agua verdosa y dos o tres líneas de rompientes que se curvan en la bahía (fotos; satélite).
+- Agua azul oscura mar adentro y oliva donde las olas levantan arena, con dos o tres líneas de rompientes que se curvan en la bahía y
+  espuma ancha contra la piedra (tomas del drone; fotos; satélite).
+- El pueblo visto desde arriba: unas 440 casas apretadas, con matorral oscuro entre ellas y monte bajo hasta el horizonte (tomas del
+  drone).
 
 **Lo que es interpretación**
 
@@ -90,12 +100,13 @@ que ya no coincidía: las calles, la mezcla de casas, el verde entre ellas, las 
 - El lugar del lote, y cada casa, calle, barca, árbol y piedra: ninguna copia a una real. El trazado de las calles es inventado.
 - El rumbo, el alto y el ritmo de las olas, que se calculan con la profundidad (`src/lib/olas.ts`) y no con datos medidos.
 - Las especies: son plantas dibujadas con el porte y el color de las que se ven y nombran las fuentes, no un relevamiento.
-- La entrada al pueblo, que hoy tiene una avenida asfaltada según la prensa, no está: la escena muestra solo las calles de balasto.
+- El recorrido de la avenida, y el lugar y el tamaño exactos del médano: están puestos para que la vista se parezca, no medidos.
 
 **Fuentes** (solo para mirar y entender; ninguna imagen está en la web)
 
 | Qué | Fecha | Para qué | Derechos |
 | --- | --- | --- | --- |
+| Video de portada de [Emebe Propiedades](https://emebepropiedades.com) (`/video/01-costa-desde-el-aire.mp4`) y sus tres fotos aéreas (`/hero/`) | sin fecha; bajados en enero de 2027 | agua, espuma, médano grande, avenida, punta y tamaño del pueblo | del dueño de SCH, según confirmó el 26 de diciembre de 2026; acá solo se miraron |
 | Avisos de [Portal del Diablo](https://www.portaldeldiablo.com.uy), que ponen la fecha de cada foto: [Las Chiquituas](https://www.portaldeldiablo.com.uy/en/accomodation/villa/las-chiquituas), con nueve vistas aéreas | 23 y 24 de julio de 2025 | calles, techos, colores, verde | © del portal; solo se miraron |
 | [Nao tem fim](https://www.portaldeldiablo.com.uy/en/accomodation/villa/nao-tem-fim) | 11 de diciembre de 2026 | la calle y las casas más nuevas | ídem |
 | [Arenas del Mar](https://www.portaldeldiablo.com.uy/en/accomodation/villa/arenas-del-mar) | 31 de enero, 20 y 26 de octubre de 2026 | jardines, piedra en las fachadas | ídem |
@@ -120,7 +131,7 @@ Textos: [Ordenanza de edificación de Punta del Diablo](https://sig.rocha.gub.uy
 
 El relieve está en `src/lib/punta.ts` y `litoral.ts`; las grietas del granito, en `granito.ts`; las calles, las casas y las barcas, en
 `calles.ts` y `pueblo.ts`; las olas, en `olas.ts`; y sus mallas y materiales, en `src/components/configurator/landscape/`
-(`puebloGeometria.ts`, `barcasGeometria.ts`, `jardinGeometria.ts` y `puebloHilos.ts`).
+(`puebloGeometria.ts`, `autosGeometria.ts`, `horizonte.ts`, `barcasGeometria.ts`, `jardinGeometria.ts` y `puebloHilos.ts`).
 
 ## Cómo regenerarlos
 

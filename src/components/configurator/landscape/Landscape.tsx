@@ -151,7 +151,7 @@ function* armarDatos(bioma: Bioma, level: LandscapeLevel): Tarea<LandscapeData> 
   const masks = yield* hornearMapas(
     trees,
     shrubs,
-    bioma.calle && level !== "economico" ? 384 : 256,
+    bioma.mapas ? (level === "economico" ? 384 : 640) : 256,
     bioma,
     sombrasDeRocas(rocas),
   );
@@ -690,7 +690,7 @@ export function Terrain({ ground, baseMap }: { ground: Suelo; baseMap: THREE.Tex
         masks,
         {
           soilTile: TEXTURE_TILE_M[soilName],
-          maskExtent: LANDSCAPE.maskExtent,
+          maskExtent: bioma.mapas ?? LANDSCAPE.maskExtent,
           farStart: bioma.far(0, 0).start,
           farColor: new THREE.Color(escenario.monteLejano[ground]),
           meadowTint: new THREE.Color(...escenario.pastizal[ground]),
