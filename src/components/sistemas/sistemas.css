@@ -31,6 +31,10 @@
 /* El lienzo ocupa toda la caja y los controles van encima, así el fondo no tiene cortes. */
 .escena-caja { height: clamp(28rem, 74svh, 44rem); }
 .escena-lienzo { position: absolute; inset: 0; }
+/* Tapa el lienzo mientras se arma la pared y se levanta cuando ya se ve con sus texturas. El fondo es el mismo que el de la caja. */
+.escena-telon { position: absolute; inset: 0; display: grid; place-items: center; background: inherit; pointer-events: none; transition: opacity 1.2s ease, visibility 0s linear 1.2s; }
+.escena-telon[data-levantado] { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .escena-telon { transition: none; } }
 /* Las dos barras van por encima del lienzo; lo que queda libre entre sus botones deja pasar el arrastre al modelo. */
 .escena-arriba, .escena-abajo { position: relative; z-index: 1; pointer-events: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 2rem; padding-inline: var(--margen); }
 .escena-arriba > *, .escena-abajo > * { pointer-events: auto; }

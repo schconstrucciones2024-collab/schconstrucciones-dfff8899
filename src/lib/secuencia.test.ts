@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { cubre, mezclaEn, obraEn, ordenDeCarga, recorridoDe, RECORRIDO } from "./secuencia";
+import {
+  cubre,
+  fundido,
+  mezclaEn,
+  obraEn,
+  ordenDeCarga,
+  recorridoDe,
+  RECORRIDO,
+  reposoEn,
+} from "./secuencia";
 
 describe("secuencia de la portada", () => {
   it("va del arranque a la casa terminada y vuelve", () => {
@@ -31,6 +40,28 @@ describe("secuencia de la portada", () => {
     expect(mezclaEn(0.05, cuadros, () => true)).toEqual({ a: 0, b: 0, t: 0 });
     expect(mezclaEn(1, cuadros, () => true)).toEqual({ a: 3, b: 3, t: 0 });
     expect(mezclaEn(0.4, cuadros, () => false)).toBeNull();
+  });
+
+  it("funde en el medio y deja un solo cuadro el resto del tiempo", () => {
+    for (const t of [0, 0.1, 0.2]) expect(fundido(t)).toBe(0);
+    expect(fundido(0.5)).toBeCloseTo(0.5, 6);
+    for (const t of [0.8, 0.9, 1]) expect(fundido(t)).toBe(1);
+    for (let t = 0; t < 1; t += 0.05) expect(fundido(t + 0.05)).toBeGreaterThanOrEqual(fundido(t));
+  });
+
+  it("al detenerse queda en un cuadro entero, sin saltar a uno lejano", () => {
+    const cuadros = [0.1, 0.3, 0.5, 1];
+    const todos = () => true;
+    expect(reposoEn(0.32, cuadros, todos)).toBe(0.3);
+    expect(reposoEn(0.42, cuadros, todos)).toBe(0.5);
+    expect(reposoEn(1, cuadros, todos)).toBe(1);
+    // antes del primer cuadro está la primera pantalla
+    expect(reposoEn(0.02, cuadros, todos)).toBe(0);
+    expect(reposoEn(0.08, cuadros, todos)).toBe(0.1);
+    // solo cuentan los que ya están listos
+    expect(reposoEn(0.32, cuadros, (i) => i !== 1)).toBe(0.5);
+    expect(reposoEn(0.9, cuadros, (i) => i < 3)).toBe(0.5);
+    expect(reposoEn(0.4, cuadros, () => false)).toBeNull();
   });
 
   it("cubre el lienzo sin deformar la imagen", () => {

@@ -1,22 +1,31 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Environment, Lightformer, OrbitControls, useCursor } from "@react-three/drei";
+import { OrbitControls, useCursor } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import { MARCA } from "@/config/marca";
 import { WALL_MATERIAL_BASE, type SystemId, type WallMaterialKind } from "@/config/wallSystems";
+import { instalarTono } from "@/components/configurator/cielo/tonoDelVisor";
 import { loadPBR, pbrKey, pbrProps } from "@/components/configurator/pbr";
 import { watchViewerContext } from "@/components/configurator/viewerLifecycle";
+import { defaultQuality } from "@/lib/renderQuality";
 import { solidFromSpec, type Solid, type SolidSpec, type Vec3 } from "@/lib/wallGeometry";
 import { buildWall, explodedBounds, type ModelLayer, type Part, type WallModel } from "@/lib/wallModel";
 import { VIEW_POSES, cameraPosition, clampDistance, fitDistance, shortestAngle } from "@/lib/wallCamera";
 import type { ViewId } from "@/lib/wallState";
+import { CineDePared } from "./CineDePared";
+import { EXPOSICION, Estudio } from "./Estudio";
+
+// La misma curva de tono que el diseñador de casas. Va antes de que se compile el primer material.
+const TONO = instalarTono() ? THREE.CustomToneMapping : THREE.ACESFilmicToneMapping;
 
 /**
  * Visor 3D de las paredes del apartado "Sistemas constructivos".
  * Todo lo que se dibuja sale del modelo de `src/lib/wallModel.ts` (el mismo que se prueba): cada pieza es una instancia
  * de una malla compartida, con mapas PBR reales (color, normal, rugosidad y oclusión) de `public/textures/`.
  * El lienzo dibuja solo cuando algo cambia (`frameloop="demand"`), así que en reposo no consume GPU.
+ *
+ * La luz, el piso y el fondo están en `Estudio.tsx`; los efectos (oclusión, brillo, tono y bordes), en `CineDePared.tsx`.
  */
 
 export type WallViewerProps = {
@@ -35,8 +44,32 @@ export type WallViewerProps = {
   zoom: { n: number; factor: number };
   /** true = el 3D no responde a gestos (para no atrapar el scroll de la página en pantallas táctiles). */
   locked: boolean;
+  /** La pared ya está a la vista: recién ahí la cámara hace su entrada. */
+  presente: boolean;
   onSelect: (id: string | null) => void;
+  /** La pared ya se ve con sus texturas. Se llama una sola vez. */
+  onReady: () => void;
   onFail: () => void;
+};
+
+/** Cantos matados (m) de lo que se corta y se coloca por piezas. Un revoque o un hormigón son continuos: ahí el canto dibujaría una junta que no existe. */
+const BISEL = 0.0022;
+const CONTINUOS: WallMaterialKind[] = [
+  "revoque",
+  "revoqueFino",
+  "hormigon",
+  "membrana",
+  "lanaVidrio",
+];
+const conCantos = (spec: SolidSpec, kind: WallMaterialKind): SolidSpec =>
+  spec.k === "box" && !CONTINUOS.includes(kind) ? { ...spec, b: BISEL } : spec;
+/** Con la luz de costado el relieve de la foto se nota más que en la casa: se baja donde la superficie real es casi lisa. */
+const RELIEVE: Partial<Record<WallMaterialKind, number>> = {
+  membrana: 0.3,
+  drywall: 0.5,
+  revoqueFino: 0.6,
+  revoque: 0.7,
+  osb: 0.8,
 };
 
 function toGeometry(s: Solid): THREE.BufferGeometry {
@@ -71,16 +104,29 @@ const rgb = (c: [number, number, number]) => `rgb(${c[0]},${c[1]},${c[2]})`;
 function WallMaterial({ kind, low, opacity, ns, emissive }: { kind: WallMaterialKind; low: boolean; opacity: number; ns: number; emissive: number }) {
   const map = useWallTexture(kind, low);
   const common = { emissive: MARCA.laton, emissiveIntensity: emissive, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 } as const;
-  if (kind === "acero") return <meshStandardMaterial color="#8c9198" metalness={0.9} roughness={0.34} {...common} />;
-  if (!map) return <meshStandardMaterial key="color" color={rgb(WALL_MATERIAL_BASE[kind])} roughness={0.9} {...common} />;
+  // El hormigón translúcido no tapa la luz de contacto de las armaduras que deja ver.
+  const datos = opacity < 1 ? { userData: { noAO: true } } : {};
+  if (kind === "acero")
+    return <meshStandardMaterial color="#8a7f76" metalness={0.82} roughness={0.42} {...common} />;
+  if (!map)
+    return (
+      <meshStandardMaterial
+        key="color"
+        color={rgb(WALL_MATERIAL_BASE[kind])}
+        roughness={0.9}
+        {...common}
+        {...datos}
+      />
+    );
   return (
     <meshStandardMaterial
       key={`textura-${pbrKey(map)}`}
       map={map}
       {...pbrProps(map)}
       roughness={1}
-      normalScale={[ns, ns]}
+      normalScale={[ns * (RELIEVE[kind] ?? 1), ns * (RELIEVE[kind] ?? 1)]}
       {...common}
+      {...datos}
     />
   );
 }
@@ -101,13 +147,14 @@ type MeshProps = {
 
 function PartMesh({ spec, parts, pivot, layerId, kind, opacity, ns, emissive, low, onSelect, onHover }: MeshProps) {
   const specKey = JSON.stringify(spec);
-  const geometry = useMemo(() => toGeometry(solidFromSpec(spec)), [specKey]);
+  const geometry = useMemo(() => toGeometry(solidFromSpec(conCantos(spec, kind))), [specKey, kind]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   const mesh = useRef<THREE.InstancedMesh>(null);
-  const { invalidate } = useThree();
+  const { invalidate, gl } = useThree();
   useLayoutEffect(() => {
     const m = mesh.current;
     if (!m) return;
+    gl.shadowMap.needsUpdate = true;
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
     parts.forEach((p, i) => {
@@ -121,14 +168,14 @@ function PartMesh({ spec, parts, pivot, layerId, kind, opacity, ns, emissive, lo
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
     m.computeBoundingSphere();
     invalidate();
-  }, [parts, pivot, geometry, invalidate]);
+  }, [parts, pivot, geometry, invalidate, gl]);
   return (
     <instancedMesh
       key={`${geometry.uuid}:${parts.length}`}
       ref={mesh}
       args={[geometry, undefined, parts.length]}
-      castShadow={!low && opacity >= 1}
-      receiveShadow={!low}
+      castShadow={opacity >= 1}
+      receiveShadow
       renderOrder={opacity < 1 ? 2 : 0}
       onClick={(e: ThreeEvent<MouseEvent>) => {
         if (e.delta > 4) return; // fue un arrastre para girar, no un clic
@@ -178,7 +225,7 @@ function LayerGroup(p: LayerProps) {
   const group = useRef<THREE.Group>(null);
   const subs = useRef<(THREE.Group | null)[]>([]);
   const cur = useRef({ e: p.explode, pr: p.enter && !p.reduced ? 0 : p.hiddenByUser ? 0 : 1 });
-  const { invalidate } = useThree();
+  const { invalidate, gl } = useThree();
   const partitions = useMemo(() => partitionByEx(layer.parts), [layer]);
   const meshGroups = useMemo(
     () => partitions.map((part) => {
@@ -208,6 +255,8 @@ function LayerGroup(p: LayerProps) {
     g.scale.setScalar(Math.max(pr, 0.0001));
     g.visible = pr > 0.003;
     partitions.forEach((part, i) => subs.current[i]?.position.set(part.ex[0] * c.e, part.ex[1] * c.e, part.ex[2] * c.e));
+    // Las sombras no dependen de la cámara: se rehacen solo cuando se mueve una capa.
+    gl.shadowMap.needsUpdate = true;
   };
 
   useLayoutEffect(() => { place(); invalidate(); });
@@ -288,11 +337,50 @@ type Frame = {
   key: string;
 };
 
-function CameraRig({ view, resetKey, zoom, explode, frame, reduced, locked }: { view: ViewId; resetKey: number; zoom: { n: number; factor: number }; explode: number; frame: Frame; reduced: boolean; locked: boolean }) {
+/**
+ * La entrada: la cámara arranca cerca, a ras de las tablas, y en unos segundos retrocede hasta mostrar la pared entera mientras las capas
+ * se separan. Una sola vez, cuando la pared ya se ve. Con movimiento reducido no hay entrada, y si la persona toca algo se corta ahí.
+ */
+const ENTRADA = {
+  segundos: 3.4,
+  giro: 0.46,
+  el: 0.07,
+  cerca: 0.5,
+  corre: [0.42, -0.12, 0.1] as Vec3,
+};
+const suaveAmbosLados = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+
+function CameraRig({
+  view,
+  resetKey,
+  zoom,
+  explode,
+  frame,
+  reduced,
+  locked,
+  presente,
+}: {
+  view: ViewId;
+  resetKey: number;
+  zoom: { n: number; factor: number };
+  explode: number;
+  frame: Frame;
+  reduced: boolean;
+  locked: boolean;
+  presente: boolean;
+}) {
   const { camera, invalidate, size } = useThree();
   const controls = useRef<OrbitControlsImpl>(null);
   const goal = useRef({ az: VIEW_POSES.iso.az, el: VIEW_POSES.iso.el, dist: 8, moving: false });
   const last = useRef({ explode, zoomN: zoom.n });
+  const entrada = useRef({
+    paso: reduced ? "lista" : "espera",
+    t: 0,
+    az: 0,
+    el: 0,
+    dist: 1,
+    mira: new THREE.Vector3(),
+  });
   const tmp = useMemo(() => new THREE.Spherical(), []);
   const off = useMemo(() => new THREE.Vector3(), []);
   const zero = useMemo(() => new THREE.Vector3(), []);
@@ -310,52 +398,113 @@ function CameraRig({ view, resetKey, zoom, explode, frame, reduced, locked }: { 
     g.az = VIEW_POSES[view].az;
     g.el = VIEW_POSES[view].el;
     g.dist = fitDistance(frameRef.current.radius(last.current.explode), fov, sizeRef.current.width / Math.max(1, sizeRef.current.height));
-    g.moving = true;
     mira.set(...frameRef.current.center(last.current.explode));
+    const en = entrada.current;
+    if (en.paso === "espera") {
+      en.az = g.az + ENTRADA.giro;
+      en.el = ENTRADA.el;
+      en.dist = g.dist * ENTRADA.cerca;
+      en.mira.copy(mira).add(off.set(...ENTRADA.corre));
+      camera.position.set(...cameraPosition(en.mira.toArray(), en.az, en.el, en.dist));
+      controls.current?.target.copy(en.mira);
+      controls.current?.update();
+    } else {
+      en.paso = "lista";
+      g.moving = true;
+    }
     invalidate();
-  }, [view, resetKey, frame.key, camera, invalidate, mira]);
+  }, [view, resetKey, frame.key, camera, invalidate, mira, off]);
+
+  useEffect(() => {
+    if (!presente || entrada.current.paso !== "espera") return;
+    entrada.current.paso = "entra";
+    goal.current.moving = true;
+    invalidate();
+  }, [presente, invalidate]);
+
+  // Si la cámara está quieta, lo que se ve pasa a ser el punto de partida. Si ya va hacia una vista, se corrige esa misma: así no se
+  // pierde una vista recién elegida ni se acumula el retraso al arrastrar el separador.
+  const parteDeDondeEsta = useCallback(() => {
+    const g = goal.current;
+    if (g.moving) return;
+    const s = tmp.setFromVector3(off.copy(camera.position).sub(controls.current?.target ?? zero));
+    g.az = s.theta;
+    g.el = Math.PI / 2 - s.phi;
+    g.dist = s.radius;
+  }, [camera, off, tmp, zero]);
 
   // Al explotar o rearmar, la cámara se aleja o se acerca lo justo (sin perder el giro ni el zoom que puso la persona).
   useEffect(() => {
     const prev = last.current.explode;
     last.current.explode = explode;
     if (prev === explode) return;
-    off.copy(camera.position).sub(controls.current?.target ?? zero);
-    const s = tmp.setFromVector3(off);
     const g = goal.current;
-    g.az = s.theta;
-    g.el = Math.PI / 2 - s.phi;
-    g.dist = clampDistance(s.radius * (frameRef.current.radius(explode) / frameRef.current.radius(prev)), 1.2, 16);
+    if (entrada.current.paso !== "lista") {
+      // Todavía está entrando: sigue hacia la misma vista, un poco más lejos para que entren las capas separadas.
+      g.dist *= frameRef.current.radius(explode) / frameRef.current.radius(prev);
+      mira.set(...frameRef.current.center(explode));
+      invalidate();
+      return;
+    }
+    parteDeDondeEsta();
+    g.dist = clampDistance(
+      g.dist * (frameRef.current.radius(explode) / frameRef.current.radius(prev)),
+      1.2,
+      16,
+    );
     mira.set(...frameRef.current.center(explode));
     g.moving = true;
     invalidate();
-  }, [explode, camera, invalidate, off, tmp, zero, mira]);
+  }, [explode, parteDeDondeEsta, invalidate, mira]);
 
   useEffect(() => {
     if (last.current.zoomN === zoom.n) return;
     last.current.zoomN = zoom.n;
-    off.copy(camera.position).sub(controls.current?.target ?? zero);
-    const s = tmp.setFromVector3(off);
+    entrada.current.paso = "lista";
+    parteDeDondeEsta();
     const g = goal.current;
-    g.az = s.theta;
-    g.el = Math.PI / 2 - s.phi;
-    g.dist = clampDistance(s.radius * zoom.factor, 1.2, 16);
+    g.dist = clampDistance(g.dist * zoom.factor, 1.2, 16);
     g.moving = true;
     invalidate();
-  }, [zoom, camera, invalidate, off, tmp, zero]);
+  }, [zoom, parteDeDondeEsta, invalidate]);
 
   // Si la persona toma la cámara, se cancela cualquier movimiento automático.
   useEffect(() => {
     const c = controls.current;
     if (!c) return;
-    const stop = () => { goal.current.moving = false; };
+    const stop = () => {
+      goal.current.moving = false;
+      entrada.current.paso = "lista";
+    };
     c.addEventListener("start", stop);
     return () => c.removeEventListener("start", stop);
   }, []);
 
   useFrame((_, dt) => {
-    const c = controls.current, g = goal.current;
+    const c = controls.current,
+      g = goal.current,
+      en = entrada.current;
     if (!c || !g.moving) return;
+    if (en.paso === "entra") {
+      en.t = Math.min(1, en.t + Math.min(dt, 0.1) / ENTRADA.segundos);
+      const u = suaveAmbosLados(en.t);
+      c.target.lerpVectors(en.mira, mira, u);
+      camera.position.set(
+        ...cameraPosition(
+          c.target.toArray(),
+          en.az + shortestAngle(en.az, g.az) * u,
+          en.el + (g.el - en.el) * u,
+          en.dist + (g.dist - en.dist) * u,
+        ),
+      );
+      camera.lookAt(c.target);
+      c.update();
+      if (en.t >= 1) {
+        en.paso = "lista";
+        g.moving = false;
+      } else invalidate();
+      return;
+    }
     off.copy(camera.position).sub(c.target);
     const s = tmp.setFromVector3(off);
     const curEl = Math.PI / 2 - s.phi;
@@ -388,46 +537,58 @@ function CameraRig({ view, resetKey, zoom, explode, frame, reduced, locked }: { 
   );
 }
 
-/** Suelo del escenario: solo la sombra de la pared y un claro de luz que se funde con el fondo, sin borde a la vista. */
-function Piso({ low }: { low: boolean }) {
-  const luz = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 128;
-    const g = c.getContext("2d")!;
-    const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    r.addColorStop(0, "rgba(255,255,255,1)");
-    r.addColorStop(0.45, "rgba(255,255,255,0.42)");
-    r.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = r;
-    g.fillRect(0, 0, 128, 128);
-    return new THREE.CanvasTexture(c);
-  }, []);
-  useEffect(() => () => luz.dispose(), [luz]);
-  return (
-    <group rotation-x={-Math.PI / 2}>
-      <mesh position-z={-0.012} renderOrder={-2}>
-        <planeGeometry args={[11, 11]} />
-        <meshBasicMaterial map={luz} color={MARCA.hormigon} transparent opacity={0.34} depthWrite={false} toneMapped={false} />
-      </mesh>
-      {low ? (
-        <mesh position-z={-0.006} renderOrder={-1}>
-          <planeGeometry args={[4.6, 2.4]} />
-          <meshBasicMaterial map={luz} color={MARCA.negro} transparent opacity={0.5} depthWrite={false} toneMapped={false} />
-        </mesh>
-      ) : (
-        <mesh position-z={-0.004} receiveShadow renderOrder={-1}>
-          <planeGeometry args={[16, 16]} />
-          <shadowMaterial color={MARCA.negro} transparent opacity={0.42} depthWrite={false} />
-        </mesh>
-      )}
-    </group>
-  );
+/** Lo más que se espera una textura (ms): si alguna no llega, la pared se muestra igual, con ese material en color liso. */
+const ESPERA_TEXTURAS = 4000;
+
+/** Espera las texturas de la primera pared y un par de cuadros más, para que lo primero que se vea no sean piezas de color liso. */
+function Estreno({
+  kinds,
+  low,
+  alEstrenar,
+}: {
+  kinds: WallMaterialKind[];
+  low: boolean;
+  alEstrenar: () => void;
+}) {
+  const invalidate = useThree((s) => s.invalidate);
+  const [listas, setListas] = useState(false);
+  const van = useRef(0);
+  const primeras = useRef(kinds);
+  useEffect(() => {
+    const usos = primeras.current.filter((k) => k !== "acero").map((k) => loadPBR(k, low));
+    let vivo = true;
+    const sigue = () => {
+      if (vivo) setListas(true);
+    };
+    const tope = setTimeout(sigue, ESPERA_TEXTURAS);
+    void Promise.allSettled(usos.map((u) => u.promise)).then(sigue);
+    return () => {
+      vivo = false;
+      clearTimeout(tope);
+      usos.forEach((u) => u.release());
+    };
+  }, [low]);
+  useEffect(() => {
+    if (listas) invalidate();
+  }, [listas, invalidate]);
+  useFrame(() => {
+    if (!listas || van.current >= 3) return;
+    van.current++;
+    if (van.current === 3) alEstrenar();
+    else invalidate();
+  });
+  return null;
 }
 
-function Scene(props: WallViewerProps & { low: boolean; reduced: boolean }) {
-  const { system, optionsA, optionsB, hidden, selected, explode, low, reduced, onSelect } = props;
-  const keyA = JSON.stringify(optionsA), keyB = optionsB ? JSON.stringify(optionsB) : "";
-  const models = useMemo(() => ({ a: buildWall(system, optionsA), b: optionsB ? buildWall(system, optionsB) : null }), [system, keyA, keyB]);
+function Scene(props: WallViewerProps & { low: boolean; simple: boolean; reduced: boolean }) {
+  const { system, optionsA, optionsB, hidden, selected, explode, low, simple, reduced, onSelect } =
+    props;
+  const keyA = JSON.stringify(optionsA),
+    keyB = optionsB ? JSON.stringify(optionsB) : "";
+  const models = useMemo(
+    () => ({ a: buildWall(system, optionsA), b: optionsB ? buildWall(system, optionsB) : null }),
+    [system, keyA, keyB],
+  );
   const [hover, setHover] = useState<string | null>(null);
   useCursor(hover !== null);
   const entered = useRef(false);
@@ -466,37 +627,37 @@ function Scene(props: WallViewerProps & { low: boolean; reduced: boolean }) {
   }, [models, layout, system]);
 
   useEffect(() => { invalidate(); }, [hidden, selected, hover, models, invalidate]);
+  /** Hasta dónde tienen que llegar las sombras: la pared con las capas separadas del todo, en medios metros para no rehacerlas por nada. */
+  const alcance = useMemo(() => Math.ceil((frame.radius(1) + 0.5) * 2) / 2, [frame]);
+
+  const kinds = useMemo(
+    () => [
+      ...new Set(
+        [models.a, models.b].flatMap(
+          (m) => m?.layers.flatMap((l) => l.parts.map((q) => q.material)) ?? [],
+        ),
+      ),
+    ],
+    [models],
+  );
 
   const common = { hidden, selected, hovered: hover, explode, entered: entered.current, reduced, low, onSelect: (id: string) => onSelect(id), onHover: setHover };
   return (
     <>
-      <ambientLight intensity={0.32} />
-      <directionalLight
-        position={[4, 7, 5]}
-        intensity={2.1}
-        castShadow={!low}
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-5}
-        shadow-camera-right={5}
-        shadow-camera-top={4.5}
-        shadow-camera-bottom={-4}
-        shadow-camera-near={0.5}
-        shadow-camera-far={30}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-      />
-      <directionalLight position={[-5, 4, -6]} intensity={0.9} />
-      <Suspense fallback={null}>
-        <Environment resolution={256}>
-          <Lightformer position={[0, 10, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} intensity={1.6} />
-          <Lightformer color="#f3e6cf" position={[-10, 3, 2]} rotation-y={Math.PI / 2} scale={[20, 8, 1]} intensity={1.2} />
-          <Lightformer color="#dfe8f2" position={[10, 3, -2]} rotation-y={-Math.PI / 2} scale={[20, 8, 1]} intensity={0.9} />
-        </Environment>
-      </Suspense>
-      <Piso low={low} />
+      <Estudio liviano={low} simple={simple} alcance={alcance} />
+      <Estreno kinds={kinds} low={low} alEstrenar={props.onReady} />
       <Wall model={models.a} origin={layout.a} {...common} />
       {models.b && layout.b && <Wall model={models.b} origin={layout.b} {...common} />}
-      <CameraRig view={props.view} resetKey={props.resetKey} zoom={props.zoom} explode={explode} frame={frame} reduced={reduced} locked={props.locked} />
+      <CameraRig
+        view={props.view}
+        resetKey={props.resetKey}
+        zoom={props.zoom}
+        explode={explode}
+        frame={frame}
+        reduced={reduced}
+        locked={props.locked}
+        presente={props.presente}
+      />
     </>
   );
 }
@@ -504,25 +665,42 @@ function Scene(props: WallViewerProps & { low: boolean; reduced: boolean }) {
 export default function WallViewer(props: WallViewerProps) {
   const low = useMemo(() => window.matchMedia("(max-width:767px)").matches, []);
   const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const calidad = useMemo(() => {
+    const nav = navigator as Navigator & {
+      deviceMemory?: number;
+      connection?: { saveData?: boolean };
+    };
+    return defaultQuality({
+      mobile: low,
+      cores: nav.hardwareConcurrency,
+      memoryGB: nav.deviceMemory,
+      saveData: nav.connection?.saveData === true,
+    });
+  }, [low]);
+  const [cine, setCine] = useState(calidad !== "economico");
+  const sinCine = useCallback(() => setCine(false), []);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
   return (
     <Canvas
       frameloop="demand"
-      shadows={low ? false : "percentage"}
+      shadows="percentage"
       dpr={[1, low ? 1.5 : 1.75]}
       camera={{ position: [6, 3, 8], fov: 32, near: 0.1, far: 80 }}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       onPointerMissed={() => props.onSelect(null)}
       onCreated={({ gl }) => {
-        gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 1.05;
+        gl.toneMapping = TONO;
+        gl.toneMappingExposure = EXPOSICION;
+        gl.shadowMap.autoUpdate = false;
+        gl.shadowMap.needsUpdate = true;
         stop.current?.();
         stop.current = watchViewerContext(gl.domElement, props.onFail);
       }}
       fallback={<div className="p-8">El visor 3D no está disponible en este dispositivo. Los textos y las opciones de abajo siguen funcionando.</div>}
     >
-      <Scene {...props} low={low} reduced={reduced} />
+      <Scene {...props} low={low} simple={calidad === "economico"} reduced={reduced} />
+      {cine && <CineDePared fino={calidad === "ultra"} alFallar={sinCine} />}
     </Canvas>
   );
 }

@@ -17,10 +17,13 @@ export type Axis = "x" | "y" | "z";
 export type Solid = { positions: number[]; normals: number[]; uvs: number[]; indices: number[] };
 
 export type SolidSpec =
-  /** Caja centrada en el origen. `o` desplaza el origen de las UV (para que la textura continúe entre piezas vecinas). */
-  | { k: "box"; s: Vec3; rot?: boolean; o?: Vec3 }
-  /** Ladrillo hueco: carcasa con celdas que atraviesan el largo (eje x). Centrado en el origen. */
-  | { k: "hollow"; L: number; H: number; D: number; t: number; ny: number; nz: number }
+  /**
+   * Caja centrada en el origen. `o` desplaza el origen de las UV (para que la textura continúe entre piezas vecinas). `b` mata los
+   * cantos: un bisel de esos metros, que es lo que hace brillar el borde de una tabla de verdad.
+   */
+  | { k: "box"; s: Vec3; rot?: boolean; o?: Vec3; b?: number }
+  /** Ladrillo hueco: carcasa con celdas que atraviesan el largo (eje x). Centrado en el origen. `o`, como en la caja. */
+  | { k: "hollow"; L: number; H: number; D: number; t: number; ny: number; nz: number; o?: Vec3 }
   /** Tabla de siding superpuesta. Origen abajo y al centro del ancho; plano posterior en z = 0; más gruesa abajo (`tb`) que arriba (`tt`). */
   | { k: "lap"; w: number; h: number; tb: number; tt: number; o?: Vec3 }
   /** Chapa acanalada ondulada. Origen abajo y al centro del ancho; la onda queda centrada en z = 0. */
@@ -90,6 +93,76 @@ export function addBox(s: Solid, [sx, sy, sz]: Vec3, [cx, cy, cz]: Vec3, rot = f
   face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0]);
 }
 
+/**
+ * Caja con los cantos matados. Mide lo mismo que la caja común: las caras se achican `b` de cada lado y entre una y otra va una
+ * franja con las normales de las dos, así la luz la redondea.
+ */
+export function addBoxBiselada(
+  s: Solid,
+  size: Vec3,
+  [cx, cy, cz]: Vec3,
+  b: number,
+  rot = false,
+  o: Vec3 = [0, 0, 0],
+) {
+  const h: Vec3 = [size[0] / 2, size[1] / 2, size[2] / 2];
+  const e = Math.min(b, 0.45 * Math.min(...size));
+  const centro: Vec3 = [cx, cy, cz];
+  const eje = (k: number, signo: number): Vec3 =>
+    [0, 1, 2].map((i) => (i === k ? signo : 0)) as Vec3;
+  /** El punto de la cara `k` (signo `sk`) que queda junto a la esquina (sx, sy, sz). */
+  const en = (k: number, signos: Vec3): Vec3 =>
+    [0, 1, 2].map((i) => centro[i]! + signos[i]! * (i === k ? h[i]! : h[i]! - e)) as Vec3;
+  for (let k = 0; k < 3; k++) {
+    const u = (k + 1) % 3,
+      v = (k + 2) % 3;
+    const signos = (sk: number, su: number, sv: number): Vec3 => {
+      const r: Vec3 = [0, 0, 0];
+      r[k] = sk;
+      r[u] = su;
+      r[v] = sv;
+      return r;
+    };
+    for (const sk of [1, -1]) {
+      const n = eje(k, sk);
+      addQuad(
+        s,
+        [
+          en(k, signos(sk, -1, -1)),
+          en(k, signos(sk, 1, -1)),
+          en(k, signos(sk, 1, 1)),
+          en(k, signos(sk, -1, 1)),
+        ],
+        [n, n, n, n],
+        rot,
+        o,
+      );
+      // la franja que une esta cara con la del eje siguiente
+      for (const su of [1, -1]) {
+        const m = eje(u, su);
+        addQuad(
+          s,
+          [
+            en(k, signos(sk, su, -1)),
+            en(k, signos(sk, su, 1)),
+            en(u, signos(sk, su, 1)),
+            en(u, signos(sk, su, -1)),
+          ],
+          [n, n, m, m],
+          rot,
+          o,
+        );
+      }
+    }
+  }
+  for (const sx of [1, -1])
+    for (const sy of [1, -1])
+      for (const sz of [1, -1]) {
+        const q: Vec3 = [sx, sy, sz];
+        addTri(s, [en(0, q), en(1, q), en(2, q)], norm(q), o);
+      }
+}
+
 /** Cilindro de `seg` lados con normales suaves en el lateral y tapas planas. */
 export function addBar(s: Solid, axis: Axis, len: number, r: number, [cx, cy, cz]: Vec3, seg = 10) {
   const pt = (t: number, ang: number): Vec3 => {
@@ -152,14 +225,24 @@ export function addStrip(s: Solid, top: Vec2[], bottom: Vec2[], plane: "xz" | "y
   addQuad(s, [P(T2[0], T2[1], from), P(B2[0], B2[1], from), P(B2[0], B2[1], to), P(T2[0], T2[1], to)], [nEnd, nEnd, nEnd, nEnd], false, o);
 }
 
-function buildHollow(L: number, H: number, D: number, t: number, ny: number, nz: number): Solid {
+function buildHollow(
+  L: number,
+  H: number,
+  D: number,
+  t: number,
+  ny: number,
+  nz: number,
+  o?: Vec3,
+): Solid {
   const s = newSolid();
   const cellH = (H - (ny + 1) * t) / ny;
   const cellW = (D - (nz + 1) * t) / nz;
-  for (let j = 0; j <= ny; j++) addBox(s, [L, t, D], [0, -H / 2 + t / 2 + j * (cellH + t), 0]);
+  for (let j = 0; j <= ny; j++)
+    addBox(s, [L, t, D], [0, -H / 2 + t / 2 + j * (cellH + t), 0], false, o);
   for (let r = 0; r < ny; r++) {
     const cy = -H / 2 + t + r * (cellH + t) + cellH / 2;
-    for (let k = 0; k <= nz; k++) addBox(s, [L, cellH, t], [0, cy, -D / 2 + t / 2 + k * (cellW + t)]);
+    for (let k = 0; k <= nz; k++)
+      addBox(s, [L, cellH, t], [0, cy, -D / 2 + t / 2 + k * (cellW + t)], false, o);
   }
   return s;
 }
@@ -213,12 +296,27 @@ export function solidFromSpec(spec: SolidSpec): Solid {
   if (hit) return hit;
   let s: Solid;
   switch (spec.k) {
-    case "box": s = newSolid(); addBox(s, spec.s, [0, 0, 0], spec.rot, spec.o); break;
-    case "hollow": s = buildHollow(spec.L, spec.H, spec.D, spec.t, spec.ny, spec.nz); break;
-    case "lap": s = buildLap(spec.w, spec.h, spec.tb, spec.tt, spec.o); break;
-    case "corr": s = buildCorrugated(spec.w, spec.h, spec.waves, spec.amp, spec.th); break;
-    case "bar": s = newSolid(); addBar(s, spec.axis, spec.len, spec.r, [0, 0, 0]); break;
-    case "stirrup": s = buildStirrup(spec.axis, spec.a, spec.b, spec.r); break;
+    case "box":
+      s = newSolid();
+      if (spec.b) addBoxBiselada(s, spec.s, [0, 0, 0], spec.b, spec.rot, spec.o);
+      else addBox(s, spec.s, [0, 0, 0], spec.rot, spec.o);
+      break;
+    case "hollow":
+      s = buildHollow(spec.L, spec.H, spec.D, spec.t, spec.ny, spec.nz, spec.o);
+      break;
+    case "lap":
+      s = buildLap(spec.w, spec.h, spec.tb, spec.tt, spec.o);
+      break;
+    case "corr":
+      s = buildCorrugated(spec.w, spec.h, spec.waves, spec.amp, spec.th);
+      break;
+    case "bar":
+      s = newSolid();
+      addBar(s, spec.axis, spec.len, spec.r, [0, 0, 0]);
+      break;
+    case "stirrup":
+      s = buildStirrup(spec.axis, spec.a, spec.b, spec.r);
+      break;
   }
   cache.set(key, s);
   return s;

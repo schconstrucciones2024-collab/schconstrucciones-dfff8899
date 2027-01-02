@@ -1,0 +1,5 @@
+{
+  "woodframe": { "viento": [-31, 14], "cobertura": 1.25, "evolucion": 0, "luna": -70, "zona": [244, 342, -1, 40], "horas": [{ "p": 0.03, "hora": 6.7, "az": -58 }] },
+  "tradicional": { "viento": [-31, 14], "cobertura": 1.3, "evolucion": 0, "luna": -70, "zona": [84, 170, -1, 32], "horas": [{ "p": 0.66, "hora": 17, "az": 62 }] },
+  "mobiliario": { "viento": [-31, 14], "cobertura": 1.2, "evolucion": 0, "luna": -70, "zona": [166, 246, -1, 26], "horas": [{ "p": 0.3, "hora": 8.4, "az": -70 }] }
+}

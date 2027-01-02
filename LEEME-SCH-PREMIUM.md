@@ -50,10 +50,15 @@ Los enlaces de antes siguen andando: `/#disenar` y `/#cotizar` llevan a las entr
 
 ## Portada
 
-Son 29 cuadros acostados (2,6 MB) y 29 parados (1,7 MB), dibujados con Blender, que pasan según cuánto bajaste
-(`src/components/portada/`). Cada pantalla baja solo los suyos, y recién cuando la página ya cargó. Con movimiento reducido o con ahorro
-de datos se ven las etapas como imágenes fijas, con un botón para cada una. **La casa es un modelo ilustrativo, no una obra de SCH**, y está aclarado en pantalla.
+Son 37 cuadros acostados (3,3 MB) y 31 parados (1,3 MB), dibujados con Blender, que pasan según cuánto bajaste
+(`src/components/portada/`). El cielo y las nubes salen del mismo código que los del diseñador 3D, y las maderas, placas, ladrillos y
+chapa son sus materiales. Van en AVIF; los navegadores que no lo abren reciben la mitad de los cuadros en WebP. Cada pantalla baja solo
+los suyos, y recién cuando la página ya cargó. Con movimiento reducido o con ahorro de datos se ven las etapas como imágenes fijas, con
+un botón para cada una. **La casa es un modelo ilustrativo, no una obra de SCH**, y está aclarado en pantalla.
 Para rehacerla: `tools/portada/LEEME.md`.
+
+La primera y la última pantalla van en capas: atrás el cielo y los árboles del fondo, en el medio las letras y adelante la casa. Con el
+mouse la capa de atrás y las letras se corren apenas.
 
 El titular, la casa y los textos no se pisan en ningún tamaño de pantalla. `portada.css` los acomoda de abajo hacia arriba: primero el
 texto (`--bloque`), después la casa apoyada encima y el titular en lo que queda hasta la cabecera. En el celular cuenta el alto con la
@@ -62,10 +67,12 @@ titular va como texto al lado del botón.
 
 ## Bienvenida
 
-Apenas termina la casa de la portada se abre una ventana a Punta del Diablo (`src/components/home/Bienvenida.tsx`): un solo video de
-diez segundos, sin sonido, con cuatro tomas aéreas que se funden una en otra y vuelven a empezar sin corte. Pesa 3,2 MB en computadora
-y 1,7 MB en celular, que tiene su propio encuadre vertical, y se descarga recién al acercarse. Se puede pausar; con movimiento reducido
-o con ahorro de datos queda la imagen fija hasta que la persona lo pone en marcha. Para rehacerlo: `tools/bienvenida/LEEME.md`.
+Apenas termina la casa de la portada, una sala a oscuras se abre a Punta del Diablo (`src/components/home/Bienvenida.tsx`): un solo
+video de diez segundos, sin sonido, con cuatro tomas aéreas que se funden una en otra y vuelven a empezar sin corte. La ventana empieza
+como una franja de cine y crece con el scroll hasta llenar la pantalla. Cada toma tiene su nombre, su avance y un botón para ir a ella
+(`src/config/bienvenida.ts`). Pesa 3,2 MB en computadora y 1,7 MB en celular, que tiene su propio encuadre vertical, y se descarga recién
+al acercarse. Se puede pausar; con movimiento reducido o con ahorro de datos queda la imagen fija hasta que la persona lo pone en
+marcha. Para rehacerlo: `tools/bienvenida/LEEME.md`.
 
 ## Obras
 
@@ -84,6 +91,8 @@ la galería de cada obra.
 
 La pared por capas de la home y de las páginas de servicios (`src/components/sistemas/`) se arma con `src/lib/wallModel.ts`. Con 3D la
 muestra `WallViewer`; en un equipo sin 3D, `ParedPlana` dibuja el mismo modelo en 2D, con las mismas capas, vistas y controles.
+La luz, el piso y el fondo están en `Estudio.tsx`, y los efectos, que son los del diseñador, en `CineDePared.tsx`: en un equipo modesto,
+o si va lento, el visor sigue sin ellos.
 
 Las fichas explican qué es cada capa y para qué sirve. **No dan espesores, resistencias ni prestaciones térmicas**, porque SCH no las
 definió.
@@ -124,7 +133,7 @@ La app del celular (`expo/`) tiene su copia: después de cambiar precios u obras
 | Recurso | Licencia | Detalle |
 | --- | --- | --- |
 | Letra Saira | SIL Open Font License 1.1 | `tools/tipografia/LEEME.md`, `public/fuentes-licencia.txt` |
-| Portada e ilustraciones de servicios: cielos, pastos, pinos y algunos muebles | CC0 (Poly Haven) | `tools/portada/LEEME.md` |
+| Portada e ilustraciones de servicios: arena, piedras, pastos, pinos, matas y algunos muebles | CC0 (Poly Haven) | `tools/portada/LEEME.md` |
 | Materiales del 3D | CC0 (Poly Haven y ambientCG) | `tools/texturas/LEEME.md` |
 | Paisajes del 3D | CC0 (Poly Haven) | `tools/paisaje/LEEME.md` |
 

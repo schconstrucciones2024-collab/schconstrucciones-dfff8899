@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CURVA, TONO_GLSL, tono } from "./tono";
+import { CURVA, TONO_GLSL, luzPara, tono } from "./tono";
 
 const gris = (v: number) => tono([v, v, v])[0];
 
@@ -32,6 +32,9 @@ describe("curva de tono", () => {
       comun = tono([0.5, 0.25, 0.1]);
     expect(fuerte[2]).toBeGreaterThan(0.7);
     expect(comun[0] / comun[2]).toBeGreaterThan(5);
+  });
+  it("se puede pedir la luz que da un gris exacto", () => {
+    for (const v of [0.01, 0.05, 0.2, 0.5, 0.9]) expect(gris(luzPara(v)), `${v}`).toBeCloseTo(v, 6);
   });
   it("el código para la placa usa los mismos números", () => {
     expect(TONO_GLSL).toContain("vec3 CustomToneMapping( vec3 color )");

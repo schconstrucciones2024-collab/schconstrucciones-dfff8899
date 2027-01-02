@@ -21,6 +21,10 @@ function facingErrors(s: Solid): number {
 
 const specs: [string, SolidSpec][] = [
   ["caja", { k: "box", s: [0.4, 0.2, 0.1] }],
+  [
+    "caja con los cantos matados",
+    { k: "box", s: [0.4, 0.2, 0.1], b: 0.002, rot: true, o: [0.3, 0, 0.1] },
+  ],
   ["ladrillo hueco", { k: "hollow", L: 0.25, H: 0.18, D: 0.12, t: 0.012, ny: 3, nz: 2 }],
   ["tabla de siding", { k: "lap", w: 2.4, h: 0.16, tb: 0.014, tt: 0.005 }],
   ["chapa acanalada", { k: "corr", w: 2.4, h: 2, waves: 29, amp: 0.0145, th: 0.002 }],
@@ -46,7 +50,9 @@ describe("geometría de paredes", () => {
   }
 
   it("en piezas convexas las normales apuntan hacia afuera del centro (no hacia adentro)", () => {
-    for (const spec of [specs[0]![1], specs[2]![1], specs[4]![1]]) {
+    for (const spec of ["caja", "caja con los cantos matados", "tabla de siding", "barra"].map(
+      (n) => specs.find((x) => x[0] === n)![1],
+    )) {
       const s = solidFromSpec(spec);
       const b = solidBounds(s);
       const c = [0, 1, 2].map((k) => (b.min[k]! + b.max[k]!) / 2);
@@ -63,6 +69,28 @@ describe("geometría de paredes", () => {
     const b = solidBounds(s);
     expect(b.min).toEqual([-0.2, -0.1, -0.05]);
     expect(b.max).toEqual([0.2, 0.1, 0.05]);
+  });
+
+  it("matar los cantos no cambia lo que mide la pieza y cierra la caja sin huecos", () => {
+    const s = solidFromSpec({ k: "box", s: [0.4, 0.2, 0.1], b: 0.002 });
+    expect(triangleCount(s)).toBe(6 * 2 + 12 * 2 + 8);
+    const b = solidBounds(s);
+    [-0.2, -0.1, -0.05].forEach((v, k) => expect(b.min[k]).toBeCloseTo(v, 9));
+    [0.2, 0.1, 0.05].forEach((v, k) => expect(b.max[k]).toBeCloseTo(v, 9));
+    // cerrada: cada arista la comparten exactamente dos triángulos
+    const punto = (i: number) => [0, 1, 2].map((k) => s.positions[i * 3 + k]!.toFixed(7)).join();
+    const aristas = new Map<string, number>();
+    for (let t = 0; t < s.indices.length; t += 3)
+      for (let k = 0; k < 3; k++) {
+        const a = punto(s.indices[t + k]!),
+          c = punto(s.indices[t + ((k + 1) % 3)]!);
+        const clave = a < c ? `${a}|${c}` : `${c}|${a}`;
+        aristas.set(clave, (aristas.get(clave) ?? 0) + 1);
+      }
+    expect([...new Set(aristas.values())]).toEqual([2]);
+    // en una pieza muy fina el bisel se achica para que entre
+    const fina = solidBounds(solidFromSpec({ k: "box", s: [1, 1, 0.003], b: 0.002 }));
+    expect(fina.max[2]).toBeCloseTo(0.0015, 9);
   });
 
   it("las UV son planas y en metros (1 repetición = 1 m)", () => {

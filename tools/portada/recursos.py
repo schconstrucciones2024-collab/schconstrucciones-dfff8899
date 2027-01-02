@@ -1,9 +1,9 @@
-"""Baja de Poly Haven (CC0) los cielos, texturas y modelos que usan la portada y las ilustraciones de los servicios.
+"""Baja de Poly Haven (CC0) las texturas y los modelos que usan la portada y las ilustraciones de los servicios.
 
   python recursos.py <carpeta>
 
-Deja `<carpeta>/hdri`, `<carpeta>/tex` y `<carpeta>/mod`. Después hay que pasarle esa carpeta a Blender en la variable RECURSOS.
-Son unos 760 MB (solo el pino pesa 570): no van en el repositorio. Autores y licencia: LEEME.md.
+Deja `<carpeta>/tex` y `<carpeta>/mod`. Después hay que pasarle esa carpeta a Blender en la variable RECURSOS. El cielo no se baja: lo
+calcula cielos.cjs. Son unos 800 MB (solo el pino pesa 570): no van en el repositorio. Autores y licencia: LEEME.md.
 """
 import concurrent.futures
 import hashlib
@@ -15,10 +15,11 @@ import urllib.request
 API = "https://api.polyhaven.com/files/"
 AGENTE = {"User-Agent": "asset-download/1.0"}
 
-CIELOS = ["qwantani_sunrise_puresky", "qwantani_morning_puresky", "qwantani_late_afternoon_puresky", "qwantani_sunset_puresky", "qwantani_dusk_2_puresky"]
 TEXTURAS = {"coast_sand_01": "4k", "sand_03": "2k"}
 MODELOS = [
     "grass_medium_01", "pine_tree_01",
+    # el granito y las matas de la costa
+    "namaqualand_boulder_02", "namaqualand_boulder_03", "namaqualand_boulder_05", "searsia_lucida",
     # la casa habitada
     "Sofa_01", "WoodenTable_01", "dining_chair_02", "potted_plant_01", "outdoor_table_chair_set_01",
     # la cocina de la página de mobiliario
@@ -50,8 +51,6 @@ def baja(ruta, dato):
 
 def main(carpeta):
     lista = []
-    for id_ in CIELOS:
-        lista.append((f"{carpeta}/hdri/{id_}_4k.hdr", archivos(id_)["hdri"]["4k"]["hdr"]))
     for id_, res in TEXTURAS.items():
         d = archivos(id_)
         for mapa in ("Diffuse", "Displacement"):

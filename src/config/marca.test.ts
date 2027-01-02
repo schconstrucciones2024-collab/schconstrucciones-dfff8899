@@ -199,7 +199,8 @@ const CON_COLOR_PROPIO = [
   /^components\/configurator\/landscape\//,
   /^components\/configurator\/(Entorno|Muebles|House|OpeningModel|BasePilotes|TraditionalEnvelope|Parrillero\w+)\.tsx$/,
   /^components\/configurator\/(parrilleroMateriales|brasas|cieloUniforms|trimLooks|vidrio)\.ts$/,
-  /^components\/sistemas\/WallViewer\.tsx$/,
+  // El modelo de paredes y su estudio: las luces de las lámparas y el piso de hormigón.
+  /^components\/sistemas\/(WallViewer|Estudio)\.tsx$/,
   /^components\/cotizador\/PaintExtra\.tsx$/,
   /^components\/ui\/chart\.tsx$/,
 ];

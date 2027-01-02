@@ -251,6 +251,16 @@ export const TR = {
   stirrupPitch: 0.15,
 };
 
+/** De dónde sale la foto de cada ladrillo hueco (corrimiento de las UV, en metros). */
+const CORTES: Vec3[] = [
+  [0, 0, 0],
+  [0.37, 0.18, 0.11],
+  [0.71, 0.36, 0.53],
+  [0.13, 0.54, 0.29],
+  [0.52, 0.72, 0.83],
+  [0.88, 0.09, 0.67],
+];
+
 type Interval = [number, number];
 
 function subtract(base: Interval, cuts: Interval[]): Interval[] {
@@ -333,7 +343,22 @@ function buildTradicional(options: Record<string, string>): WallModel {
         const len = Math.min(first ? brick.L / 2 : brick.L, bnd - c);
         first = false;
         if (len < 0.02) { fill(c, bnd); break; }
-        if (hueco) masonry.add("ladrilloHueco", { k: "hollow", L: len, H: brick.h, D, t: TR.ticholo.t, ny: TR.ticholo.ny, nz: TR.ticholo.nz }, [c + len / 2, cy, 0]);
+        // cada ladrillo muestra otra parte de la foto: con seis cortes alcanza para que no se note la repetición
+        if (hueco)
+          masonry.add(
+            "ladrilloHueco",
+            {
+              k: "hollow",
+              L: len,
+              H: brick.h,
+              D,
+              t: TR.ticholo.t,
+              ny: TR.ticholo.ny,
+              nz: TR.ticholo.nz,
+              o: CORTES[masonry.parts.length % CORTES.length]!,
+            },
+            [c + len / 2, cy, 0],
+          );
         else masonry.add("ladrilloComun", { k: "box", s: [len, brick.h, D] }, [c + len / 2, cy, 0]);
         const e = c + len;
         if (e >= bnd - 1e-6) break;

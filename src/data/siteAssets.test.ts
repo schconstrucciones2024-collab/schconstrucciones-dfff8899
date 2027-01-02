@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { DURA, TOMAS } from "@/config/bienvenida";
 import { ESCENARIOS, fotoDeEntorno } from "@/config/escenarios";
 import { privacySections } from "@/config/legal";
 import portada from "@/config/portada.json";
@@ -35,6 +36,20 @@ describe("video de la bienvenida", () => {
     expect(pesa("/videos/bienvenida-ancho.mp4")).toBeLessThan(4_000_000);
     expect(pesa("/videos/bienvenida-alto.mp4")).toBeLessThan(2_000_000);
     for (const fija of archivos.filter((f) => f.endsWith(".webp"))) expect(pesa(fija), fija).toBeLessThan(250_000);
+  });
+
+  it("las tomas que se marcan van en orden y entran en lo que dura cada versión", () => {
+    const desde = TOMAS.map((t) => t.desde);
+    expect(desde).toEqual([...desde].sort((a, b) => a - b));
+    expect(desde[0]).toBe(0);
+    expect(desde.at(-1)).toBeLessThan(DURA);
+    for (const version of ["ancho", "alto"]) {
+      // La caja `mvhd` del MP4 dice cuántas partes tiene un segundo y cuántas dura.
+      const b = readFileSync(root(`public/videos/bienvenida-${version}.mp4`));
+      const i = b.indexOf("mvhd");
+      expect(b[i + 4], "versión de la caja").toBe(0);
+      expect(b.readUInt32BE(i + 20) / b.readUInt32BE(i + 16), version).toBeCloseTo(DURA, 1);
+    }
   });
 });
 
@@ -131,11 +146,32 @@ describe("las imágenes que se nombran existen", () => {
 
   it("todos los cuadros de la portada y sus capas, parada y acostada", () => {
     for (const formato of ["ancho", "alto"] as const) {
-      const cuadros = portada.cuadros[formato];
-      expect([...cuadros].sort((a, b) => a - b)).toEqual(cuadros);
-      expect(cuadros.at(-1)).toBe(1000);
-      const urls = [...cuadros.map((p) => `/portada/${formato}-${p}.webp`), ...["cielo", "casa"].flatMap((c) => [0, 1000].map((p) => `/portada/${formato}-${c}-${p}.webp`))];
+      const { [formato]: cuadros } = portada.cuadros;
+      const { [formato]: respaldo } = portada.respaldo;
+      for (const lista of [cuadros, respaldo]) {
+        expect([...lista].sort((a, b) => a - b)).toEqual(lista);
+        expect(lista.at(-1)).toBe(1000);
+      }
+      const urls = [
+        ...cuadros.map((p) => `/portada/${formato}-${p}.avif`),
+        // Los mismos momentos en WebP, para los navegadores que no abren AVIF.
+        ...respaldo.map((p) => `/portada/${formato}-${p}.webp`),
+        // Las capas: detrás de las letras el cielo y el monte, y adelante la casa, de día y de noche.
+        ...["cielo-0", "casa-0", "casa-1000"].map((c) => `/portada/${formato}-${c}.webp`),
+      ];
       expect(urls.filter(falta)).toEqual([]);
+      expect(respaldo.every((p) => cuadros.includes(p))).toBe(true);
+      // Ni un cuadro de más: lo que no está en la lista no se usa.
+      const sobran = readdirSync(root("public/portada")).filter(
+        (f) => f.startsWith(`${formato}-`) && !urls.includes(`/portada/${f}`),
+      );
+      expect(sobran).toEqual([]);
+      // La secuencia entera pesa como un par de fotos grandes: se baja cuando la página ya cargó.
+      const peso = cuadros.reduce(
+        (suma, p) => suma + statSync(root(`public/portada/${formato}-${p}.avif`)).size,
+        0,
+      );
+      expect(peso).toBeLessThan(4_500_000);
       // Lo que se ve primero no puede pesar más que una foto.
       expect(statSync(root(`public/portada/${formato}-casa-0.webp`)).size + statSync(root(`public/portada/${formato}-cielo-0.webp`)).size).toBeLessThan(260_000);
     }

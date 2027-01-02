@@ -39,6 +39,21 @@ export function tono([r, g, b]: readonly [number, number, number]): [number, num
   return [f(r), f(g), f(b)];
 }
 
+/**
+ * La cuenta inversa: cuánta luz hace falta (ya con la exposición) para que la pantalla muestre un gris dado, de 0 a 1 y lineal. Sirve para
+ * que un fondo dibujado en la escena salga del color exacto que tiene en la página.
+ */
+export function luzPara(gris: number): number {
+  let a = 0,
+    b = 64;
+  for (let i = 0; i < 50; i++) {
+    const m = (a + b) / 2;
+    if (curva(m) < gris) a = m;
+    else b = m;
+  }
+  return (a + b) / 2;
+}
+
 /** Lo mismo en GLSL, como la `CustomToneMapping` que three deja libre. */
 export const TONO_GLSL = /* glsl */ `
 vec3 CustomToneMapping( vec3 color ) {
