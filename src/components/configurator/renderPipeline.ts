@@ -11,7 +11,7 @@ import { looksBlank, looksWashedOut, samplePoints, type AoConfig, type FxParams 
 /**
  * Cadena de postproducción del visor, armada solo con lo que ya trae Three (sin librerías nuevas):
  *
- *   escena → oclusión ambiental → brillo (bloom) → tono de cine + sRGB → suavizado FXAA → color y viñeta
+ *   escena → limpieza y oclusión ambiental → brillo (bloom) → tono de cine + sRGB → suavizado FXAA → color y viñeta
  *
  * La escena se dibuja en alto rango dinámico (HalfFloat) y la curva de tono (`lib/tono.ts`, la misma que en la calidad Económica)
  * se aplica recién en `OutputPass`. Lo que viene después trabaja sobre la imagen ya lista para mostrar.
@@ -61,17 +61,34 @@ void main() {
 };
 
 /**
- * Mezcla la oclusión con la imagen. GTAO la calcula con un ruido que se repite cada 5 × 5 píxeles y su propio suavizado deja un
+ * Lo más que puede brillar un punto de la escena. El disco del sol anda por 30; un reflejo del sol en un metal pulido puede dar miles o infinito, y el
+ * brillo lo agrandaría hasta tapar la imagen.
+ */
+const TOPE_DE_LUZ = 64;
+
+/**
+ * Limpia la imagen de la escena y le mezcla la oclusión.
+ *
+ * Limpieza: si a un píxel le falla la cuenta (queda NaN, «no es un número»), el brillo lo promedia con los de alrededor, los contagia y, al pasar por
+ * tamaños cada vez más chicos, termina en negro el cuadro entero. Pasaba en algunos ángulos y el visor parpadeaba. Acá ese píxel toma el color de sus
+ * vecinos y nada de lo que sigue lo ve. Se mira bit por bit: los compiladores de las placas dan por hecho que no hay NaN y borran `isnan` o `x != x`.
+ *
+ * Oclusión: GTAO la calcula con un ruido que se repite cada 5 × 5 píxeles y su propio suavizado deja un
  * tramado muy fino en las superficies lisas: acá se promedia justo ese cuadro (nueve lecturas a mitad de camino entre píxeles
  * alcanzan para los 25), sin mezclar zonas de oclusión muy distinta para no correr los bordes. Un píxel que no se parece a casi
  * nada de su alrededor (el canto de una tabla o de una cenefa, más fino que un píxel) toma la oclusión del entorno, sin contar la
  * suya: es puro ruido y se veía como una línea de puntos negros.
  *
  * La oclusión solo tapa luz ambiente: lo que está al sol (claro en la imagen) casi no se oscurece. La penumbra de los ambientes y de los aleros
- * sale de la cuenta de la luz (`luz/`); acá queda el contacto fino, donde una pieza apoya en otra.
+ * sale de la cuenta de la luz (`luz/`); acá queda el contacto fino, donde una pieza apoya en otra. Con `intensity` en 0, no hay.
  */
-const AO_MIX_SHADER = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, tAO: { value: null as THREE.Texture | null }, intensity: { value: 1 }, exposure: { value: 1 } },
+export const MEZCLA_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    tAO: { value: null as THREE.Texture | null },
+    intensity: { value: 0 },
+    exposure: { value: 1 },
+  },
   vertexShader: FINISH_SHADER.vertexShader,
   fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse;
@@ -79,23 +96,45 @@ uniform sampler2D tAO;
 uniform float intensity;
 uniform float exposure;
 varying vec2 vUv;
+bool esNumero( vec4 v ) { return all( lessThanEqual( floatBitsToUint( v ) & uvec4( 0x7FFFFFFFu ), uvec4( 0x7F800000u ) ) ); }
+vec3 escena() {
+  vec4 c = texture2D( tDiffuse, vUv );
+  if ( ! esNumero( c ) ) {
+    ivec2 aca = ivec2( gl_FragCoord.xy ), borde = textureSize( tDiffuse, 0 ) - 1;
+    vec4 suma = vec4( 0.0 );
+    for ( int i = -1; i <= 1; i ++ )
+      for ( int j = -1; j <= 1; j ++ ) {
+        vec4 v = texelFetch( tDiffuse, clamp( aca + ivec2( i, j ), ivec2( 0 ), borde ), 0 );
+        if ( esNumero( v ) ) suma += vec4( clamp( v.rgb, 0.0, ${TOPE_DE_LUZ.toFixed(1)} ), 1.0 );
+      }
+    c = vec4( suma.rgb / max( suma.a, 1.0 ), 1.0 );
+  }
+  return clamp( c.rgb, 0.0, ${TOPE_DE_LUZ.toFixed(1)} );
+}
+float oclusion( vec2 uv ) {
+  vec4 v = texture2D( tAO, uv );
+  return esNumero( v ) ? clamp( v.r, 0.0, 1.0 ) : 1.0;
+}
 void main() {
-  vec4 c = texture2D(tDiffuse, vUv);
-  vec2 px = 1.0 / vec2(textureSize(tAO, 0));
-  vec3 paso = vec3(-1.5, 0.5, 2.0), peso = vec3(2.0, 2.0, 1.0);
-  float centro = texture2D(tAO, vUv).r, suma = 0.0, total = 0.0, entorno = 0.0, ajeno = 0.0;
-  for (int i = 0; i < 3; i++)
-    for (int j = 0; j < 3; j++) {
-      float v = texture2D(tAO, vUv + vec2(paso[i], paso[j]) * px).r, k = peso[i] * peso[j], d = abs(v - centro), w = k * (1.0 - smoothstep(0.08, 0.22, d));
-      suma += v * w;
-      total += w;
-      entorno += v * k * d * d * d;
-      ajeno += k * d * d * d;
-    }
-  float propia = suma / max(total, 0.0001);
-  float ao = clamp(ajeno > 0.00001 ? mix(entorno / ajeno, propia, smoothstep(5.0, 11.0, total)) : propia, 0.0, 1.0);
-  float alSol = smoothstep(0.35, 1.1, dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) * exposure);
-  gl_FragColor = vec4(c.rgb * mix(1.0, ao, intensity * (1.0 - 0.65 * alSol)), 1.0);
+  vec3 c = escena();
+  if ( intensity > 0.0 ) {
+    vec2 px = 1.0 / vec2(textureSize(tAO, 0));
+    vec3 paso = vec3(-1.5, 0.5, 2.0), peso = vec3(2.0, 2.0, 1.0);
+    float centro = oclusion(vUv), suma = 0.0, total = 0.0, entorno = 0.0, ajeno = 0.0;
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 3; j++) {
+        float v = oclusion(vUv + vec2(paso[i], paso[j]) * px), k = peso[i] * peso[j], d = abs(v - centro), w = k * (1.0 - smoothstep(0.08, 0.22, d));
+        suma += v * w;
+        total += w;
+        entorno += v * k * d * d * d;
+        ajeno += k * d * d * d;
+      }
+    float propia = suma / max(total, 0.0001);
+    float ao = clamp(mix(entorno / max(ajeno, 0.00001), propia, ajeno > 0.00001 ? smoothstep(5.0, 11.0, total) : 1.0), 0.0, 1.0);
+    float alSol = smoothstep(0.35, 1.1, dot(c, vec3(0.2126, 0.7152, 0.0722)) * exposure);
+    c *= mix(1.0, ao, intensity * (1.0 - 0.65 * alSol));
+  }
+  gl_FragColor = vec4(c, 1.0);
 }`,
 };
 
@@ -151,7 +190,6 @@ export function createPipeline(options: {
   composer.addPass(renderPass);
 
   let gtao: GTAOPass | null = null;
-  let aoMix: ShaderPass | null = null;
   if (config.ao) {
     gtao = new GTAOPass(scene, options.camera, Math.round(w * ratio), Math.round(h * ratio));
     gtao.blendIntensity = options.params.aoIntensity;
@@ -163,10 +201,14 @@ export function createPipeline(options: {
     gtao.needsSwap = false;
     hideCutoutsFromAo(gtao);
     composer.addPass(gtao);
-    aoMix = new ShaderPass(AO_MIX_SHADER);
-    aoMix.uniforms["tAO"]!.value = (gtao as unknown as { pdRenderTarget: THREE.WebGLRenderTarget }).pdRenderTarget.texture;
-    composer.addPass(aoMix);
   }
+  // Va siempre, también sin oclusión: todo lo que sigue cuenta con que no hay ningún píxel inválido.
+  const mezcla = new ShaderPass(MEZCLA_SHADER);
+  if (gtao)
+    mezcla.uniforms["tAO"]!.value = (
+      gtao as unknown as { pdRenderTarget: THREE.WebGLRenderTarget }
+    ).pdRenderTarget.texture;
+  composer.addPass(mezcla);
 
   let bloom: UnrealBloomPass | null = null;
   if (config.bloom) {
@@ -194,14 +236,13 @@ export function createPipeline(options: {
   };
   setFxaaResolution(w * ratio, h * ratio);
 
-  let disposed = false;
+  let disposed = false,
+    ocluye = 0;
   const pipeline: Pipeline = {
     setParams(p) {
-      if (gtao) gtao.blendIntensity = p.aoIntensity;
-      if (aoMix) {
-        aoMix.uniforms["intensity"]!.value = p.aoIntensity;
-        aoMix.uniforms["exposure"]!.value = p.exposure;
-      }
+      ocluye = gtao ? p.aoIntensity : 0;
+      if (gtao) gtao.blendIntensity = ocluye;
+      mezcla.uniforms["exposure"]!.value = p.exposure;
       if (bloom) {
         bloom.strength = p.bloomStrength;
         bloom.radius = p.bloomRadius;
@@ -224,14 +265,14 @@ export function createPipeline(options: {
         gtao.camera = camera;
         // La oclusión ambiental está calculada para cámara en perspectiva; la planta (cenital, ortogonal) se dibuja sin ella.
         gtao.enabled = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
-        if (aoMix) aoMix.enabled = gtao.enabled;
       }
+      mezcla.uniforms["intensity"]!.value = gtao?.enabled ? ocluye : 0;
       composer.render(delta);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const pass of [renderPass, gtao, aoMix, bloom, output, fxaa, finish]) pass?.dispose();
+      for (const pass of [renderPass, gtao, mezcla, bloom, output, fxaa, finish]) pass?.dispose();
       composer.dispose();
       target?.dispose();
     },

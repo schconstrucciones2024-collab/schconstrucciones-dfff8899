@@ -16,7 +16,6 @@ import {
   GEOMETRY,
   detectRooms,
   stairGeometry,
-  unionHoles,
   offsetContour,
   distance,
   project,
@@ -54,6 +53,7 @@ import { PILOTES } from "@/config/pilotes";
 import { BasePilotes } from "./BasePilotes";
 import { ArtefactoModelo, BarandaModelo, EscaleraModelo, MesadaModelo } from "./Muebles";
 import { mesadaAlReves } from "./mueblesGeometria";
+import { losaGeometry } from "./losa";
 import { pastoGeometry } from "./pastoGeometria";
 import { DeckModel } from "./Deck";
 import { OpeningModel, Part } from "./OpeningModel";
@@ -510,30 +510,10 @@ function FloorSlab({
   y: number;
   thickness: number;
 }) {
-  const shape = useMemo(() => {
-    const s = new THREE.Shape(contour.map((p) => new THREE.Vector2(p.x, -p.z)));
-    for (const ring of unionHoles(holes)) {
-      const h = new THREE.Path(ring.map((p) => new THREE.Vector2(p.x, -p.z)));
-      s.holes.push(h);
-    }
-    return s;
-  }, [contour, holes]);
-  const geometry = useMemo(() => {
-    const g = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-    g.rotateX(-Math.PI / 2);
-    // UV en metros: arriba y abajo, la planta (como antes); en los cantos, a lo largo del borde y en altura (sin estirar la textura).
-    const uv = g.getAttribute("uv"),
-      pos = g.getAttribute("position"),
-      nrm = g.getAttribute("normal");
-    for (let i = 0; i < uv.count; i++) {
-      const x = pos.getX(i),
-        y = pos.getY(i),
-        z = pos.getZ(i);
-      if (Math.abs(nrm.getY(i)) > 0.5) uv.setXY(i, x, -z);
-      else uv.setXY(i, x * -nrm.getZ(i) + z * nrm.getX(i), y);
-    }
-    return g;
-  }, [shape, thickness]);
+  const geometry = useMemo(
+    () => losaGeometry(contour, holes, thickness),
+    [contour, holes, thickness],
+  );
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <mesh

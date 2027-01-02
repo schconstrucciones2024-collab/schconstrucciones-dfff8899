@@ -83,12 +83,10 @@ function zancas(
     abajo = (z: number) => z * sube - bajo,
     piso = alto(0) + grueso - g.rise;
   // De abajo hacia arriba por el lomo de abajo y de vuelta, escalón por escalón.
-  const contorno: [number, number][] = delPiso
-    ? [
-        [corte(0), piso],
-        [Math.max(corte(0), (piso + bajo) / sube), piso],
-      ]
-    : [[corte(0), abajo(corte(0))]];
+  const contorno: [number, number][] = [[corte(0), delPiso ? piso : abajo(corte(0))]],
+    apoya = (piso + bajo) / sube;
+  // (sin repetir el punto: dos iguales dejan una cara sin superficie)
+  if (delPiso && apoya > corte(0) + 1e-4) contorno.push([apoya, piso]);
   contorno.push([fin, abajo(fin)], [fin, alto(tramo.length - 1)]);
   for (let i = tramo.length - 1; i >= 0; i--) {
     contorno.push([corte(i), alto(i)]);
