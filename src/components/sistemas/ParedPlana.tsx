@@ -47,7 +47,9 @@ function cargaMuestra(kind: WallMaterialKind): Promise<HTMLCanvasElement[]> {
 
 const rgb = (kind: WallMaterialKind) => `rgb(${WALL_MATERIAL_BASE[kind].join(" ")})`;
 
-export default function ParedPlana(props: Omit<WallViewerProps, "onFail">) {
+export default function ParedPlana(
+  props: Omit<WallViewerProps, "onFail" | "onReady" | "presente">,
+) {
   const {
     system,
     optionsA,

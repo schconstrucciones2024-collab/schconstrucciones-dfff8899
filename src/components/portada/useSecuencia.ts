@@ -1,22 +1,49 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import datos from "@/config/portada.json";
-import { cubre, mezclaEn, obraEn, ordenDeCarga, recorridoDe } from "@/lib/secuencia";
+import {
+  cubre,
+  fundido,
+  mezclaEn,
+  obraEn,
+  ordenDeCarga,
+  recorridoDe,
+  reposoEn,
+} from "@/lib/secuencia";
 import { reducedMotion } from "@/lib/motion";
 
 type Formato = "ancho" | "alto";
+/** AVIF pesa la mitad que WebP: con él entran más cuadros y la cámara gira más suave. Donde no se abre van los WebP, que son menos. */
+type Archivo = "avif" | "webp";
 
 /** Pantallas más altas que anchas usan los cuadros verticales. Tiene que coincidir con los `<source>` de la portada. */
 export const VERTICAL = "(max-aspect-ratio: 19/20)";
 
-const CUADROS: Record<Formato, number[]> = {
-  ancho: datos.cuadros.ancho.map((p) => p / 1000),
-  alto: datos.cuadros.alto.map((p) => p / 1000),
-};
-const url = (formato: Formato, i: number) =>
-  `/portada/${formato}-${datos.cuadros[formato][i]}.webp`;
+const listaDe = (formato: Formato, archivo: Archivo) =>
+  (archivo === "avif" ? datos.cuadros : datos.respaldo)[formato];
+
+/** Una imagen AVIF de 2 × 2 píxeles: si el navegador la abre, abre también los cuadros. */
+const AVIF_DE_PRUEBA =
+  "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAHgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAAgAAAAIAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAJm1kYXQSAAoIGAA2iAhoNCAyEB7Hh4VZ3///4sAAAJA1l/A=";
+let prueba: Promise<Archivo> | undefined;
+const archivoQueAbre = () =>
+  (prueba ??= createImageBitmap(
+    new Blob([Uint8Array.from(atob(AVIF_DE_PRUEBA), (c) => c.charCodeAt(0))], {
+      type: "image/avif",
+    }),
+  ).then(
+    (bmp): Archivo => {
+      bmp.close();
+      return "avif";
+    },
+    (): Archivo => "webp",
+  ));
 
 /** Cuántos cuadros ya descomprimidos se guardan en memoria a la vez (cada uno pesa entre 6 y 8 MB sin comprimir). */
-const EN_MEMORIA = 9;
+const EN_MEMORIA = 11;
+/** Cuánto tiene que quedarse quieto el scroll (ms) para que la obra termine de acomodarse en un cuadro entero. */
+const QUIETO = 140;
+/** Hasta dónde puede correrse para acomodarse: más lejos se notaría que la obra avanza sola. */
+const CERCA = 0.02;
 
 type Conexion = Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
 /** Ahorro de datos activado o conexión muy lenta: no se baja nada que no se haya pedido. */
@@ -34,10 +61,15 @@ class Cuadros {
   readonly momentos: number[];
 
   constructor(
-    readonly formato: Formato,
+    private formato: Formato,
+    private archivo: Archivo,
     private avisa: () => void,
   ) {
-    this.momentos = CUADROS[formato];
+    this.momentos = listaDe(formato, archivo).map((p) => p / 1000);
+  }
+
+  private url(i: number) {
+    return `/portada/${this.formato}-${listaDe(this.formato, this.archivo)[i]}.${this.archivo}`;
   }
 
   async baja(orden: number[], aLaVez: number) {
@@ -45,7 +77,7 @@ class Cuadros {
     const uno = async () => {
       for (let i = cola.shift(); i !== undefined && !this.cerrado; i = cola.shift()) {
         try {
-          const r = await fetch(url(this.formato, i));
+          const r = await fetch(this.url(i));
           if (r.ok) {
             this.archivos.set(i, await r.blob());
             this.avisa();
@@ -100,9 +132,15 @@ class Cuadros {
       ctx.globalAlpha = alfa;
       ctx.drawImage(bmp, r.x, r.y, r.w, r.h);
     };
-    pone(m.a, 1);
-    if (m.b !== m.a && m.t > 0.002) pone(m.b, m.t);
+    const t = fundido(m.t);
+    if (t < 1) pone(m.a, 1);
+    if (m.b !== m.a && t > 0.002) pone(m.b, t);
     return true;
+  }
+
+  /** El momento del cuadro entero más cercano, de los que ya se pueden dibujar. */
+  reposo(obra: number) {
+    return reposoEn(obra, this.momentos, (i) => this.listos.has(i));
   }
 
   cierra() {
@@ -145,6 +183,11 @@ export function useSecuencia({
 
     const vertical = window.matchMedia(VERTICAL);
     let cuadros: Cuadros;
+    let archivo: Archivo = "avif";
+    /** Ya se sabe qué tipo de archivo abre el navegador: antes de eso no se baja nada. */
+    let sabido = false;
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    let quieto = false;
     let vista = 0;
     let destino = 0;
     let recorrido = 0;
@@ -155,6 +198,11 @@ export function useSecuencia({
 
     const pinta = () => {
       frame = 0;
+      if (quieto) {
+        // También cuando llega un cuadro nuevo: puede ser más cercano que los que había.
+        const punto = cuadros.reposo(destino);
+        if (punto !== null && Math.abs(punto - destino) < CERCA) destino = punto;
+      }
       // La obra persigue al scroll con un poco de inercia: los pasos de la rueda del mouse no se notan.
       const falta = destino - vista;
       vista = sinMovimiento || Math.abs(falta) < 0.0008 ? destino : vista + falta * 0.16;
@@ -186,11 +234,17 @@ export function useSecuencia({
       recorrido = largo > 0 ? Math.min(1, Math.max(0, -caja.top / largo)) : 0;
       destino = obraEn(recorrido);
       if (recorrido > 0) bajaTodo();
+      quieto = false;
+      clearTimeout(espera);
+      espera = setTimeout(() => {
+        quieto = true;
+        pide();
+      }, QUIETO);
       pide();
     };
     const arma = () => {
       cuadros?.cierra();
-      cuadros = new Cuadros(vertical.matches ? "alto" : "ancho", pide);
+      cuadros = new Cuadros(vertical.matches ? "alto" : "ancho", archivo, pide);
       if (pedido) {
         pedido = false;
         bajaTodo();
@@ -200,10 +254,17 @@ export function useSecuencia({
     const bajaTodo = () => {
       if (pedido) return;
       pedido = true;
-      void cuadros.baja(ordenDeCarga(cuadros.momentos.length), 4);
+      if (sabido) void cuadros.baja(ordenDeCarga(cuadros.momentos.length), 4);
     };
 
     arma();
+    const sabe = archivoQueAbre().then((cual) => {
+      if (!vivo) return;
+      sabido = true;
+      archivo = cual;
+      // Vuelve a armar si hacen falta los otros archivos o si alguien ya había pedido los cuadros.
+      if (cual !== "avif" || pedido) arma();
+    });
     vertical.addEventListener("change", arma);
     const tamano = new ResizeObserver(mide);
     tamano.observe(canvas);
@@ -213,11 +274,15 @@ export function useSecuencia({
         destino = obra;
         recorrido = obra >= 1 ? 1 : 0;
         // Solo se baja el cuadro que se pidió.
-        const cerca = cuadros.momentos.reduce(
-          (m, v, i) => (Math.abs(v - obra) < Math.abs(cuadros.momentos[m] - obra) ? i : m),
-          0,
-        );
-        void cuadros.baja([cerca], 1).then(pide);
+        void sabe
+          .then(() => {
+            const cerca = cuadros.momentos.reduce(
+              (m, v, i) => (Math.abs(v - obra) < Math.abs(cuadros.momentos[m] - obra) ? i : m),
+              0,
+            );
+            return cuadros.baja([cerca], 1);
+          })
+          .then(pide);
         pide();
       };
       return () => {
@@ -245,15 +310,16 @@ export function useSecuencia({
     sigue();
 
     // Cuando la página terminó de cargar y el navegador está libre se bajan todos.
-    let espera: ReturnType<typeof setTimeout> | undefined;
+    let demora: ReturnType<typeof setTimeout> | undefined;
     const libre = () => {
-      espera = setTimeout(bajaTodo, 600);
+      demora = setTimeout(bajaTodo, 600);
     };
     if (document.readyState === "complete") libre();
     else window.addEventListener("load", libre, { once: true });
 
     return () => {
       vivo = false;
+      clearTimeout(demora);
       clearTimeout(espera);
       window.removeEventListener("load", libre);
       window.removeEventListener("scroll", sigue);

@@ -142,6 +142,9 @@ function Capa({ info, material, option, value, present, selected, hidden, onSele
 export function Sistemas() {
   const [state, dispatch] = useReducer(wallReducer, undefined, () => initialWallState());
   const [near, setNear] = useState(false);
+  const [presente, setPresente] = useState(false);
+  /** La pared ya se dibujó con sus texturas: hasta entonces la tapa un telón. */
+  const [estrenada, setEstrenada] = useState(false);
   const [failed, setFailed] = useState(false);
   const [mountKey, setMountKey] = useState(0);
   const [resetKey, setResetKey] = useState(0);
@@ -173,13 +176,31 @@ export function Sistemas() {
     return () => observer.disconnect();
   }, []);
 
+  // La cámara del visor hace su entrada recién cuando la pared está a la vista.
+  useEffect(() => {
+    const el = holder.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setPresente(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   explodeNow.current = state.explode;
+  const armada = near && (estrenada || failed);
 
   // Una sola vez, cuando el visor ya se ve entero, las capas se separan solas hasta la mitad para mostrar que se pueden
   // abrir. No toma el scroll de la página: si la persona toca algo o prefiere menos movimiento, no pasa nada.
   useEffect(() => {
     const el = holder.current;
-    if (!near || !el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!armada || !el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
@@ -188,7 +209,7 @@ export function Sistemas() {
     }, { threshold: 0.6 });
     observer.observe(el);
     return () => { observer.disconnect(); if (timer) clearTimeout(timer); };
-  }, [near]);
+  }, [armada]);
 
   const def = SYSTEMS[state.system];
   const per = state.per[state.system];
@@ -267,7 +288,17 @@ export function Sistemas() {
               {failed && (
                 <div className="rotulo flex basis-full flex-wrap items-center gap-x-5 text-tenue">
                   <p>Este equipo no pudo abrir el modelo 3D, así que la pared está dibujada.</p>
-                  <button type="button" onClick={() => { setFailed(false); setMountKey((k) => k + 1); }} className="enlace min-h-11 cursor-pointer text-foreground">Probar otra vez</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFailed(false);
+                      setEstrenada(false);
+                      setMountKey((k) => k + 1);
+                    }}
+                    className="enlace min-h-11 cursor-pointer text-foreground"
+                  >
+                    Probar otra vez
+                  </button>
                 </div>
               )}
             </div>
@@ -275,16 +306,26 @@ export function Sistemas() {
             <div role="img" aria-label={ariaLabel} className="escena-lienzo">
               <ClientOnly fallback={null}>
                 {near ? (
-                  <Suspense fallback={<div className="flex h-full items-center justify-center"><Cargando texto="Armando la pared" /></div>}>
+                  <Suspense fallback={null}>
                     {failed ? <ParedPlana {...pared} /> : (
                       <Resguardo key={mountKey} alFallar={() => setFailed(true)}>
-                        <WallViewer {...pared} onFail={() => setFailed(true)} />
+                        <WallViewer
+                          {...pared}
+                          presente={presente && estrenada}
+                          onReady={() => setEstrenada(true)}
+                          onFail={() => setFailed(true)}
+                        />
                       </Resguardo>
                     )}
                   </Suspense>
                 ) : null}
               </ClientOnly>
             </div>
+            {near && !failed && (
+              <div className="escena-telon" data-levantado={estrenada || undefined}>
+                {!estrenada && <Cargando texto="Armando la pared" />}
+              </div>
+            )}
             {locked && near && (
               <button type="button" onClick={() => setLocked(false)} className="absolute inset-0 flex items-end justify-center pb-24">
                 <span className="boton boton--linea boton--chico bg-background/80">Tocá para mover el modelo</span>

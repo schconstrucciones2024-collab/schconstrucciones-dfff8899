@@ -94,6 +94,17 @@
 .portada-noche .portada-imagen { opacity: 0; transition: opacity 0.25s ease; }
 .portada-noche--ve .portada-imagen { opacity: 1; }
 
+/* En la primera pantalla el texto es negro y va sobre la arena: una calima baja, como la de la mañana, la aclara para que se lea. */
+.portada-claro {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(100lvh - var(--visible) + var(--bloque) + 2.5rem);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  background: linear-gradient(to top, color-mix(in oklab, var(--hueso) 38%, transparent), color-mix(in oklab, var(--hueso) 29%, transparent) 62%, transparent);
+}
+.portada-claro[data-ve] { opacity: 1; }
+
 /* Desde la segunda etapa los textos pasan a claro: un velo arriba y abajo asegura el contraste sin tocar la casa. */
 .portada-velo {
   position: absolute;
@@ -102,9 +113,37 @@
   transition: opacity 0.7s ease;
   background:
     linear-gradient(to top, color-mix(in oklab, var(--negro) 84%, transparent), color-mix(in oklab, var(--negro) 68%, transparent) 17%, transparent 34%),
-    linear-gradient(to bottom, color-mix(in oklab, var(--negro) 55%, transparent), transparent 20%);
+    linear-gradient(to bottom, color-mix(in oklab, var(--negro) 55%, transparent), transparent 20%),
+    /* los bordes caen un poco, como en un lente de cine: la mirada va a la casa */
+    radial-gradient(ellipse 78% 82% at 50% 48%, transparent 52%, color-mix(in oklab, var(--negro) 46%, transparent));
 }
 .portada-velo[data-ve] { opacity: 1; }
+
+/* ---------- Profundidad ---------- */
+/*
+ * Las tres capas de la primera pantalla están a distinta distancia: la casa adelante, las letras en el medio y atrás el cielo con el
+ * monte. Con el mouse se corren apenas, cada una lo suyo (`--mx` y `--my`, de useProfundidad), y al abrir la página la cámara
+ * retrocede: lo que está más cerca es lo que más cambia de tamaño. La imagen de atrás trae un borde de más para que nunca asome su
+ * final (`AIRE` y `DESDE` en tools/portada/convertir.py): con esta escala cae justo sobre los cuadros de la secuencia.
+ * Apenas empieza a avanzar la obra todo vuelve a su lugar, despacio, mientras entran los cuadros.
+ */
+.portada-fondo .portada-imagen { scale: 1.02; transform-origin: 50% 84%; transition: translate 0.5s ease-out; }
+.portada-letras--dia { transition: translate 0.5s ease-out; }
+.portada-escena[data-inicio] .portada-fondo .portada-imagen {
+  translate: calc(var(--mx, 0) * 0.36vw) calc(var(--my, 0) * 0.22vw);
+  transition: none;
+}
+.portada-escena[data-inicio] .portada-letras--dia {
+  translate: calc(var(--mx, 0) * 0.16vw) calc(var(--my, 0) * 0.1vw);
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .portada-fondo .portada-imagen, .portada-letras--dia, .portada-cerca .portada-imagen, canvas.portada-cerca { animation: portada-retrocede 4.2s cubic-bezier(0.16, 0.72, 0.2, 1) both; }
+  .portada-fondo .portada-imagen { --desde: 1.055; }
+  .portada-letras--dia { --desde: 1.03; transform-origin: 50% 100%; }
+  .portada-cerca .portada-imagen, canvas.portada-cerca { --desde: 1.06; transform-origin: 50% 84%; }
+}
+@keyframes portada-retrocede { from { scale: var(--desde); } }
 
 /* ---------- Textos ---------- */
 
@@ -331,6 +370,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .portada-flecha, .portada-primera { animation: none; }
-  .portada-mensaje, .portada-mensaje[data-ve], .portada-letras--noche, .portada-velo { transition: none; }
+  .portada-mensaje, .portada-mensaje[data-ve], .portada-letras--noche, .portada-claro, .portada-velo { transition: none; }
   .portada-letras--dia { transform: none; }
 }

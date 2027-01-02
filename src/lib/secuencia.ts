@@ -69,6 +69,31 @@ export function mezclaEn(
   return { a, b, t: (obra - cuadros[a]) / (cuadros[b] - cuadros[a]) };
 }
 
+/**
+ * Cuánto se ve el segundo cuadro de una mezcla. La cámara gira un poco entre cuadro y cuadro: con los dos a medias se verían dos
+ * casas corridas, así que el paso se concentra en el medio y el resto del tiempo se ve uno solo, nítido.
+ */
+export const fundido = (t: number) => {
+  const k = limita((t - 0.2) / 0.6);
+  return k * k * (3 - 2 * k);
+};
+
+/**
+ * Dónde conviene que la obra se quede cuando el scroll se detiene: en el cuadro entero más cercano de los que están listos.
+ * Antes del primero manda la primera pantalla, que es una imagen aparte (momento 0). Devuelve null si no hay ninguno.
+ */
+export function reposoEn(
+  obra: number,
+  cuadros: readonly number[],
+  listo: (i: number) => boolean,
+): number | null {
+  const m = mezclaEn(obra, cuadros, listo);
+  if (!m) return null;
+  const a = obra < cuadros[m.a] ? 0 : cuadros[m.a];
+  const b = cuadros[m.b];
+  return obra - a < b - obra ? a : b;
+}
+
 /** Rectángulo de la imagen que cubre un lienzo sin deformarse, centrado (como `object-fit: cover`). */
 export function cubre(
   anchoImg: number,

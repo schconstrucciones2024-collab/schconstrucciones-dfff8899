@@ -5,6 +5,7 @@ import { Tablas } from "@/components/sitio/Titular";
 import { whatsappUrl } from "@/lib/contactInquiry";
 import { reglasDeRenglones } from "@/lib/titular";
 import { ETAPAS, etapaEn } from "./etapas";
+import { useProfundidad } from "./useProfundidad";
 import { useSecuencia, VERTICAL } from "./useSecuencia";
 import "./portada.css";
 
@@ -59,7 +60,13 @@ const REGLAS = [
   ),
 ].join("\n");
 
-/** Capas fijas del primer y del último cuadro: las letras van entre el cielo y la casa. */
+/**
+ * Hasta dónde sigue el texto de la primera pantalla: la mitad del camino al primer cuadro de los parados, que es el que está más lejos.
+ * Si el scroll se detiene antes, la obra vuelve sola al principio (`reposoEn`), y así el texto no se va para volver enseguida.
+ */
+const PRIMERA = 0.0165;
+
+/** Capas fijas del primer y del último cuadro: las letras van entre lo que está al fondo (el cielo y el monte) y la casa. */
 function Capa({
   parte,
   momento,
@@ -99,18 +106,22 @@ function Capa({
  */
 export function Portada() {
   const seccion = useRef<HTMLElement>(null);
+  const escena = useRef<HTMLDivElement>(null);
   const lienzo = useRef<HTMLCanvasElement>(null);
   const barras = useRef<HTMLOListElement>(null);
   const borde = useRef<HTMLSpanElement>(null);
   /** -1: primera pantalla · 0 a 4: etapa · 5: casa terminada, de noche. */
   const [paso, setPaso] = useState(-1);
+  /** La obra empezó a moverse: las capas de la primera pantalla vuelven a su lugar antes de que entren los cuadros. */
+  const [arranco, setArranco] = useState(false);
   const [obscura, setObscura] = useState(false);
   /** La portada ya se está yendo hacia arriba: la cabecera deja de ser transparente y vuelve a su negro. */
   const [seVa, setSeVa] = useState(false);
 
   const alAvanzar = useCallback((obra: number, recorrido: number) => {
     seccion.current?.style.setProperty("--sube", Math.min(1, recorrido / 0.12).toFixed(3));
-    setPaso(obra >= 0.985 ? 5 : obra <= 0.004 ? -1 : etapaEn(obra));
+    setPaso(obra >= 0.985 ? 5 : obra <= PRIMERA ? -1 : etapaEn(obra));
+    setArranco(obra > 0.002);
     setObscura(obra > 0.085);
     // Cada tabla del pie se llena mientras dura su etapa.
     const lista = barras.current?.children;
@@ -140,6 +151,7 @@ export function Portada() {
 
   const inicio = paso === -1;
   const final = paso === 5;
+  useProfundidad(escena, !arranco && !quieta);
 
   return (
     <section
@@ -158,8 +170,13 @@ export function Portada() {
 
       <div className="portada-fija">
         <div className="portada-marco">
-          <div aria-hidden="true" className="portada-escena">
-            <Capa parte="cielo" momento={0} urgente />
+          <div
+            ref={escena}
+            aria-hidden="true"
+            data-inicio={!arranco || undefined}
+            className="portada-escena"
+          >
+            <Capa parte="cielo" momento={0} urgente className="portada-fondo" />
             <div className="portada-letras portada-letras--dia">
               <Tablas lineas={LEMA} alto={11.4} className="portada-lema" />
               <Tablas lineas={LEMA_ANGOSTA} alto={20} className="portada-angosta" />
@@ -169,8 +186,9 @@ export function Portada() {
                 className="portada-corrida portada-corrida--dia"
               />
             </div>
-            <Capa parte="casa" momento={0} urgente />
-            <canvas ref={lienzo} className="portada-imagen" style={{ opacity: 0 }} />
+            <Capa parte="casa" momento={0} urgente className="portada-cerca" />
+            <canvas ref={lienzo} className="portada-imagen portada-cerca" style={{ opacity: 0 }} />
+            <div className="portada-claro" data-ve={inicio || undefined} />
             <div className="portada-velo" data-ve={obscura || undefined} />
             <div className="portada-letras portada-letras--noche" data-ve={final || undefined}>
               <Tablas lineas={REMATE} alto={11.4} className="portada-remate" />

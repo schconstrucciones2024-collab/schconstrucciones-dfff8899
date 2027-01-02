@@ -3,9 +3,10 @@
   python servicios.py <salida.png> <woodframe|tradicional|mobiliario> <ancho px> <alto px> <muestras>
 
 Son dibujos de cómo se construye, no obras de SCH: la página lo aclara. Usan los mismos materiales, luz y vegetación que la portada.
-Variables de entorno para probar: LUZ (0 amanecer a 1 noche), AZX (gira el sol, en grados), EXPO (exposición), HILOS (núcleos) y
-RECORTE ("x0 y0 x1 y1", para rehacer solo ese pedazo).
+La hora, el lado del sol y la parte del cielo que se ve están en cielo-servicios.json, uno por ilustración.
+Variables de entorno para probar: EXPO (exposición), HILOS (núcleos) y RECORTE ("x0 y0 x1 y1", para rehacer solo ese pedazo).
 """
+import json
 import math
 import os
 import random
@@ -20,6 +21,11 @@ import casa as C  # noqa: E402
 import escena as E  # noqa: E402
 
 salida, cual, ancho, alto, muestras = sys.argv[1:6]
+
+# cada ilustración mira para otro lado que la portada: lleva su propio cielo
+E.RECETA = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cielo-servicios.json")))[cual]
+E.CIELOS = f"{E.CIELOS}/{cual}"
+LUZ = E.RECETA["horas"][0]["p"]
 
 
 def camara(desde, hacia, lente, sube=0.0):
@@ -50,7 +56,7 @@ def cajas(M, nombre, mat, lista):
 def woodframe():
     e = E.Escena()
     e.poner(0.0, "ancho")
-    e.mundo.poner(float(os.environ.get("LUZ", "0.0")), float(os.environ.get("AZX", "0")))
+    e.mundo.poner(LUZ)
     bpy.data.objects.remove(bpy.data.objects["camara"])
     camara((2.75, 1.55, C.PISO + 1.5), (-4.4, -1.35, C.PISO + 1.62), 20)
 
@@ -233,7 +239,7 @@ def tradicional():
                 o = (x, y, z)
                 pila.append((o, LAD, ANCHO_L, e1, t1, c * 100 + i * 10 + j))
     ladrillos(M, "pila", pila)
-    e.mundo.poner(float(os.environ.get("LUZ", "0.66")), float(os.environ.get("AZX", "0")))
+    e.mundo.poner(LUZ)
     camara((-5.6, -6.6, 1.55), (0.2, -2.3, 1.62), 27)
 
 
@@ -262,6 +268,13 @@ def mobiliario():
         x += 0.122
         k += 1
     cajas(M, "piso_int", "piso", piso)
+    # contrapiso y soleras: sin nada abajo, por las juntas y contra las paredes se ve la arena al sol como una raya blanca
+    cajas(M, "contrapiso", "piso", [
+        caja(X0 - 0.14, X1 + 0.14, Y0, Y1 + 0.14, z - 0.06, z - 0.021, bisel=0),
+        caja(X0 - 0.14, X1 + 0.14, Y1, Y1 + 0.14, z - 0.021, z - 0.0005, bisel=0),
+        caja(X0 - 0.14, X0, Y0, Y1, z - 0.021, z - 0.0005, veta=1, bisel=0),
+        caja(X1, X1 + 0.14, Y0, Y1, z - 0.021, z - 0.0005, veta=1, bisel=0),
+    ])
     par = [caja(a, b, Y1, Y1 + 0.14, z + c, z + d, sem=1, bisel=0) for a, b, c, d in C.tramos_libres(X0 - 0.14, X1 + 0.14, [v], 0, H)]
     par += [caja(X0 - 0.14, X0, a, b, z + c, z + d, veta=1, sem=2, bisel=0) for a, b, c, d in C.tramos_libres(Y0, Y1, [w], 0, H)]
     par += [caja(X1, X1 + 0.14, Y0, Y1, z, z + H, veta=1, sem=3, bisel=0)]
@@ -330,11 +343,11 @@ def mobiliario():
 
     for args in ADORNOS(z, alt, y1, iy0):
         pone(*args)
-    e.mundo.poner(float(os.environ.get("LUZ", "0.42")), float(os.environ.get("AZX", "-14")))
+    e.mundo.poner(LUZ)
     camara((2.35, -4.15, z + 1.42), (-0.35, 1.2, z + 1.02), 27)
     # luz que rebota de atrás de cámara, como si el ambiente siguiera
     l = bpy.data.lights.new("rebote", "AREA")
-    l.energy, l.size, l.color = 26, 3.0, (1.0, 0.93, 0.84)
+    l.energy, l.size, l.color = 46, 3.0, (1.0, 0.95, 0.89)
     o = bpy.data.objects.new("rebote", l)
     o.location, o.rotation_euler = (0.6, Y0 + 0.1, z + 1.9), (math.radians(70), 0, 0)
     o.visible_camera = o.visible_glossy = False
@@ -372,7 +385,7 @@ s.render.film_transparent = False
 s.render.image_settings.file_format = "PNG"
 s.view_settings.view_transform = "AgX"
 s.view_settings.look = "AgX - Medium High Contrast"
-s.view_settings.exposure += float(os.environ.get("EXPO", "0.95" if cual == "mobiliario" else "0"))
+s.view_settings.exposure += float(os.environ.get("EXPO", {"mobiliario": "1.35", "tradicional": "0.2", "woodframe": "0.1"}[cual]))
 if os.environ.get("HILOS"):
     s.render.threads_mode = "FIXED"
     s.render.threads = int(os.environ["HILOS"])
