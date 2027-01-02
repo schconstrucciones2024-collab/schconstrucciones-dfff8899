@@ -8,11 +8,19 @@
 
 /** Puntos de la orilla, de izquierda a derecha mirando al mar: `s`, `t` y cuánto tiene de roca (0 = playa, 1 = piedra). */
 const TRAZA: readonly (readonly [number, number, number])[] = [
-  // la playa larga de más allá del cerro
-  [350, -1700, 0],
-  [243, -900, 0],
-  [220, -690, 0],
-  [204, -580, 0],
+  // a lo lejos, otra playa larga y otra punta, baja y cubierta de monte
+  [560, -1700, 0],
+  [452, -1420, 0],
+  [372, -1210, 0],
+  [352, -1100, 0.1],
+  [392, -1050, 0.3],
+  [418, -985, 0.35],
+  [398, -915, 0.35],
+  [330, -868, 0.2],
+  [262, -815, 0],
+  // la playa de más allá del cerro
+  [226, -720, 0],
+  [204, -590, 0],
   [208, -520, 0],
   [222, -474, 0],
   [243, -412, 0],

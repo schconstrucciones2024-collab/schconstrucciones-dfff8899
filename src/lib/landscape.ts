@@ -196,8 +196,11 @@ export type Bioma = {
   pueblo?: () => Pueblo;
   /** Hasta dónde se dibuja la sombra de lo que rodea a la casa (centro y medio lado del cuadrado, m). Sin esto, no proyecta. */
   sombraLejana?: { x: number; z: number; radio: number };
-  /** Qué tan al medio de una calle queda cada lugar (ver `calleEn`). */
+  /** Qué tan al medio de una calle queda cada lugar (ver `calleEn`), y lo mismo contando solo las asfaltadas. */
   calle?: (x: number, z: number) => number;
+  asfalto?: (x: number, z: number) => number;
+  /** Medio lado de la zona de los mapas del suelo (m), si no alcanza `LANDSCAPE.maskExtent`. */
+  mapas?: number;
   /** Distancia "de claro" a la que empieza el bosque en la dirección de (x, z). */
   edge: (x: number, z: number) => number;
   /** Densidad de árboles (0–1) y especie en cada lugar. */
@@ -602,7 +605,10 @@ export function scatterShrubs(count: number, trees: ForestTree[], bioma: Bioma =
 
 /* --------------------------------------------------------------------------------------------- suelo */
 
-/** Mapas del suelo: sombra de las copas (R), hojarasca del bosque (G), pastizal alto (B) y calles (A), en una grilla de `size`². */
+/**
+ * Mapas del suelo: sombra de las copas (R), hojarasca del bosque (G), pastizal alto (B) y calles (A), en una grilla de `size`². Donde hay calles
+ * no hay hojarasca: G dice cuáles son de asfalto.
+ */
 export type GroundMasks = { size: number; extent: number; data: Uint8Array };
 
 /** Radio de copa aproximado de cada especie (m, para escala 1). */
@@ -630,8 +636,10 @@ export function* hornearMapas(
   bioma: Bioma = CLARO,
   pies: readonly SombraDePie[] = [],
 ): Tarea<GroundMasks> {
-  const extent = LANDSCAPE.maskExtent,
-    cell = (extent * 2) / size;
+  const extent = bioma.mapas ?? LANDSCAPE.maskExtent,
+    cell = (extent * 2) / size,
+    /** A esta distancia alcanza con mirar el pastizal celda por medio: nadie camina por ahí. */
+    lejos = bioma.mapas ? LANDSCAPE.maskExtent * 0.8 : Infinity;
   const shade = new Float32Array(size * size);
   const splat = (x: number, z: number, radius: number, strength: number) => {
     const cx = (x + extent) / cell - 0.5,
@@ -663,10 +671,12 @@ export function* hornearMapas(
         idx = j * size + i;
       const s = shade[idx] ?? 0;
       const litter = Math.max(s * (bioma.hojarascaCopas ?? 1.15), bioma.litter(x, z));
-      const meadow = bioma.meadow(x, z);
       data[idx * 4] = Math.round(clamp(s, 0, 1) * 255);
-      data[idx * 4 + 1] = Math.round(clamp(litter, 0, 1) * 255);
-      data[idx * 4 + 2] = Math.round(clamp(meadow, 0, 1) * 255);
+      data[idx * 4 + 1] = Math.round(clamp(bioma.asfalto?.(x, z) ?? litter, 0, 1) * 255);
+      data[idx * 4 + 2] =
+        (i | j) & 1 && Math.max(Math.abs(x), Math.abs(z)) > lejos
+          ? (data[((j & ~1) * size + (i & ~1)) * 4 + 2] as number)
+          : Math.round(clamp(bioma.meadow(x, z), 0, 1) * 255);
       data[idx * 4 + 3] = bioma.calle ? Math.round(clamp(bioma.calle(x, z), 0, 1) * 255) : 0;
     }
   }

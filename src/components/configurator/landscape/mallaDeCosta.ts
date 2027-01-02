@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { desdeCosta } from "@/lib/costa";
 import { smoothstep, type Bioma, type LandscapeLevel } from "@/lib/landscape";
 import { llanoEn, type Apoyo } from "@/lib/apoyo";
-import { largoEn } from "@/lib/litoral";
+import { aLaOrilla } from "@/lib/litoral";
 import { OLA, type Oleaje } from "@/lib/olas";
 import type { Tarea } from "@/lib/tandas";
 
@@ -12,13 +12,17 @@ import type { Tarea } from "@/lib/tandas";
  * sube por la arena apoya justo sobre ella.
  */
 
-/** Posiciones a lo largo de un eje: paso `fino` entre `desde` y `hasta`, y de ahí para afuera crece `crece` por celda hasta `lejos`. */
+/**
+ * Posiciones a lo largo de un eje: paso `fino` entre `desde` y `hasta`, y de ahí para afuera crece `crece` por celda hasta `lejos`. En cada
+ * tramo de `medias` el paso no pasa del suyo.
+ */
 export function ejes(
   desde: number,
   hasta: number,
   fino: number,
   crece: number,
   lejos: readonly [number, number],
+  medias: readonly { paso: number; en: readonly [number, number] }[] = [],
 ): number[] {
   const n = Math.max(1, Math.round((hasta - desde) / fino)),
     medio = Array.from({ length: n + 1 }, (_, i) => desde + ((hasta - desde) * i) / n),
@@ -29,6 +33,8 @@ export function ejes(
         v = a;
       for (;;) {
         paso *= crece;
+        // donde el relieve tiene filo, la grilla no se abre más que esto
+        for (const m of medias) if (v > m.en[0] && v < m.en[1]) paso = Math.min(paso, m.paso);
         v += paso * lado;
         if ((b - v) * lado < paso * 0.6) break;
         out.push(v);
@@ -39,25 +45,43 @@ export function ejes(
   return [...hacia(desde, lejos[0]).reverse(), ...medio, ...hacia(hasta, lejos[1])];
 }
 
-/** Paso de la grilla junto a la casa y cuánto se abre, según la calidad. */
-const PASO: Record<LandscapeLevel, { fino: number; crece: number }> = {
-  economico: { fino: 2, crece: 1.085 },
-  alto: { fino: 1.15, crece: 1.05 },
-  ultra: { fino: 1, crece: 1.042 },
+/** Paso de la grilla junto a la casa, cuánto se abre y cuál es el mayor en el pueblo y en lo que tiene filo, según la calidad. */
+const PASO: Record<LandscapeLevel, { fino: number; crece: number; medio: number; filo: number }> = {
+  economico: { fino: 2, crece: 1.085, medio: 7, filo: 7 },
+  alto: { fino: 1.15, crece: 1.055, medio: 3.6, filo: 2.5 },
+  ultra: { fino: 1, crece: 1.045, medio: 2.9, filo: 2 },
 };
 /** La parte que se mira de cerca, en las coordenadas de la costa: el lote, el médano y la playa de adelante. */
 const CERCA = { s: [-34, 104], t: [-50, 78] } as const;
-const RADIO = 900;
-/** Hasta dónde llega el mar (m): el horizonte. */
+/** El pueblo, los médanos grandes y las puntas: se ven enteros desde arriba. */
+const MEDIA = { s: [-330, 250], t: [-90, 300] } as const;
+/** Lo que tiene filo: las crestas del médano grande y las lajas de la punta. */
+const FILO = {
+  s: [
+    [-300, -130],
+    [100, 212],
+  ],
+  t: [
+    [78, 150],
+    [172, 246],
+  ],
+} as const;
+/** Hasta dónde llegan el mar y la tierra (m): el horizonte (ver `horizonte.ts`). */
 const HORIZONTE = 1500;
 /** Más lejos que esto, los datos de cada vértice reemplazan a los mapas del suelo (ver `TERRAIN_MAP`). */
 const SIN_MAPAS = 150;
-const ejesDe = (level: LandscapeLevel, lejos: number) => {
-  const { fino, crece } = PASO[level];
-  return {
-    ss: ejes(CERCA.s[0], CERCA.s[1], fino, crece, [-lejos, lejos]),
-    ts: ejes(CERCA.t[0], CERCA.t[1], fino, crece, [-lejos, lejos]),
-  };
+const ejesDe = (level: LandscapeLevel) => {
+  const { fino, crece, medio, filo } = PASO[level],
+    eje = (k: "s" | "t") =>
+      ejes(
+        CERCA[k][0],
+        CERCA[k][1],
+        fino,
+        crece,
+        [-HORIZONTE, HORIZONTE],
+        [{ paso: medio, en: MEDIA[k] }, ...FILO[k].map((en) => ({ paso: filo, en }))],
+      );
+  return { ss: eje("s"), ts: eje("t") };
 };
 /** Los dos triángulos de una celda: la diagonal va por donde el terreno se quiebra menos, así los filos no quedan en serrucho. */
 function partirCelda(idx: number[], a: number, n: number, y: (k: number) => number) {
@@ -72,7 +96,7 @@ function partirCelda(idx: number[], a: number, n: number, y: (k: number) => numb
 export function* mallaDeCosta(bioma: Bioma, level: LandscapeLevel): Tarea<THREE.BufferGeometry> {
   const altura = bioma.tierra ?? bioma.height,
     afuera = bioma.mar?.afuera ?? (() => -Infinity),
-    { ss, ts } = ejesDe(level, RADIO),
+    { ss, ts } = ejesDe(level),
     n = ts.length,
     total = ss.length * n,
     pos = new Float32Array(total * 3),
@@ -83,7 +107,7 @@ export function* mallaDeCosta(bioma: Bioma, level: LandscapeLevel): Tarea<THREE.
     for (let j = 0; j < n; j++) {
       const k = i * n + j,
         { x, z } = desdeCosta(ss[i] as number, ts[j] as number),
-        lejos = Math.hypot(x, z) > RADIO * 1.12,
+        lejos = Math.hypot(x, z) > HORIZONTE * 1.12,
         mar = afuera(x, z);
       pos[k * 3] = x;
       pos[k * 3 + 1] = lejos || mar > 90 ? -15 : altura(x, z);
@@ -130,7 +154,7 @@ const RESACA = -15;
  * Malla del mar abierto con los mismos ejes que el terreno. Sobre la arena la lámina va pegada a ella, para que las olas suban por la
  * playa; en la costa de piedra queda a nivel y se mete entre las rocas. En cada vértice:
  *
- * - `mar`: metros mar adentro, lugar a lo largo de la costa y profundidad;
+ * - `mar`: metros mar adentro, lugar a lo largo de la costa, profundidad y cuánto tiene de roca la orilla cercana;
  * - `onda`: cuándo llega cada ola (s), con cuánta fuerza y cuántas olas entran por metro en cada sentido;
  * - `alza`: cuánto se levanta con la ola (0 donde la malla es demasiado abierta para dibujarla).
  */
@@ -141,7 +165,7 @@ export function* mallaDeMarAbierto(
 ): Tarea<THREE.BufferGeometry> {
   const mar = bioma.mar as NonNullable<Bioma["mar"]>,
     arena = bioma.tierra ?? bioma.height,
-    { ss, ts } = ejesDe(level, HORIZONTE),
+    { ss, ts } = ejesDe(level),
     n = ts.length,
     total = ss.length * n,
     /** Lugar de cada punto de la grilla en la malla; −1 si queda en tierra. */
@@ -172,7 +196,8 @@ export function* mallaDeMarAbierto(
       puesto[k] = cuantos++;
       suelo[k] = y;
       pos.push(x, Math.max(mar.nivel, y + 0.02), z);
-      dato.push(off, largoEn(s, t), mar.nivel - y);
+      const orilla = aLaOrilla(s, t);
+      dato.push(off, orilla.largo, mar.nivel - y, orilla.roca);
       onda.push(oleaje.llega(s, t), oleaje.fuerza(s, t), g.x, g.z);
       alza.push(
         smoothstep(0.05, 0.6, mar.nivel - y) *
@@ -193,7 +218,7 @@ export function* mallaDeMarAbierto(
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("mar", new THREE.Float32BufferAttribute(dato, 3));
+  g.setAttribute("mar", new THREE.Float32BufferAttribute(dato, 4));
   g.setAttribute("onda", new THREE.Float32BufferAttribute(onda, 4));
   g.setAttribute("alza", new THREE.Float32BufferAttribute(alza, 1));
   g.setIndex(idx);

@@ -68,16 +68,17 @@ describe("forma de la costa", () => {
 
 describe("granito", () => {
   it("los bloques se encuentran en las juntas al mismo nivel: no quedan paredes finas", () => {
+    // un canto puede ser empinado, pero no un salto: en un centímetro la piedra casi no cambia de altura
     let peor = 0;
-    for (let s = 90; s < 200; s += 1) {
+    for (let s = 90; s < 200; s += 3) {
       let antes: number | null = null;
-      for (let t = 70; t < 160; t += 0.05) {
+      for (let t = 70; t < 160; t += 0.01) {
         const { bloque } = juntaEn(s, t);
         if (antes !== null) peor = Math.max(peor, Math.abs(bloque - antes));
         antes = bloque;
       }
     }
-    expect(peor).toBeLessThan(0.2);
+    expect(peor).toBeLessThan(0.08);
   });
 
   it("bordea la punta, deja pasto en el medio y no aparece en la playa ni en el lote", () => {

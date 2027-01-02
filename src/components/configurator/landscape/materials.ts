@@ -8,6 +8,7 @@ import {
   type FoliageTexture,
   type SoilTexture,
 } from "./atlas";
+import { ALTO_DEL_HORIZONTE_GLSL } from "./horizonte";
 import { conSombraLejana } from "./sombraLejana";
 
 /**
@@ -194,6 +195,8 @@ if ( uDespeje.w > 0.0 && dueno.w > 0.0 ) vEntero = quedaEntera( ( modelViewMatri
       `if ( uFadeNear > 0.0 ) diffuseColor.a *= smoothstep( uFadeNear * 0.35, uFadeNear, length( vVista ) );
 if ( vEntero >= 0.0 ) diffuseColor.a *= vEntero;
 else diffuseColor.a *= quedaLibre( vVista );
+// la placa los dibuja siempre de un píxel: de lejos un cable es mucho más fino que eso
+diffuseColor.a *= clamp( pow( 32.0 / max( length( vVista ), 1.0 ), 0.9 ), 0.06, 1.0 );
 #include <opaque_fragment>`,
     );
 }
@@ -434,10 +437,10 @@ vec3 entonarSuelo( vec3 c, vec4 tinte, float gris, float mancha ) {
 /**
  * Médanos (Punta del Diablo): el pasto ralo lleva sus propios tonos, verde apagado en los bajos y pajizo en lo alto, con el detalle de
  * la foto, y avanza sobre la arena brizna por brizna.
- * "base" y "otro" son las lecturas de los dos suelos y uDonde dice cuál es el pasto; "tupido", cuánto pastizal cerrado hay (0–1). Deja
- * en "cual" cuánto se ve del segundo.
+ * "base" y "otro" son las lecturas de los dos suelos y uDonde dice cuál es el pasto; "tupido", cuánto pastizal cerrado hay (0–1), y
+ * "desdeElAire", cuánto se lee el suelo desde lejos. Deja en "cual" cuánto se ve del segundo y en "bulto", el alto de las matas.
  */
-vec3 sueloDeCosta( vec3 base, vec3 otro, vec2 en, float calle, float tupido, float n1, float n2, inout float cual ) {
+vec3 sueloDeCosta( vec3 base, vec3 otro, vec2 en, float calle, float tupido, float n1, float n2, float desdeElAire, inout float cual, out float bulto ) {
   vec3 yerba = mix( base, otro, uDonde ), arena = mix( otro, base, uDonde );
   float cubre = mix( 1.0 - cual, cual, uDonde ), hebra = dot( yerba, vec3( 0.2126, 0.7152, 0.0722 ) ) / 0.072;
   float medio = terrainNoise( en * 0.83 + 5.0 ), menudo = terrainNoise( en * 3.7 ), brizna = terrainNoise( en * 17.0 ) * 0.6 + terrainNoise( en * 43.0 ) * 0.4;
@@ -449,9 +452,17 @@ vec3 sueloDeCosta( vec3 base, vec3 otro, vec2 en, float calle, float tupido, flo
   vec3 verde = mix( vec3( 0.165, 0.17, 0.068 ), vec3( 0.088, 0.115, 0.036 ), bajo );
   float pajizo = clamp( 0.18 + 0.75 * smoothstep( 0.36, 0.72, 0.55 * medio + 0.45 * n1 ) - 0.32 * bajo + 0.3 * ( menudo - 0.5 ), 0.0, 1.0 );
   yerba = mix( verde, vec3( 0.315, 0.25, 0.135 ), pajizo ) * mix( 1.0, clamp( hebra, 0.2, 2.4 ), 0.9 ) * ( 0.78 + 0.44 * brizna );
+  // donde el pueblo lo corta y junta agua, césped bien verde
+  yerba = mix( yerba, vec3( 0.088, 0.14, 0.032 ) * ( 0.7 + 0.6 * brizna ), 0.75 * smoothstep( 0.55, 0.68, terrainFbm( en * 0.041 + 60.0 ) ) * ( 1.0 - 0.6 * pajizo ) );
   // ladera arriba el pastizal es cerrado: se ve más oscuro y pardo, porque las matas se dan sombra
-  yerba *= mix( vec3( 1.0 ), vec3( 0.58, 0.56, 0.46 ), tupido );
-  arena *= mix( vec3( 0.76, 0.69, 0.575 ), vec3( 0.84, 0.77, 0.655 ), n1 ) * ( 0.95 + 0.1 * medio );
+  yerba *= mix( vec3( 1.0 ), mix( vec3( 0.6, 0.58, 0.52 ), vec3( 0.42, 0.44, 0.38 ), desdeElAire ), tupido );
+  // desde el aire el matorral se lee como bultos oscuros, pegados unos a otros
+  float mata = terrainNoise( en * 0.29 + 90.0 ) * 0.58 + terrainNoise( en * 0.77 + 12.0 ) * 0.42;
+  bulto = smoothstep( 0.42, 0.72, mata ) * tupido * desdeElAire * ( 1.0 - smoothstep( 0.0, 0.3, calle ) );
+  yerba = mix( yerba, vec3( 0.036, 0.043, 0.017 ) * ( 0.6 + 0.9 * terrainNoise( en * 2.3 ) ), 0.85 * smoothstep( 0.12, 0.4, bulto ) );
+  arena *= mix( vec3( 1.06, 0.815, 0.735 ), vec3( 1.17, 0.92, 0.845 ), n1 ) * ( 0.95 + 0.1 * medio );
+  // el viento la peina: vetas largas, apenas más claras o más oscuras
+  arena *= 1.0 + 0.13 * ( terrainNoise( vec2( dot( en, vec2( 0.34, - 0.94 ) ) * 0.055, dot( en, vec2( 0.94, 0.34 ) ) * 0.36 ) ) - 0.5 ) + 0.1 * ( terrainNoise( en * 0.24 + 33.0 ) - 0.5 );
   // al costado de la calle y donde termina en la playa, la arena queda apisonada
   arena *= mix( vec3( 1.0 ), vec3( 0.87, 0.85, 0.84 ), smoothstep( 0.02, 0.5, calle + 0.3 * ( medio - 0.5 ) ) );
   cual = mix( 1.0 - cubre, cubre, uDonde );
@@ -462,6 +473,18 @@ float hayBalasto( vec2 en, float calle, float sobreElMar ) {
   float borde = calle + 0.2 * ( terrainNoise( en * 0.9 + 3.0 ) - 0.5 ) + 0.16 * ( terrainNoise( en * 6.1 ) - 0.5 );
   float seco = smoothstep( 4.2, 6.8, sobreElMar + 3.2 * ( terrainFbm( en * 0.16 + 9.0 ) - 0.5 ) );
   return smoothstep( ${(BORDE - 0.07).toFixed(3)}, ${(BORDE + 0.07).toFixed(3)}, borde ) * seco;
+}
+/** El asfalto de la avenida: gastado, más claro donde pisan las ruedas, con parches y arena volada en los bordes. */
+vec3 asfalto( vec2 en, float calle, float n1, float n2 ) {
+  float grano = terrainNoise( en * 9.0 ) * 0.6 + terrainNoise( en * 23.0 ) * 0.4;
+  vec3 col = vec3( 0.205, 0.173, 0.15 ) * ( 0.82 + 0.36 * grano ) * ( 0.86 + 0.3 * n2 );
+  float huella = 1.0 - smoothstep( 0.04, 0.16, abs( calle - 0.66 ) );
+  col *= 1.0 + 0.16 * huella;
+  // remiendos más negros, de bordes rectos
+  vec2 q = en * mat2( 0.92, 0.39, - 0.39, 0.92 ) / vec2( 5.5, 2.3 );
+  col *= 1.0 - 0.34 * step( 0.9, terrainNoise( floor( q ) * 7.31 + 3.0 ) ) * smoothstep( 0.02, 0.06, min( min( fract( q.x ), 1.0 - fract( q.x ) ), min( fract( q.y ), 1.0 - fract( q.y ) ) ) );
+  float volada = ( 1.0 - smoothstep( ${BORDE.toFixed(3)}, 0.6, calle ) ) * smoothstep( 0.3, 0.7, n1 + 0.3 * ( grano - 0.5 ) );
+  return mix( col, vec3( 0.36, 0.25, 0.18 ), 0.6 * volada );
 }
 /** El balasto: más claro y parejo en las huellas de los autos, con piedra suelta entre ellas y tierra más oscura en los bordes. */
 vec3 balastoDeCalle( vec3 piedra, vec2 en, float calle, float n1, float n2 ) {
@@ -494,6 +517,7 @@ float n2 = terrainFbm( wxz * 0.021 + 7.0 );
 #ifdef COSTERO
   masks.a *= 1.0 - afuera;
   float litter = hayBalasto( wxz, masks.a, vSuelo.y - uMar );
+  float negro = smoothstep( ${(BORDE - 0.05).toFixed(3)}, ${(BORDE + 0.05).toFixed(3)}, masks.g + 0.1 * ( terrainNoise( wxz * 1.3 + 3.0 ) - 0.5 ) );
 #else
   float litter = smoothstep( 0.22, 0.78, masks.g + ( n1 - 0.5 ) * 0.55 );
 #endif
@@ -524,7 +548,12 @@ float lugar = 0.0;
   // segunda lectura girada y a otra escala: suma variación amplia
   vec3 baseCol = mix( LEER( map, vMapUv ).rgb, texture2D( map, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 );
   #ifdef COSTERO
-    baseCol = sueloDeCosta( baseCol, mix( LEER( uLugarMap, vMapUv ).rgb, texture2D( uLugarMap, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 ), wxz, masks.a, smoothstep( 0.6, 0.85, masks.b ), n1, n2, lugar );
+    // de lejos la foto del suelo se ve repetida: queda su tono medio, y el dibujo lo ponen el relieve y las manchas
+    float desdeElAire = smoothstep( 26.0, 100.0, length( vViewPosition ) ), bulto = 0.0;
+    baseCol = mix( baseCol, textureLod( map, vMapUv, 16.0 ).rgb, 0.96 * desdeElAire );
+    vec3 otroCol = mix( LEER( uLugarMap, vMapUv ).rgb, texture2D( uLugarMap, terrainRot * vMapUv * 0.37 + 0.31 ).rgb, 0.3 + 0.3 * n2 );
+    otroCol = mix( otroCol, textureLod( uLugarMap, vMapUv, 16.0 ).rgb, 0.96 * desdeElAire );
+    baseCol = sueloDeCosta( baseCol, otroCol, wxz, masks.a, smoothstep( 0.6, 0.85, masks.b ), n1, n2, desdeElAire, lugar, bulto );
   #else
     baseCol = entonarSuelo( baseCol, uBaseTint, uGris.x, mancha );
     #ifdef OTRO_SUELO
@@ -537,7 +566,7 @@ float lugar = 0.0;
   soilCol = mix( soilCol, vec3( dot( soilCol, vec3( 0.2126, 0.7152, 0.0722 ) ) ), uSoilTint.a );
   soilCol *= uSoilTint.rgb;
   #ifdef COSTERO
-    soilCol = balastoDeCalle( soilCol, wxz, masks.a, n1, n2 );
+    soilCol = mix( balastoDeCalle( soilCol, wxz, masks.a, n1, n2 ), asfalto( wxz, masks.g, n1, n2 ), negro );
   #endif
   terrainCol = mix( baseCol, soilCol, litter );
 #endif
@@ -548,11 +577,16 @@ terrainCol *= 1.0 - uSombra * masks.r;
 float mojado = 0.0;
 #ifdef CON_MAR
   // arena mojada donde llegan las olas y, debajo del agua, el fondo
-  mojado = 1.0 - smoothstep( uMar + 0.16, uMar + 0.62 + ( n1 - 0.5 ) * 0.5, vSuelo.y );
-  terrainCol *= mix( vec3( 1.0 ), vec3( 0.5, 0.47, 0.44 ), mojado );
+  mojado = 1.0 - smoothstep( uMar + 0.2, uMar + 0.78 + ( n1 - 0.5 ) * 0.6, vSuelo.y );
+  terrainCol *= mix( vec3( 1.0 ), vec3( 0.46, 0.44, 0.44 ), mojado );
 #endif
 // a lo lejos: el monte visto desde arriba
 vec3 canopy = uFarColor * ( 0.62 + 0.7 * terrainFbm( wxz * 0.14 ) ) * ( 0.8 + 0.4 * n2 );
+#ifdef COSTERO
+  // el monte de la costa es bajo y cerrado: copas redondas de tamaño parejo, con sombra entre una y otra
+  float copa = terrainNoise( wxz * 0.15 + 7.0 ) * 0.62 + terrainNoise( wxz * 0.34 ) * 0.38;
+  canopy *= mix( 0.42, 1.25, smoothstep( 0.3, 0.7, copa ) );
+#endif
 terrainCol = mix( terrainCol, canopy, farK );
 diffuseColor.rgb *= terrainCol;`;
 
@@ -657,9 +691,14 @@ export function createTerrainMaterial(
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader =
-      `attribute vec2 campo;\nvarying vec3 vSuelo;\nvarying vec2 vCampo;\n${shader.vertexShader}`.replace(
+      `attribute vec2 campo;\nvarying vec3 vSuelo;\nvarying vec2 vCampo;\n${o.costero ? ALTO_DEL_HORIZONTE_GLSL : ""}\n${shader.vertexShader}`.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nvSuelo = transformed;\nvCampo = campo;",
+        `#include <begin_vertex>\nvSuelo = transformed;\nvCampo = campo;${
+          // sube igual que el mar, así la orilla lejana no se corta
+          o.costero
+            ? `\ntransformed.y += haciaElHorizonte( ( modelMatrix * vec4( transformed, 1.0 ) ).xyz );`
+            : ""
+        }`,
       );
     shader.fragmentShader = `${TERRAIN_NOISE}\n${shader.fragmentShader}`
       .replace("#include <map_fragment>", TERRAIN_MAP)
@@ -674,6 +713,9 @@ export function createTerrainMaterial(
             sueloOR = mix( sueloOR, LEER( uLugarOrm, vRoughnessMapUv ).rg, lugar );
           #endif
           sueloOR = mix( sueloOR, texture2D( uSoilOrm, soilUv ).rg, litter );
+          #ifdef COSTERO
+            sueloOR = mix( sueloOR, vec2( 0.96, 0.94 ), desdeElAire );
+          #endif
           sueloTapado = sueloOR.r;
           roughnessFactor *= sueloOR.g;
         #endif
@@ -688,9 +730,26 @@ export function createTerrainMaterial(
             mapN = mix( mapN, LEER( uLugarNormal, vNormalMapUv ).xyz * 2.0 - 1.0, lugar );
           #endif
           vec3 soilN = texture2D( uSoilNormal, soilUv ).xyz * 2.0 - 1.0;
+          #ifdef COSTERO
+            soilN.xy *= 1.0 - 0.75 * negro;
+          #endif
           mapN = mix( mapN, soilN, litter );
           mapN.xy *= normalScale * ( 1.0 - farK ) * ( 1.0 - 0.8 * mojado );
+          #ifdef COSTERO
+            mapN.xy *= 1.0 - desdeElAire;
+          #endif
           normal = normalize( tbn * mapN );
+          #ifdef COSTERO
+          {
+            // las matas tienen bulto: un lado queda al sol y el otro, en sombra. La pendiente sale de cómo cambia el alto entre píxeles
+            vec3 px = - dFdx( vViewPosition ), py = - dFdy( vViewPosition );
+            vec3 r1 = cross( py, normal ), r2 = cross( normal, px );
+            // (bien lejos cada copa ocupa menos de un píxel: ahí queda solo su tono)
+            float alto = mix( 2.1 * bulto * ( 1.0 - litter ) * smoothstep( 55.0, 130.0, length( vViewPosition ) ), 4.5 * copa, farK ) * ( 1.0 - smoothstep( 260.0, 820.0, length( vViewPosition ) ) ), area = max( abs( dot( px, r1 ) ), 0.00001 );
+            vec3 cae = ( dFdx( alto ) * r1 + dFdy( alto ) * r2 ) / area;
+            normal = normalize( normal - cae * min( 1.0, 1.4 / max( length( cae ), 0.001 ) ) );
+          }
+          #endif
         #endif`,
       )
       // El mapa de sombras del sol solo cubre los alrededores de la casa: hacia su borde la sombra se va, en vez de cortarse.

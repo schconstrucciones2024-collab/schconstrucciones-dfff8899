@@ -20,7 +20,7 @@ import { conSombraLejana } from "./sombraLejana";
 /** Cuánto se apaga hacia el gris la foto de la piedra, que es más ocre que el granito de la costa. */
 export const GRIS_GRANITO = 0.44;
 /** Las lajas de Punta del Diablo van más hacia el gris pardo. */
-const GRIS_LOSA = 0.62;
+const GRIS_LOSA = 0.72;
 
 const VERTICE = /* glsl */ `
 attribute vec2 abierto;
@@ -79,8 +79,10 @@ vec4 juntaEn( vec2 q ) {
     ? vec4( db, 0.5 + 0.5 * azarDe( abajo < arriba ? i : i + 1, int( floor( q.x / 26.0 ) ), 13 ), 0.0, abajo < arriba ? 1.0 : - 1.0 )
     : vec4( da, 0.35 + 0.65 * azarDe( izq < der ? j : j + 1, i, 31 ), izq < der ? 1.0 : - 1.0, 0.0 );
 }
-vec4 grieta;
-float hendija;
+vec4 grieta, fina;
+float hendija, rajada;
+/** Las grietas chicas, entre las grandes: la misma trama, más apretada. No están en toda la piedra: van en manchas, más cerca del agua. */
+const float MENUDA = 2.7;
 #endif`;
 
 const PARTES = /* glsl */ `
@@ -132,9 +134,9 @@ vec3 piedra = desdeTresLados( uGranito, 1.0 ).rgb;
 #endif
 #ifdef PARDO
   // granito gris pardo, de un tono que cambia de un lomo a otro
-  piedra = mix( piedra, vec3( dot( piedra, vec3( 0.2126, 0.7152, 0.0722 ) ) ), ${GRIS_LOSA.toFixed(2)} ) * mix( vec3( 1.2, 1.1, 0.93 ), vec3( 1.13, 1.1, 1.03 ), rocaRuido( vRocaP * 0.11 + 4.0 ) );
-  piedra *= 0.8 + 0.42 * mancha;
-  piedra = mix( piedra, piedra * vec3( 1.09, 0.99, 0.86 ), smoothstep( 0.45, 0.75, veta ) );
+  piedra = mix( piedra, vec3( dot( piedra, vec3( 0.2126, 0.7152, 0.0722 ) ) ), ${GRIS_LOSA.toFixed(2)} ) * mix( vec3( 1.2, 1.05, 0.93 ), vec3( 1.13, 1.07, 1.03 ), rocaRuido( vRocaP * 0.11 + 4.0 ) );
+  piedra *= 0.94 + 0.3 * mancha;
+  piedra = mix( piedra, piedra * vec3( 1.07, 0.99, 0.88 ), smoothstep( 0.45, 0.75, veta ) );
   {
     // el agua de lluvia deja chorreaduras oscuras en las caras paradas
     float parada = 1.0 - smoothstep( 0.35, 0.8, rocaNorte.y );
@@ -158,7 +160,19 @@ float secaDesde = - 100.0, mojada = 0.0, mejillones = 0.0;
 float seca = smoothstep( secaDesde, secaDesde + 0.7, vRocaP.y + 0.5 * veta );
 vec3 corrido = vRocaP + 0.5 * vec3( veta, mancha, grano );
 float liquen = seca * smoothstep( 0.5, 0.64, rocaFbm( corrido * 1.7 + 3.0 ) + 0.1 * arriba );
-piedra = mix( piedra, piedra * vec3( 0.52, 0.53, 0.5 ), 0.7 * liquen );
+#ifdef PARDO
+  // arriba el sol y la lluvia la dejaron clara; los líquenes apenas la manchan
+  piedra *= mix( vec3( 1.0 ), vec3( 1.42, 1.37, 1.28 ), seca * arriba );
+  piedra = mix( piedra, piedra * vec3( 0.68, 0.68, 0.65 ), 0.5 * liquen );
+  #ifdef CON_MAR
+    // entre la franja negra y la piedra seca, el óxido: una banda anaranjada, más ancha en unas partes que en otras
+    float desdeElMar = vRocaP.y - uMar + 1.1 * ( mancha - 0.5 ) + 0.7 * ( veta - 0.5 );
+    float oxido = smoothstep( 0.8, 1.3, desdeElMar ) * ( 1.0 - smoothstep( 1.7, 3.7, desdeElMar ) );
+    piedra = mix( piedra, piedra * vec3( 0.98, 0.74, 0.53 ), ( 0.55 + 0.35 * smoothstep( 0.4, 0.65, veta ) ) * oxido );
+  #endif
+#else
+  piedra = mix( piedra, piedra * vec3( 0.52, 0.53, 0.5 ), 0.7 * liquen );
+#endif
 float naranja = seca * smoothstep( 0.63, 0.7, rocaFbm( corrido * 2.6 + 27.0 ) ) * smoothstep( - 0.35, 0.5, rocaNorte.y ) * smoothstep( 0.4, 0.62, mancha );
 piedra = mix( piedra, vec3( 0.36, 0.2, 0.065 ) * ( 0.7 + 0.6 * grano ), 0.55 * naranja );
 // arena junta al pie
@@ -200,11 +214,25 @@ piedra = mix( piedra, uArena * ( 0.8 + 0.3 * grano ), 0.55 * pie * ( 1.0 - mojad
 {
   // grietas: un trazo oscuro y angosto, con arena o tierra adentro en las que quedan lejos del agua
   grieta = juntaEn( vTrama + 0.09 * vec2( veta - 0.5, grano - 0.5 ) );
-  float ancho = 0.035 + 0.075 * grieta.y;
+  float ancho = 0.05 + 0.13 * grieta.y;
   float nitidez = max( fwidth( vTrama.x ) + fwidth( vTrama.y ), 0.012 );
   hendija = ( 1.0 - smoothstep( ancho, ancho + nitidez + 0.05, grieta.x ) ) * min( 1.0, 2.2 * ancho / nitidez ) * smoothstep( 0.08, 0.45, vRocaD.z );
-  piedra *= 1.0 - 0.3 * grieta.y * ( 1.0 - smoothstep( 0.0, 0.75, grieta.x ) );
+  piedra *= 1.0 - 0.46 * grieta.y * ( 1.0 - smoothstep( 0.0, 0.44, grieta.x ) );
   piedra = mix( piedra, mix( vec3( 0.03, 0.027, 0.022 ), uArena * 0.42, seca * smoothstep( 0.4, 0.62, mancha ) ), 0.86 * hendija );
+  fina = vec4( 9.0, 0.0, 0.0, 0.0 );
+  rajada = 0.0;
+  #ifndef ROCA_SIMPLE
+    rajada = smoothstep( 0.3, 0.5, rocaRuido( vRocaP * 0.06 + 50.0 ) + 0.24 * ( 1.0 - seca ) );
+    if ( rajada > 0.0 ) {
+      fina = juntaEn( vTrama * MENUDA + vec2( 31.0, 17.0 ) + 2.6 * vec2( mancha - 0.5, veta - 0.5 ) );
+      fina.x /= MENUDA;
+      // muchas se pierden a mitad de camino
+      rajada *= smoothstep( 0.24, 0.46, rocaRuido( vRocaP * 0.55 + 80.0 ) + 0.3 * ( fina.y - 0.6 ) );
+      float trazo = 0.025 + 0.06 * fina.y;
+      piedra *= 1.0 - 0.3 * rajada * ( 1.0 - smoothstep( 0.0, 0.3, fina.x ) );
+      piedra *= 1.0 - 0.8 * rajada * ( 1.0 - smoothstep( trazo, trazo + nitidez + 0.02, fina.x ) ) * min( 1.0, 2.6 * trazo / nitidez );
+    }
+  #endif
 }
 #endif
 #ifndef ROCA_SIMPLE
@@ -250,8 +278,16 @@ if ( mejillones > 0.0 ) {
   // el canto de la grieta: la piedra se vuelca hacia adentro en los últimos centímetros
   vec2 haciaAfuera = vec2( grieta.z * ${COS.toFixed(4)} - grieta.w * ${SEN.toFixed(4)}, grieta.z * ${SEN.toFixed(4)} + grieta.w * ${COS.toFixed(4)} );
   vec3 borde = vec3( haciaAfuera.x * ${RUMBO_MAR.x.toFixed(4)} - haciaAfuera.y * ${RUMBO_MAR.z.toFixed(4)}, 0.0, haciaAfuera.x * ${RUMBO_MAR.z.toFixed(4)} + haciaAfuera.y * ${RUMBO_MAR.x.toFixed(4)} );
-  float vuelca = grieta.y * exp( - grieta.x / 0.11 ) * ( 1.0 - smoothstep( 14.0, 60.0, length( vViewPosition ) ) );
+  float vuelca = grieta.y * exp( - grieta.x / 0.2 ) * ( 1.0 - smoothstep( 70.0, 240.0, length( vViewPosition ) ) );
   rocaNorte = normalize( rocaNorte - borde * 1.1 * vuelca );
+  #ifndef ROCA_SIMPLE
+  if ( rajada > 0.0 ) {
+    // los bloques chicos quedaron con el lomo redondeado
+    vec2 alLado = vec2( fina.z * ${COS.toFixed(4)} - fina.w * ${SEN.toFixed(4)}, fina.z * ${SEN.toFixed(4)} + fina.w * ${COS.toFixed(4)} );
+    vec3 canto = vec3( alLado.x * ${RUMBO_MAR.x.toFixed(4)} - alLado.y * ${RUMBO_MAR.z.toFixed(4)}, 0.0, alLado.x * ${RUMBO_MAR.z.toFixed(4)} + alLado.y * ${RUMBO_MAR.x.toFixed(4)} );
+    rocaNorte = normalize( rocaNorte - canto * 0.8 * rajada * exp( - fina.x / 0.26 ) * ( 1.0 - smoothstep( 90.0, 300.0, length( vViewPosition ) ) ) );
+  }
+  #endif
 }
 #endif
 normal = normalize( normalMatrix * rocaNorte );`;

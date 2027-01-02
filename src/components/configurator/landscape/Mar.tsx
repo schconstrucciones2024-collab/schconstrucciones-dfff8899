@@ -7,7 +7,7 @@ import type { Bioma } from "@/lib/landscape";
 import { uniformsDelCielo } from "../cieloUniforms";
 import { giroRad, useEscenarioVisto } from "./escenarioVisto";
 import { MarAbierto } from "./MarAbierto";
-import { MAR_CIELO_GLSL, MAR_REFLEJO_GLSL, conLuzDeMar } from "./marComun";
+import { MAR_CIELO_GLSL, conLuzDeMar, marReflejo } from "./marComun";
 import { useOleaje } from "./useOleaje";
 
 /**
@@ -145,7 +145,7 @@ const NORMAL = /* glsl */ `
 const REFLEJO = `
 #include <emissivemap_fragment>
 {
-${MAR_REFLEJO_GLSL}
+${marReflejo({ cielo: 0.26, tope: 0.62 })}
 }`;
 
 function createMar(colores: NonNullable<Escenario["mar"]>): THREE.MeshStandardMaterial {

@@ -23,17 +23,29 @@ vec3 marCielo( vec3 d, float lejos ) {
 
 /**
  * Reflejo del cielo, en lugar del entorno genérico: el horizonte del mar queda más oscuro que el del cielo, como se ve en la playa.
- * Usa `espuma` (0–1) y `vMarMundo`; deja en `fresnel` cuánto refleja.
+ * Usa `espuma` (0–1) y `vMarMundo`; deja en `fresnel` cuánto refleja. `cielo`: qué altura del cielo (seno) refleja el mar lejano; cuanto más
+ * picado, más alta, y más azul se ve. `tope`: lo más que llega a reflejar. `desde`: qué altura refleja el agua de cerca, y `hasta`, a cuántos
+ * metros ya es la del mar lejano.
  */
-export const MAR_REFLEJO_GLSL = /* glsl */ `
+export const marReflejo = ({
+  cielo,
+  tope,
+  desde = 0.1,
+  hasta = 500,
+}: {
+  cielo: number;
+  tope: number;
+  desde?: number;
+  hasta?: number;
+}) => /* glsl */ `
   vec3 haciaMundo = normalize( vMarMundo - cameraPosition );
   vec3 normalMundo = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
   vec3 rebote = reflect( haciaMundo, normalMundo );
   // a lo lejos cada píxel promedia muchas olas: refleja una franja más alta del cielo
   float hastaAca = length( vViewPosition );
-  rebote.y = max( abs( rebote.y ), 0.1 + 0.16 * smoothstep( 30.0, 500.0, hastaAca ) );
+  rebote.y = max( abs( rebote.y ), mix( ${desde.toFixed(2)}, ${cielo.toFixed(2)}, smoothstep( 30.0, ${hasta.toFixed(1)}, hastaAca ) ) );
   float rasante = 1.0 - max( dot( - haciaMundo, normalMundo ), 0.0 );
-  float fresnel = min( 0.02 + 0.98 * pow( rasante, 5.0 ), 0.62 ) * ( 1.0 - espuma );
+  float fresnel = min( 0.02 + 0.98 * pow( rasante, 5.0 ), ${tope.toFixed(2)} ) * ( 1.0 - espuma );
   totalEmissiveRadiance += marCielo( normalize( rebote ), smoothstep( 20.0, 90.0, hastaAca ) ) * fresnel;
   diffuseColor.rgb *= 1.0 - fresnel;`;
 

@@ -3,6 +3,7 @@ import { alPaisaje, type Giro } from "@/config/escenarios";
 import { apoyoDe, conApoyo } from "./apoyo";
 import { BIOMAS } from "./biomas";
 import { desdeCosta, enCosta, marAdentro } from "./costa";
+import { aLaOrilla } from "./litoral";
 import {
   LANDSCAPE,
   LANDSCAPE_BUDGET,
@@ -139,10 +140,16 @@ describe.each(CON_MAR)("mar de $id", ({ bioma, mar }) => {
   });
 
   it("no hay árboles ni arbustos en la playa ni en el agua", () => {
-    const arboles = scatterForest(alto.trees, bioma);
-    for (const a of arboles) expect(marAdentro(mar, a.x, a.z)).toBeLessThan(-30);
+    const arboles = scatterForest(alto.trees, bioma),
+      // en la costa de piedra no hay arena volada: las plantas arrancan apenas termina la roca
+      enPiedra = (x: number, z: number) => {
+        const { s, t } = enCosta(x, z);
+        return bioma.id === "punta" && aLaOrilla(s, t).roca > 0.35;
+      };
+    for (const a of arboles)
+      expect(marAdentro(mar, a.x, a.z)).toBeLessThan(enPiedra(a.x, a.z) ? -12 : -30);
     for (const a of scatterShrubs(alto.shrubs, arboles, bioma))
-      expect(marAdentro(mar, a.x, a.z)).toBeLessThan(-26);
+      expect(marAdentro(mar, a.x, a.z)).toBeLessThan(enPiedra(a.x, a.z) ? -12 : -26);
   });
 });
 
@@ -160,7 +167,8 @@ describe("viento del mar", () => {
     const arboles = scatterForest(alto.trees, BIOMAS.punta).filter((a) => a.kind === "pinoCosta"),
       mar = BIOMAS.punta.mar as NonNullable<typeof BIOMAS.punta.mar>,
       promedio = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length,
-      cerca = arboles.filter((a) => marAdentro(mar, a.x, a.z) > -130),
+      // en la primera franja del pueblo casi no quedan árboles: los de cara al mar son los de las primeras cuadras
+      cerca = arboles.filter((a) => marAdentro(mar, a.x, a.z) > -160),
       lejos = arboles.filter((a) => marAdentro(mar, a.x, a.z) < -215);
     expect(cerca.length).toBeGreaterThan(8);
     expect(lejos.length).toBeGreaterThan(8);

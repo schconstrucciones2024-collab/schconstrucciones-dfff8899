@@ -12,7 +12,7 @@ import type { Tarea } from "./tandas";
  */
 export const OLA = {
   /** Segundos entre una ola y la siguiente. */
-  periodo: 7.5,
+  periodo: 6.2,
   /** De dónde vienen: ángulo desde el rumbo del mar hacia la derecha (rad). */
   desde: 0.62,
   /** Alto (m) de una ola común en mar abierto. */
@@ -266,7 +266,7 @@ export type PieDePiedra = {
   alto: number;
   data: Uint8Array<ArrayBuffer>;
 };
-export const PIE = { hasta: 14 } as const;
+export const PIE = { hasta: 40 } as const;
 export function* pieDePiedra(
   bioma: Bioma,
   rocas: readonly Roca[],
