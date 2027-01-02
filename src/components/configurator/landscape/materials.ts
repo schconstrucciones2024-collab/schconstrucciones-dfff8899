@@ -234,6 +234,13 @@ export function createFoliageMaterial(
     color: o.color ?? "#ffffff",
     alphaTest: 0.5,
     alphaToCoverage: true,
+    // La transparencia de la hoja solo decide cuántas muestras tapa: no se guarda en la imagen. Si se guarda, el borde de las hojas deja ver el
+    // fondo de la página a través del visor (three siempre pide un lienzo con transparencia, aunque se le diga que no).
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
     side: THREE.DoubleSide,
     roughness: o.roughness ?? 0.82,
     metalness: 0,

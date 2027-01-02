@@ -31,6 +31,22 @@ describe("borde de la sombra según la distancia", () => {
     expect(conSombraDeContacto(otroFiltro)).toBe(otroFiltro);
   });
 
+  it("ninguna división puede dar infinito, tampoco a pleno sol", () => {
+    // Direct3D calcula este bloque en todos los píxeles: con `/ ( 1.0 - shadow )`, lo que estaba a pleno sol quedaba blanco
+    const nuevo = conSombraDeContacto(original),
+      desde = nuevo.indexOf("sch: sombra de contacto"),
+      bloque = nuevo.slice(desde, nuevo.indexOf("deLejos );", desde)),
+      divisores = [...bloque.matchAll(/ \/ (\S+(?: [^,;)]*)?)/g)].map((m) => m[1]);
+    expect(divisores).toHaveLength(3);
+    for (const d of divisores) expect(d).toMatch(/^(max\(|radius)/);
+    // y es el único `if` sobre el borde: dos seguidos confunden a ese compilador
+    const funcion = nuevo.slice(
+      nuevo.indexOf("float getShadow( sampler2DShadow"),
+      nuevo.indexOf("return mix( 1.0, shadow, shadowIntensity );"),
+    );
+    expect(veces(funcion, "if ( shadow >")).toBe(1);
+  });
+
   it("se instala en el fragmento que usan todos los materiales", () => {
     instalarSombraDeContacto();
     instalarSombraDeContacto();
