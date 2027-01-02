@@ -8,6 +8,10 @@ import { ShaderChunk } from "three";
  * sombra. En la realidad el borde se ablanda a medida que el objeto se aleja: acá, solo en los píxeles del borde, se mira qué parte
  * de la sombra viene de algo a más de unos 25 cm. Si es toda, queda el borde blando; si viene de algo pegado, el borde es nítido.
  * De paso, el borde blando suma las muestras opuestas a las de three: la trama de puntos del difuminado se nota mucho menos.
+ *
+ * En Windows esta cuenta se hace en todos los píxeles, también a pleno sol (`shadow` = 1), y después se elige con cuál quedarse. El compilador de
+ * Direct3D puede elegir mal: con otro `if` igual puesto antes, sacó la condición `shadow < 1.0` y las piezas al sol quedaron blancas. Por eso
+ * ninguna división de acá puede dar infinito (de ahí los `max`), y todo lo que se sume al borde de la sombra va adentro de este mismo `if`.
  */
 const MARCA = "sch: sombra de contacto";
 
@@ -37,7 +41,7 @@ const CODIGO = /* glsl */ `
 					vec2 borde = vec2( - haciaLaLuz.y, haciaLaLuz.x ) / max( claro, 1e-6 ) * min( 1.0, claro / radius ) * texelSize * ${A_LO_LARGO.toFixed(1)};
 					for ( int i = 0; i < 5; i ++ )
 						nitida += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 5, phi ) * radius * ${NITIDA.toFixed(1)} + borde * ( float( i ) - 2.0 ), shadowCoord.z ) );
-					float deLejos = clamp( ( 1.0 - sinLoCercano * 0.2 ) / ( 1.0 - shadow ), 0.0, 1.0 );
+					float deLejos = clamp( ( 1.0 - sinLoCercano * 0.2 ) / max( 1.0 - shadow, 0.1 ), 0.0, 1.0 );
 					shadow = mix( nitida * 0.2, 0.5 * shadow + 0.1 * opuestas, deLejos );
 				}
 `;

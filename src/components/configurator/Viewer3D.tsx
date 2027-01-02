@@ -49,7 +49,6 @@ import { instalarBruma } from "./cielo/bruma";
 import { Nubes } from "./cielo/Nubes";
 import { instalarTono } from "./cielo/tonoDelVisor";
 import { LuzDeLaCasa } from "./luz/LuzDeLaCasa";
-import { instalarPenumbra } from "./luz/penumbra";
 import { instalarVolumen } from "./luz/sombreado";
 import { Granito } from "./landscape/Granito";
 import { Pueblo } from "./landscape/Pueblo";
@@ -95,7 +94,6 @@ const CON_TONO_PROPIO = instalarTono();
 /** La luz ambiente calculada para la casa. Sin ella, la da el mapa de reflejos, pareja en toda la escena. */
 const CON_LUZ_PROPIA = instalarVolumen();
 instalarBruma();
-instalarPenumbra();
 
 /** Si la postproducción lanza un error al dibujarse, lo registra en el estado para que la barra lo explique y el visor siga con el render simple. */
 function ReportPostFailure() {

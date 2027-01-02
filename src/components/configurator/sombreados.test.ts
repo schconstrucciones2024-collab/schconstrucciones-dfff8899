@@ -194,6 +194,21 @@ describe("sombreados propios sobre three.js", () => {
     expect(con(null, true)).toBe(1); // Económico, directo a la pantalla
     expect(con(null, false)).toBe(0);
     expect(hojas.alphaToCoverage).toBe(true);
+    // esa transparencia no queda en la imagen: si no, por el borde de las hojas se ve el fondo de la página
+    expect(hojas.transparent).toBe(false);
+    expect([
+      hojas.blending,
+      hojas.blendSrc,
+      hojas.blendDst,
+      hojas.blendSrcAlpha,
+      hojas.blendDstAlpha,
+    ]).toEqual([
+      THREE.CustomBlending,
+      THREE.OneFactor,
+      THREE.ZeroFactor,
+      THREE.ZeroFactor,
+      THREE.OneFactor,
+    ]);
     // (la postproducción reconoce por `alphaTest` lo que no tiene que entrar en la oclusión)
     expect(hojas.alphaTest).toBeGreaterThan(0);
     hojas.dispose();
