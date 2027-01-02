@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MATERIAL_TILE_M, TABLA_PINO } from "@/config/materials";
+import { sinCarasVacias } from "./carasVacias";
 
 /**
  * Maderas de estructura del visor: tablas y tirantes aserrados, y rollizos (palos redondos). Los UV siguen la veta de cada pieza
@@ -41,9 +42,12 @@ export function cajaGeometry({
   perfil,
 }: Pick<Caja, "size" | "bevel" | "perfil">): THREE.BufferGeometry {
   if (perfil)
-    return new THREE.ExtrudeGeometry(
-      new THREE.Shape(perfil.map(([z, y]) => new THREE.Vector2(z, y))),
-      { depth: sx, bevelEnabled: false, steps: 1 },
+    return sinCarasVacias(
+      new THREE.ExtrudeGeometry(new THREE.Shape(perfil.map(([z, y]) => new THREE.Vector2(z, y))), {
+        depth: sx,
+        bevelEnabled: false,
+        steps: 1,
+      }),
     )
       .translate(0, 0, -sx / 2)
       .rotateY(-Math.PI / 2);

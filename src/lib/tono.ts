@@ -42,7 +42,8 @@ export function tono([r, g, b]: readonly [number, number, number]): [number, num
 /** Lo mismo en GLSL, como la `CustomToneMapping` que three deja libre. */
 export const TONO_GLSL = /* glsl */ `
 vec3 CustomToneMapping( vec3 color ) {
-  color = max( color * toneMappingExposure, vec3( 0.0 ) );
+  // (con un tope: un reflejo infinito del sol sale blanco y no como una cuenta imposible)
+  color = clamp( color * toneMappingExposure, 0.0, 1000.0 );
   float pico = max( color.r, max( color.g, color.b ) );
   color = mix( color, vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), ${LAVADO.toFixed(3)} * smoothstep( 0.8, 6.0, pico ) );
   vec3 sombra = 1.0 - smoothstep( vec3( 0.0 ), vec3( ${M.toFixed(4)} ), color ), hombro = step( vec3( ${S0.toFixed(5)} ), color );
